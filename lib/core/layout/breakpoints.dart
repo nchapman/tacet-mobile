@@ -2,9 +2,9 @@ import 'package:flutter/widgets.dart';
 
 /// Responsive breakpoints aligned with the Tacet React app (`sm`, `md`, `lg`, `xl`).
 abstract final class TacetBreakpoints {
-  /// Tablet / expanded navigation rail & sidebar threshold (matches `lg` ~1024px,
-  /// tuned to 840dp so 10-11" tablets in portrait/landscape get the sidebar).
-  static const double tablet = 840;
+  /// Tablet / expanded sidebar threshold (768dp covers iPad/Air/Pro in both
+  /// portrait and landscape as well as Android tablets).
+  static const double tablet = 768;
 
   /// Wide tablet / desktop threshold where the right queue drawer fits comfortably.
   static const double wide = 1180;

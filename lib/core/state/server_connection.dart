@@ -6,6 +6,7 @@ import '../api/tacet_client.dart';
 
 const kServerUrlPrefKey = 'tacet.serverUrl';
 const kSelectedZonePrefKey = 'tacet.selectedZoneId';
+const kBakedServerUrl = String.fromEnvironment('TACET_SERVER_URL');
 
 /// Injected [SharedPreferences] instance, overridden in `main.dart` and tests.
 final sharedPreferencesProvider = Provider<SharedPreferences>(
@@ -49,12 +50,14 @@ class ServerConnectionNotifier extends Notifier<ServerConnectionState> {
   @override
   ServerConnectionState build() {
     final prefs = ref.watch(sharedPreferencesProvider);
-    final saved = prefs.getString(kServerUrlPrefKey);
-    if (saved == null || saved.isEmpty) {
+    final raw =
+        prefs.getString(kServerUrlPrefKey) ??
+        (kBakedServerUrl.isNotEmpty ? kBakedServerUrl : null);
+    if (raw == null || raw.isEmpty) {
       return const ServerConnectionState();
     }
     try {
-      final normalized = normalizeServerUrl(saved);
+      final normalized = normalizeServerUrl(raw);
       return ServerConnectionState(serverUrl: normalized);
     } on FormatException {
       prefs.remove(kServerUrlPrefKey);

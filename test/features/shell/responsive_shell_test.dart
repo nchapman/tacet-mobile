@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tacet_mobile/app.dart';
+import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
 import 'package:tacet_mobile/features/shell/mobile_bottom_nav.dart';
@@ -11,7 +12,36 @@ import 'package:tacet_mobile/features/shell/tacet_sidebar.dart';
 
 class _FakeSessionNotifier extends TacetSessionNotifier {
   @override
-  TacetSessionState build() => const TacetSessionState(connected: true);
+  TacetSessionState build() => const TacetSessionState(
+    connected: true,
+    selectedZoneId: 'zone-1',
+    zones: [
+      ZoneSnapshot(
+        zoneId: 'zone-1',
+        renderer: RendererInfo(
+          id: 'r1',
+          name: "Julia's Room speaker with a long name",
+          location: 'http://192.168.1.20/desc.xml',
+          host: '192.168.1.20',
+          hasVolume: true,
+          supportsSetNext: true,
+          supportsSeek: true,
+          supportsEvents: true,
+        ),
+        revision: 1,
+        state: PlaybackState.paused,
+        positionSec: 7,
+        positionUpdatedAt: '',
+        durationSec: 228,
+        volume: 42,
+        muted: false,
+        queue: [],
+        currentIndex: -1,
+        gaplessArmed: false,
+        eventsActive: true,
+      ),
+    ],
+  );
 }
 
 void main() {
@@ -90,4 +120,34 @@ void main() {
     expect(find.byType(MobileBottomNav), findsNothing);
     expect(find.byType(MobileMiniPlayer), findsNothing);
   });
+
+  testWidgets(
+    'narrow tablet portrait (768x1024) renders sidebar and player bar without overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(768, 1024);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      SharedPreferences.setMockInitialValues({
+        kServerUrlPrefKey: 'http://192.168.1.10:4320',
+      });
+      final prefs = await SharedPreferences.getInstance();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            tacetClientProvider.overrideWithValue(null),
+            tacetSessionProvider.overrideWith(_FakeSessionNotifier.new),
+          ],
+          child: const TacetApp(useGoogleFonts: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TacetSidebar), findsOneWidget);
+      expect(find.byType(DesktopPlayerBar), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -66,42 +66,66 @@ class HomeScreen extends ConsumerWidget {
             ),
           ),
           data: (data) => ListView(
-            padding: EdgeInsets.fromLTRB(hPad, 20, hPad, 32),
+            padding: const EdgeInsets.only(top: 20, bottom: 32),
             children: [
-              const Text(
-                'Home',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.6,
-                  color: TacetColors.foreground,
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: hPad),
+                child: const Text(
+                  'Home',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.6,
+                    color: TacetColors.foreground,
+                  ),
                 ),
               ),
               const SizedBox(height: 24),
               if (data.heavyRotation.isNotEmpty) ...[
-                const SectionHeader(
-                  title: 'Heavy Rotation',
-                  subtitle: 'Most played over the last 30 days',
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: hPad),
+                  child: const SectionHeader(
+                    title: 'Heavy Rotation',
+                    subtitle: 'Most played over the last 30 days',
+                  ),
                 ),
                 const SizedBox(height: 12),
-                _AlbumHorizontalShelf(albums: data.heavyRotation),
+                _AlbumHorizontalShelf(
+                  albums: data.heavyRotation,
+                  horizontalPadding: hPad - 6,
+                ),
                 const SizedBox(height: 28),
               ],
               if (data.recentAlbums.isNotEmpty) ...[
-                const SectionHeader(
-                  title: 'Recently Added',
-                  subtitle: 'Latest additions to your library',
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: hPad),
+                  child: const SectionHeader(
+                    title: 'Recently Added',
+                    subtitle: 'Latest additions to your library',
+                  ),
                 ),
                 const SizedBox(height: 12),
-                _AlbumHorizontalShelf(albums: data.recentAlbums),
+                _AlbumHorizontalShelf(
+                  albums: data.recentAlbums,
+                  horizontalPadding: hPad - 6,
+                ),
                 const SizedBox(height: 28),
               ],
               if (data.discover != null)
                 for (final shelf in data.discover!.shelves)
                   if (shelf.items.isNotEmpty) ...[
-                    SectionHeader(title: shelf.title, subtitle: shelf.subtitle),
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: hPad),
+                      child: SectionHeader(
+                        title: shelf.title,
+                        subtitle: shelf.subtitle,
+                      ),
+                    ),
                     const SizedBox(height: 12),
-                    _AlbumHorizontalShelf(albums: shelf.items),
+                    _AlbumHorizontalShelf(
+                      albums: shelf.items,
+                      horizontalPadding: hPad - 6,
+                    ),
                     const SizedBox(height: 28),
                   ],
               if (data.heavyRotation.isEmpty && data.recentAlbums.isEmpty)
@@ -123,9 +147,13 @@ class HomeScreen extends ConsumerWidget {
 }
 
 class _AlbumHorizontalShelf extends StatelessWidget {
-  const _AlbumHorizontalShelf({required this.albums});
+  const _AlbumHorizontalShelf({
+    required this.albums,
+    required this.horizontalPadding,
+  });
 
   final List<Album> albums;
+  final double horizontalPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -133,6 +161,7 @@ class _AlbumHorizontalShelf extends StatelessWidget {
       height: 214,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
         itemCount: albums.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
