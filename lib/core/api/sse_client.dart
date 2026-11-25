@@ -63,6 +63,8 @@ class SseConnection {
     this.headers = const {},
     this.onOpen,
     this.onError,
+    this.onDone,
+    this.autoReconnect = true,
     http.Client? httpClient,
   }) : _httpClient = httpClient ?? http.Client(),
        _ownsClient = httpClient == null;
@@ -72,6 +74,8 @@ class SseConnection {
   final void Function(SseFrame frame) onFrame;
   final void Function()? onOpen;
   final void Function(Object error)? onError;
+  final void Function()? onDone;
+  final bool autoReconnect;
 
   final http.Client _httpClient;
   final bool _ownsClient;
@@ -127,12 +131,20 @@ class SseConnection {
       _sub = null;
 
       if (!_closed) {
-        _scheduleReconnect(attempt: 0);
+        if (autoReconnect) {
+          _scheduleReconnect(attempt: 0);
+        } else {
+          onDone?.call();
+        }
       }
     } catch (err) {
       if (_closed) return;
       onError?.call(err);
-      _scheduleReconnect(attempt: attempt + 1);
+      if (autoReconnect) {
+        _scheduleReconnect(attempt: attempt + 1);
+      } else {
+        onDone?.call();
+      }
     }
   }
 

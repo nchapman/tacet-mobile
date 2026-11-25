@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/player/local_player_controller.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
@@ -122,6 +123,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final session = ref.watch(tacetSessionProvider);
     final groupVersions = ref.watch(groupVersionsProvider);
     final discoverGenreIds = ref.watch(discoverGenreIdsProvider);
+    final localPlayer = ref.watch(localPlayerProvider);
     final discoverGenres =
         ref.watch(_discoverGenresProvider).value ?? const <DiscoverGenre>[];
     final notifier = ref.read(tacetSessionProvider.notifier);
@@ -567,6 +569,46 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ],
                       ),
                       const SizedBox(height: 12),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: Text(
+                          localPlayer.name,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: TacetColors.foreground,
+                          ),
+                        ),
+                        subtitle: Text(
+                          switch (localPlayer.status) {
+                            LocalPlayerStatus.connected =>
+                              'On-device player · Connected',
+                            LocalPlayerStatus.connecting =>
+                              'On-device player · Connecting…',
+                            LocalPlayerStatus.reconnecting =>
+                              'On-device player · Reconnecting…',
+                            LocalPlayerStatus.error =>
+                              localPlayer.error ?? 'Connection error',
+                            LocalPlayerStatus.disabled =>
+                              'Enable to play music directly on this device',
+                          },
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: TacetColors.mutedForeground,
+                          ),
+                        ),
+                        value: localPlayer.enabled,
+                        onChanged: (v) {
+                          final lp = ref.read(localPlayerProvider.notifier);
+                          if (v) {
+                            lp.enable(selectAfter: true);
+                          } else {
+                            lp.disable();
+                          }
+                        },
+                      ),
+                      const Divider(height: 16),
                       Wrap(
                         spacing: 10,
                         runSpacing: 8,
@@ -601,7 +643,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             contentPadding: EdgeInsets.zero,
                             dense: true,
                             leading: Icon(
-                              LucideIcons.speaker,
+                              zone.zoneId == localPlayer.zoneId
+                                  ? LucideIcons.smartphone
+                                  : LucideIcons.speaker,
                               size: 17,
                               color: zone.zoneId == session.activeZone?.zoneId
                                   ? TacetColors.emerald

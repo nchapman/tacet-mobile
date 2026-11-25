@@ -1,0 +1,398 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
+
+import '../api/models.dart';
+import '../api/sse_client.dart';
+import '../api/tacet_client.dart';
+import '../state/server_connection.dart';
+import '../state/tacet_session.dart';
+import 'local_audio_engine.dart';
+
+const kMobilePlayerIdPrefKey = 'tacet.mobilePlayerId';
+const kMobilePlayerTokenPrefKey = 'tacet.mobilePlayerToken';
+const kMobilePlayerEnabledPrefKey = 'tacet.mobilePlayerEnabled';
+const kMobilePlayerNamePrefKey = 'tacet.mobilePlayerName';
+
+enum LocalPlayerStatus { disabled, connecting, connected, reconnecting, error }
+
+class LocalPlayerState {
+  const LocalPlayerState({
+    required this.enabled,
+    required this.status,
+    required this.name,
+    this.zoneId,
+    this.error,
+  });
+
+  final bool enabled;
+  final LocalPlayerStatus status;
+  final String name;
+  final String? zoneId;
+  final String? error;
+
+  LocalPlayerState copyWith({
+    bool? enabled,
+    LocalPlayerStatus? status,
+    String? name,
+    String? zoneId,
+    bool clearZoneId = false,
+    String? error,
+    bool clearError = false,
+  }) {
+    return LocalPlayerState(
+      enabled: enabled ?? this.enabled,
+      status: status ?? this.status,
+      name: name ?? this.name,
+      zoneId: clearZoneId ? null : (zoneId ?? this.zoneId),
+      error: clearError ? null : (error ?? this.error),
+    );
+  }
+}
+
+final localPlayerProvider =
+    NotifierProvider<LocalPlayerNotifier, LocalPlayerState>(
+      LocalPlayerNotifier.new,
+    );
+
+class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
+  static const _backoffMs = <int>[500, 1000, 2000, 4000];
+  static const _uuid = Uuid();
+
+  SseConnection? _commandSse;
+  LocalAudioEngine? _engine;
+  Timer? _reconnectTimer;
+  String? _activeZoneId;
+  String? _token;
+  int _generation = 0;
+  int _reconnectAttempt = 0;
+  bool _pendingSelectAfterConnect = false;
+
+  SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
+
+  String _defaultDeviceName() {
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.iOS:
+        return 'This iPhone';
+      case TargetPlatform.android:
+        return 'This Android';
+      default:
+        return 'This Device';
+    }
+  }
+
+  String _deviceModel() {
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.iOS:
+        return 'Tacet Mobile (iOS)';
+      case TargetPlatform.android:
+        return 'Tacet Mobile (Android)';
+      default:
+        return 'Tacet Mobile';
+    }
+  }
+
+  String _deviceManufacturer() {
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.iOS:
+        return 'Apple';
+      case TargetPlatform.android:
+        return 'Android';
+      default:
+        return 'Tacet';
+    }
+  }
+
+  List<String> _supportedCodecs() {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return const [
+        'audio/flac',
+        'audio/mpeg',
+        'audio/mp4',
+        'audio/aac',
+        'audio/wav',
+        'audio/ogg',
+      ];
+    }
+    return const [
+      'audio/flac',
+      'audio/mpeg',
+      'audio/mp4',
+      'audio/aac',
+      'audio/wav',
+      'audio/x-aiff',
+    ];
+  }
+
+  String _loadOrCreatePlayerId() {
+    final existing = _prefs.getString(kMobilePlayerIdPrefKey);
+    if (existing != null && existing.isNotEmpty) return existing;
+    final generated = _uuid.v4().replaceAll('-', '').substring(0, 12);
+    unawaited(_prefs.setString(kMobilePlayerIdPrefKey, generated));
+    return generated;
+  }
+
+  String _rotatePlayerId() {
+    final generated = _uuid.v4().replaceAll('-', '').substring(0, 12);
+    unawaited(_prefs.setString(kMobilePlayerIdPrefKey, generated));
+    unawaited(_prefs.remove(kMobilePlayerTokenPrefKey));
+    _token = null;
+    return generated;
+  }
+
+  @override
+  LocalPlayerState build() {
+    final client = ref.watch(tacetClientProvider);
+    final prefs = ref.watch(sharedPreferencesProvider);
+    final enabled = prefs.getBool(kMobilePlayerEnabledPrefKey) ?? true;
+    final savedName = prefs.getString(kMobilePlayerNamePrefKey);
+    final name = (savedName != null && savedName.trim().isNotEmpty)
+        ? savedName.trim()
+        : _defaultDeviceName();
+
+    ref.onDispose(_teardown);
+
+    if (client != null && enabled) {
+      Future.microtask(() => _connect(client));
+      return LocalPlayerState(
+        enabled: true,
+        status: LocalPlayerStatus.connecting,
+        name: name,
+      );
+    }
+
+    return LocalPlayerState(
+      enabled: enabled,
+      status: LocalPlayerStatus.disabled,
+      name: name,
+    );
+  }
+
+  Future<void> enable({bool selectAfter = false}) async {
+    await _prefs.setBool(kMobilePlayerEnabledPrefKey, true);
+    _pendingSelectAfterConnect = selectAfter;
+    final client = ref.read(tacetClientProvider);
+    if (client == null) {
+      state = state.copyWith(
+        enabled: true,
+        status: LocalPlayerStatus.disabled,
+        clearError: true,
+      );
+      return;
+    }
+
+    if (state.status == LocalPlayerStatus.connected && state.zoneId != null) {
+      if (selectAfter) {
+        ref.read(tacetSessionProvider.notifier).selectZone(state.zoneId!);
+      }
+      return;
+    }
+
+    state = state.copyWith(
+      enabled: true,
+      status: LocalPlayerStatus.connecting,
+      clearError: true,
+    );
+    await _connect(client);
+  }
+
+  Future<void> disable() async {
+    await _prefs.setBool(kMobilePlayerEnabledPrefKey, false);
+    final client = ref.read(tacetClientProvider);
+    final zoneId = state.zoneId;
+    final token = _token;
+
+    _generation++;
+    _pendingSelectAfterConnect = false;
+    await _stopConnectionAndAudio();
+
+    if (client != null && zoneId != null && token != null && token.isNotEmpty) {
+      try {
+        await client.unregisterPlayer(zoneId, token);
+      } catch (_) {}
+    }
+
+    await _prefs.remove(kMobilePlayerTokenPrefKey);
+    _token = null;
+
+    state = state.copyWith(
+      enabled: false,
+      status: LocalPlayerStatus.disabled,
+      clearZoneId: true,
+      clearError: true,
+    );
+  }
+
+  Future<void> rename(String newName) async {
+    final trimmed = newName.trim();
+    if (trimmed.isEmpty) return;
+    await _prefs.setString(kMobilePlayerNamePrefKey, trimmed);
+    state = state.copyWith(name: trimmed);
+
+    final client = ref.read(tacetClientProvider);
+    final zoneId = state.zoneId;
+    final token = _token;
+    if (client != null && zoneId != null && token != null && token.isNotEmpty) {
+      try {
+        await client.updatePlayer(zoneId, token, name: trimmed);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _connect(TacetClient client) async {
+    final gen = ++_generation;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    await _commandSse?.close();
+    _commandSse = null;
+
+    var playerId = _loadOrCreatePlayerId();
+    var existingToken = _token ?? _prefs.getString(kMobilePlayerTokenPrefKey);
+
+    PlayerRegistration registration;
+    try {
+      registration = await client.registerPlayer(
+        playerId: playerId,
+        name: state.name,
+        model: _deviceModel(),
+        manufacturer: _deviceManufacturer(),
+        codecs: _supportedCodecs(),
+        existingToken: existingToken,
+      );
+    } on TacetApiException catch (e) {
+      if (gen != _generation) return;
+      if (e.status == 401) {
+        // Server holds this playerId with a different token — rotate and retry.
+        playerId = _rotatePlayerId();
+        try {
+          registration = await client.registerPlayer(
+            playerId: playerId,
+            name: state.name,
+            model: _deviceModel(),
+            manufacturer: _deviceManufacturer(),
+            codecs: _supportedCodecs(),
+          );
+        } catch (retryErr) {
+          if (gen != _generation) return;
+          _scheduleReconnect(client, retryErr.toString());
+          return;
+        }
+      } else {
+        _scheduleReconnect(client, e.message);
+        return;
+      }
+    } catch (e) {
+      if (gen != _generation) return;
+      _scheduleReconnect(client, e.toString());
+      return;
+    }
+
+    if (gen != _generation) return;
+
+    _activeZoneId = registration.zoneId;
+    _token = registration.token;
+    await _prefs.setString(kMobilePlayerTokenPrefKey, registration.token);
+
+    final zoneId = registration.zoneId;
+    final token = registration.token;
+
+    _engine ??= LocalAudioEngine(
+      resolveUrl: client.resolveUrl,
+      onReportState: (report) {
+        final zid = _activeZoneId;
+        final tok = _token;
+        if (zid == null || tok == null || tok.isEmpty) {
+          return Future<void>.value();
+        }
+        return client.reportPlayerState(zid, tok, report);
+      },
+    );
+
+    state = state.copyWith(
+      zoneId: zoneId,
+      status: LocalPlayerStatus.connecting,
+      clearError: true,
+    );
+
+    _commandSse = client.connectPlayerCommands(
+      zoneId: zoneId,
+      token: token,
+      onConnected: () {
+        if (gen != _generation) return;
+        _reconnectAttempt = 0;
+        state = state.copyWith(
+          zoneId: zoneId,
+          status: LocalPlayerStatus.connected,
+          clearError: true,
+        );
+        if (_pendingSelectAfterConnect) {
+          _pendingSelectAfterConnect = false;
+          ref.read(tacetSessionProvider.notifier).selectZone(zoneId);
+        }
+      },
+      onCommand: (cmd) {
+        if (gen != _generation) return;
+        unawaited(_engine?.handleCommand(cmd));
+      },
+      onReplaced: () {
+        if (gen != _generation) return;
+        _generation++;
+        unawaited(_stopConnectionAndAudio());
+        state = state.copyWith(
+          enabled: false,
+          status: LocalPlayerStatus.disabled,
+          clearZoneId: true,
+        );
+      },
+      onError: (err) {
+        if (gen != _generation) return;
+        state = state.copyWith(
+          status: LocalPlayerStatus.reconnecting,
+          error: err.toString(),
+        );
+      },
+      onDone: () {
+        if (gen != _generation) return;
+        _scheduleReconnect(client, state.error);
+      },
+    );
+  }
+
+  void _scheduleReconnect(TacetClient client, String? error) {
+    if (!state.enabled) return;
+    final idx = _reconnectAttempt.clamp(0, _backoffMs.length - 1);
+    final delayMs = _backoffMs[idx];
+    _reconnectAttempt++;
+    state = state.copyWith(
+      status: LocalPlayerStatus.reconnecting,
+      error: error,
+    );
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(Duration(milliseconds: delayMs), () {
+      if (state.enabled && ref.read(tacetClientProvider) == client) {
+        unawaited(_connect(client));
+      }
+    });
+  }
+
+  Future<void> _stopConnectionAndAudio() async {
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    await _commandSse?.close();
+    _commandSse = null;
+    await _engine?.stopAndReset();
+  }
+
+  void _teardown() {
+    _generation++;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    unawaited(_commandSse?.close());
+    _commandSse = null;
+    unawaited(_engine?.dispose());
+    _engine = null;
+  }
+}

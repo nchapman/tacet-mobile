@@ -1,0 +1,516 @@
+import 'dart:async';
+
+import 'package:audio_session/audio_session.dart';
+import 'package:just_audio/just_audio.dart';
+
+import '../api/models.dart';
+
+/// Minimal audio player backend interface so [LocalAudioEngine] can be tested
+/// deterministically without native platform channels.
+abstract class LocalAudioBackend {
+  Future<void> setUrl(String url);
+  Future<void> preloadNextUrl(String url);
+  Future<void> clearNext();
+  Future<bool> promoteNextAndPlay();
+  Future<void> play();
+  Future<void> pause();
+  Future<void> stop();
+  Future<void> seek(Duration position);
+  Future<void> setVolume(double volume);
+
+  Duration get position;
+  Duration? get duration;
+  bool get playing;
+
+  Stream<void> get onCompleted;
+  Stream<void> get onBecomingNoisy;
+  Stream<bool> get onPlayingChanged;
+
+  Future<void> dispose();
+}
+
+/// Production backend using `just_audio` (AVPlayer on iOS, ExoPlayer on
+/// Android) and `audio_session` for background music playback and interruption
+/// handling.
+class JustAudioBackend implements LocalAudioBackend {
+  JustAudioBackend() : _active = AudioPlayer(), _standby = AudioPlayer() {
+    _attachActiveListeners();
+  }
+
+  AudioPlayer _active;
+  AudioPlayer _standby;
+  String? _preloadedNextUrl;
+  bool _sessionConfigured = false;
+  bool _pausedByInterruption = false;
+
+  final _completedCtrl = StreamController<void>.broadcast();
+  final _noisyCtrl = StreamController<void>.broadcast();
+  final _playingCtrl = StreamController<bool>.broadcast();
+
+  StreamSubscription<PlayerState>? _activeStateSub;
+  StreamSubscription<void>? _noisySub;
+  StreamSubscription<AudioInterruptionEvent>? _interruptionSub;
+
+  Future<void> _ensureAudioSession() async {
+    if (_sessionConfigured) return;
+    _sessionConfigured = true;
+    try {
+      final session = await AudioSession.instance;
+      await session.configure(const AudioSessionConfiguration.music());
+      _noisySub = session.becomingNoisyEventStream.listen((_) {
+        _noisyCtrl.add(null);
+      });
+      _interruptionSub = session.interruptionEventStream.listen((event) {
+        if (event.begin) {
+          if (_active.playing) {
+            _pausedByInterruption = true;
+            unawaited(_active.pause());
+          }
+        } else if (_pausedByInterruption) {
+          _pausedByInterruption = false;
+          if (event.type == AudioInterruptionType.pause ||
+              event.type == AudioInterruptionType.duck) {
+            unawaited(_active.play());
+          }
+        }
+      });
+    } catch (_) {
+      // AudioSession may be unavailable in headless test environments.
+    }
+  }
+
+  void _attachActiveListeners() {
+    unawaited(_activeStateSub?.cancel());
+    _activeStateSub = _active.playerStateStream.listen((state) {
+      if (state.processingState == ProcessingState.completed) {
+        _completedCtrl.add(null);
+      } else {
+        _playingCtrl.add(state.playing);
+      }
+    });
+  }
+
+  @override
+  Future<void> setUrl(String url) async {
+    await _ensureAudioSession();
+    _preloadedNextUrl = null;
+    await _active.setUrl(url);
+  }
+
+  @override
+  Future<void> preloadNextUrl(String url) async {
+    if (_preloadedNextUrl == url) return;
+    await _ensureAudioSession();
+    try {
+      await _standby.setUrl(url);
+      _preloadedNextUrl = url;
+    } catch (_) {
+      _preloadedNextUrl = null;
+    }
+  }
+
+  @override
+  Future<void> clearNext() async {
+    _preloadedNextUrl = null;
+    try {
+      await _standby.stop();
+    } catch (_) {}
+  }
+
+  @override
+  Future<bool> promoteNextAndPlay() async {
+    if (_preloadedNextUrl == null) return false;
+    final oldActive = _active;
+    _active = _standby;
+    _standby = oldActive;
+    _preloadedNextUrl = null;
+
+    await _active.setVolume(oldActive.volume);
+    _attachActiveListeners();
+    unawaited(oldActive.stop());
+    unawaited(_active.play());
+    return true;
+  }
+
+  @override
+  Future<void> play() async {
+    await _ensureAudioSession();
+    try {
+      final session = await AudioSession.instance;
+      await session.setActive(true);
+    } catch (_) {}
+    // Do not await AudioPlayer.play() because just_audio's play() Future only
+    // completes once playback finishes or pauses.
+    unawaited(_active.play());
+  }
+
+  @override
+  Future<void> pause() => _active.pause();
+
+  @override
+  Future<void> stop() async {
+    _preloadedNextUrl = null;
+    await _active.stop();
+    try {
+      await _standby.stop();
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> seek(Duration position) => _active.seek(position);
+
+  @override
+  Future<void> setVolume(double volume) async {
+    final clamped = volume.clamp(0.0, 1.0);
+    await _active.setVolume(clamped);
+    await _standby.setVolume(clamped);
+  }
+
+  @override
+  Duration get position => _active.position;
+
+  @override
+  Duration? get duration => _active.duration;
+
+  @override
+  bool get playing => _active.playing;
+
+  @override
+  Stream<void> get onCompleted => _completedCtrl.stream;
+
+  @override
+  Stream<void> get onBecomingNoisy => _noisyCtrl.stream;
+
+  @override
+  Stream<bool> get onPlayingChanged => _playingCtrl.stream;
+
+  @override
+  Future<void> dispose() async {
+    await _activeStateSub?.cancel();
+    await _noisySub?.cancel();
+    await _interruptionSub?.cancel();
+    await _active.dispose();
+    await _standby.dispose();
+    await _completedCtrl.close();
+    await _noisyCtrl.close();
+    await _playingCtrl.close();
+  }
+}
+
+/// Executes Tacet `/api/v1/players` commands against a [LocalAudioBackend] and
+/// reports playback state and acknowledgements back to the server.
+class LocalAudioEngine {
+  LocalAudioEngine({
+    required this.resolveUrl,
+    required this.onReportState,
+    LocalAudioBackend? backend,
+  }) : _backend = backend ?? JustAudioBackend() {
+    _completedSub = _backend.onCompleted.listen((_) {
+      _enqueue(_handleTrackCompleted);
+    });
+    _noisySub = _backend.onBecomingNoisy.listen((_) {
+      _enqueue(_handleBecomingNoisy);
+    });
+    _playingSub = _backend.onPlayingChanged.listen((isPlaying) {
+      if (_disposed || _currentMedia == null) return;
+      if (isPlaying) {
+        _startProgressTimer();
+      } else {
+        _stopProgressTimer();
+      }
+    });
+  }
+
+  final String Function(String url) resolveUrl;
+  final Future<void> Function(PlayerStateReport report) onReportState;
+  final LocalAudioBackend _backend;
+
+  PlayerMediaPayload? _currentMedia;
+  PlayerMediaPayload? _nextMedia;
+  int _volume = 100;
+  bool _muted = false;
+  bool _disposed = false;
+  bool _preloadingNext = false;
+
+  Future<void> _commandChain = Future<void>.value();
+  Timer? _progressTimer;
+  StreamSubscription<void>? _completedSub;
+  StreamSubscription<void>? _noisySub;
+  StreamSubscription<bool>? _playingSub;
+
+  /// Enqueues an incoming server command so rapid commands (e.g. `set_uri`
+  /// followed immediately by `play`) execute strictly in order.
+  Future<void> handleCommand(PlayerCommand cmd) {
+    return _enqueue(() => _executeCommand(cmd));
+  }
+
+  Future<void> _enqueue(Future<void> Function() task) {
+    _commandChain = _commandChain
+        .then((_) {
+          if (_disposed) return Future<void>.value();
+          return task();
+        })
+        .catchError((Object _) {});
+    return _commandChain;
+  }
+
+  Future<void> _executeCommand(PlayerCommand cmd) async {
+    try {
+      switch (cmd.type) {
+        case PlayerCommandType.setUri:
+          final media = cmd.media;
+          if (media == null || media.url.isEmpty) {
+            await _backend.stop();
+            _currentMedia = null;
+            _nextMedia = null;
+            _stopProgressTimer();
+            await _ack(cmd.id, state: 'STOPPED', positionSec: 0);
+            return;
+          }
+          _currentMedia = media;
+          _nextMedia = null;
+          _preloadingNext = false;
+          await _backend.clearNext();
+          final resolved = resolveUrl(media.url);
+          await _backend.setUrl(resolved);
+          await _ack(
+            cmd.id,
+            state: 'TRANSITIONING',
+            positionSec: 0,
+            durationSec: _effectiveDuration(media),
+            trackUri: media.url,
+          );
+
+        case PlayerCommandType.setNextUri:
+          final media = cmd.media;
+          if (media == null || media.url.isEmpty) {
+            _nextMedia = null;
+            _preloadingNext = false;
+            await _backend.clearNext();
+          } else {
+            _nextMedia = media;
+            _preloadingNext = false;
+            _maybePreloadNext();
+          }
+          await _ack(cmd.id);
+
+        case PlayerCommandType.play:
+          await _backend.play();
+          _startProgressTimer();
+          await _ack(cmd.id, state: 'PLAYING');
+
+        case PlayerCommandType.pause:
+          await _backend.pause();
+          _stopProgressTimer();
+          await _ack(cmd.id, state: 'PAUSED_PLAYBACK');
+
+        case PlayerCommandType.stop:
+          await _backend.stop();
+          _currentMedia = null;
+          _nextMedia = null;
+          _preloadingNext = false;
+          _stopProgressTimer();
+          await _ack(cmd.id, state: 'STOPPED', positionSec: 0, trackUri: '');
+
+        case PlayerCommandType.seek:
+          final targetSec = (cmd.positionSec ?? 0).clamp(0, 86400);
+          await _backend.seek(Duration(seconds: targetSec));
+          await _ack(
+            cmd.id,
+            state: _backend.playing ? 'PLAYING' : 'PAUSED_PLAYBACK',
+            positionSec: targetSec.toDouble(),
+          );
+
+        case PlayerCommandType.setVolume:
+          _volume = (cmd.volume ?? _volume).clamp(0, 100);
+          await _applyEffectiveVolume();
+          await _ack(cmd.id);
+
+        case PlayerCommandType.setMute:
+          _muted = cmd.muted ?? !_muted;
+          await _applyEffectiveVolume();
+          await _ack(cmd.id);
+
+        case PlayerCommandType.unknown:
+          await _ack(cmd.id);
+      }
+    } catch (err) {
+      await _safeReport(
+        PlayerStateReport(
+          cmdId: cmd.id,
+          ok: false,
+          errorCode: 'PLAYER_ERROR',
+          errorMessage: err.toString(),
+          state: 'STOPPED',
+          volume: _volume,
+          muted: _muted,
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleTrackCompleted() async {
+    if (_disposed) return;
+    _stopProgressTimer();
+
+    final next = _nextMedia;
+    if (next != null && next.url.isNotEmpty) {
+      _nextMedia = null;
+      _preloadingNext = false;
+      _currentMedia = next;
+      try {
+        final promoted = await _backend.promoteNextAndPlay();
+        if (!promoted) {
+          await _backend.setUrl(resolveUrl(next.url));
+          await _backend.play();
+        }
+        _startProgressTimer();
+        await _safeReport(
+          PlayerStateReport(
+            state: 'PLAYING',
+            positionSec: 0,
+            durationSec: _effectiveDuration(next),
+            trackUri: next.url,
+            volume: _volume,
+            muted: _muted,
+          ),
+        );
+        return;
+      } catch (_) {
+        // Fall through to report STOPPED so the server recovers cleanly.
+      }
+    }
+
+    final finishedUri = _currentMedia?.url ?? '';
+    _currentMedia = null;
+    await _safeReport(
+      PlayerStateReport(
+        state: 'STOPPED',
+        positionSec: 0,
+        durationSec: 0,
+        trackUri: finishedUri,
+        volume: _volume,
+        muted: _muted,
+      ),
+    );
+  }
+
+  Future<void> _handleBecomingNoisy() async {
+    if (_disposed || !_backend.playing) return;
+    await _backend.pause();
+    _stopProgressTimer();
+    await _safeReport(
+      PlayerStateReport(
+        state: 'PAUSED_PLAYBACK',
+        positionSec: _backend.position.inMilliseconds / 1000.0,
+        durationSec: _effectiveDuration(_currentMedia),
+        trackUri: _currentMedia?.url,
+        volume: _volume,
+        muted: _muted,
+      ),
+    );
+  }
+
+  Future<void> _applyEffectiveVolume() {
+    final level = _muted ? 0.0 : (_volume / 100.0).clamp(0.0, 1.0);
+    return _backend.setVolume(level);
+  }
+
+  double _effectiveDuration(PlayerMediaPayload? media) {
+    if (media == null) return 0;
+    if (media.transcoded || !media.seekable) {
+      return media.durationSec;
+    }
+    final nativeSec = (_backend.duration?.inMilliseconds ?? 0) / 1000.0;
+    if (nativeSec > 0 && media.durationSec > 0) {
+      final ratio = nativeSec / media.durationSec;
+      if (ratio >= 0.5 && ratio <= 1.5) return nativeSec;
+    }
+    return nativeSec > 0 ? nativeSec : media.durationSec;
+  }
+
+  void _maybePreloadNext() {
+    final next = _nextMedia;
+    if (next == null || next.url.isEmpty || _preloadingNext) return;
+    final dur = _effectiveDuration(_currentMedia);
+    final pos = _backend.position.inMilliseconds / 1000.0;
+    if (dur <= 0 || (dur - pos) <= 20.0) {
+      _preloadingNext = true;
+      unawaited(_backend.preloadNextUrl(resolveUrl(next.url)));
+    }
+  }
+
+  void _startProgressTimer() {
+    _progressTimer?.cancel();
+    _progressTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (_disposed || !_backend.playing || _currentMedia == null) return;
+      _maybePreloadNext();
+      unawaited(
+        _safeReport(
+          PlayerStateReport(
+            state: 'PLAYING',
+            positionSec: _backend.position.inMilliseconds / 1000.0,
+            durationSec: _effectiveDuration(_currentMedia),
+            trackUri: _currentMedia?.url,
+            volume: _volume,
+            muted: _muted,
+          ),
+        ),
+      );
+    });
+  }
+
+  void _stopProgressTimer() {
+    _progressTimer?.cancel();
+    _progressTimer = null;
+  }
+
+  Future<void> _ack(
+    String cmdId, {
+    String? state,
+    double? positionSec,
+    double? durationSec,
+    String? trackUri,
+  }) {
+    return _safeReport(
+      PlayerStateReport(
+        cmdId: cmdId,
+        ok: true,
+        state: state,
+        positionSec: positionSec ?? (_backend.position.inMilliseconds / 1000.0),
+        durationSec: durationSec ?? _effectiveDuration(_currentMedia),
+        trackUri: trackUri ?? _currentMedia?.url,
+        volume: _volume,
+        muted: _muted,
+      ),
+    );
+  }
+
+  Future<void> _safeReport(PlayerStateReport report) async {
+    if (_disposed) return;
+    try {
+      await onReportState(report);
+    } catch (_) {
+      // Transient network errors during state reporting shouldn't crash audio.
+    }
+  }
+
+  Future<void> stopAndReset() async {
+    _stopProgressTimer();
+    _currentMedia = null;
+    _nextMedia = null;
+    _preloadingNext = false;
+    try {
+      await _backend.stop();
+    } catch (_) {}
+  }
+
+  Future<void> dispose() async {
+    _disposed = true;
+    _stopProgressTimer();
+    await _completedSub?.cancel();
+    await _noisySub?.cancel();
+    await _playingSub?.cancel();
+    await _backend.dispose();
+  }
+}

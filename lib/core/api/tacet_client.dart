@@ -803,6 +803,127 @@ class TacetClient {
     return connection;
   }
 
+  // -------------------------------------------------------------------------
+  // On-device player registration & command stream (/api/v1/players)
+  // -------------------------------------------------------------------------
+
+  Future<PlayerRegistration> registerPlayer({
+    required String playerId,
+    required String name,
+    required String model,
+    required String manufacturer,
+    required List<String> codecs,
+    String? existingToken,
+    bool hasVolume = true,
+    bool supportsSetNext = true,
+    bool supportsSeek = true,
+    bool preferRelativeMedia = true,
+    String qobuzDelivery = 'force',
+    int gracePeriodSec = 60,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/players',
+      method: 'POST',
+      headers: existingToken != null && existingToken.isNotEmpty
+          ? {'Authorization': 'Bearer $existingToken'}
+          : null,
+      body: {
+        'playerId': playerId,
+        'name': name,
+        'model': model,
+        'manufacturer': manufacturer,
+        'codecs': codecs,
+        'hasVolume': hasVolume,
+        'supportsSetNext': supportsSetNext,
+        'supportsSeek': supportsSeek,
+        'preferRelativeMedia': preferRelativeMedia,
+        'qobuzDelivery': qobuzDelivery,
+        'gracePeriodSec': gracePeriodSec,
+      },
+    );
+    return PlayerRegistration.fromJson(json);
+  }
+
+  Future<RendererInfo> updatePlayer(
+    String zoneId,
+    String token, {
+    String? name,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/players/${Uri.encodeComponent(zoneId)}',
+      method: 'PATCH',
+      headers: {'Authorization': 'Bearer $token'},
+      body: {'name': ?name},
+    );
+    return RendererInfo.fromJson(
+      (json['renderer'] as Map<String, dynamic>?) ?? const {},
+    );
+  }
+
+  Future<void> unregisterPlayer(String zoneId, String token) async {
+    await requestJson(
+      '/api/v1/players/${Uri.encodeComponent(zoneId)}',
+      method: 'DELETE',
+      headers: {'Authorization': 'Bearer $token'},
+    );
+  }
+
+  Future<void> reportPlayerState(
+    String zoneId,
+    String token,
+    PlayerStateReport report,
+  ) async {
+    await requestJson(
+      '/api/v1/players/${Uri.encodeComponent(zoneId)}/state',
+      method: 'POST',
+      headers: {'Authorization': 'Bearer $token'},
+      body: report.toJson(),
+    );
+  }
+
+  SseConnection connectPlayerCommands({
+    required String zoneId,
+    required String token,
+    void Function()? onConnected,
+    required void Function(PlayerCommand command) onCommand,
+    void Function()? onReplaced,
+    void Function(Object error)? onError,
+    void Function()? onDone,
+  }) {
+    final uri = _buildUri(
+      '/api/v1/players/${Uri.encodeComponent(zoneId)}/commands',
+    );
+    final connection = SseConnection(
+      uri: uri,
+      headers: {'Authorization': 'Bearer $token'},
+      autoReconnect: false,
+      onError: onError,
+      onDone: onDone,
+      onFrame: (frame) {
+        if (frame.event == 'connected') {
+          onConnected?.call();
+          return;
+        }
+        if (frame.event == 'replaced') {
+          onReplaced?.call();
+          return;
+        }
+        if (frame.event == 'command') {
+          try {
+            final decoded = jsonDecode(frame.data);
+            if (decoded is Map<String, dynamic>) {
+              onCommand(PlayerCommand.fromJson(decoded));
+            }
+          } catch (_) {
+            // Ignore malformed command frames.
+          }
+        }
+      },
+    );
+    connection.start();
+    return connection;
+  }
+
   void close() {
     if (_ownsClient) {
       _httpClient.close();

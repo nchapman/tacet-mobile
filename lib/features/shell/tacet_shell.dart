@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/layout/breakpoints.dart';
+import '../../core/player/local_player_controller.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../shared/widgets/ambient_backdrop.dart';
@@ -51,6 +52,8 @@ class _TacetShellState extends ConsumerState<TacetShell> {
   Widget build(BuildContext context) {
     final isTablet = TacetBreakpoints.isTablet(context);
     final session = ref.watch(tacetSessionProvider);
+    // Keep the on-device player registered while the app shell is active.
+    ref.watch(localPlayerProvider);
     final albumAmbientArt = ref.watch(ambientArtworkOverrideProvider);
     final ambientArt =
         albumAmbientArt ?? session.activeZone?.currentTrack?.artworkUrl;

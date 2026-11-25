@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
+import '../../core/player/local_player_controller.dart';
 import '../../core/router/app_router.dart';
 import '../../core/state/playback_clock.dart';
 import '../../core/state/tacet_session.dart';
@@ -439,6 +440,22 @@ class _ZonePickerSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(tacetSessionProvider);
     final notifier = ref.read(tacetSessionProvider.notifier);
+    final localPlayer = ref.watch(localPlayerProvider);
+    final localNotifier = ref.read(localPlayerProvider.notifier);
+    final isLocalSelected =
+        localPlayer.zoneId != null &&
+        session.activeZone?.zoneId == localPlayer.zoneId;
+    final otherZones = session.zones
+        .where((z) => z.zoneId != localPlayer.zoneId)
+        .toList(growable: false);
+
+    final localSubtitle = switch (localPlayer.status) {
+      LocalPlayerStatus.connected => 'Active on-device player',
+      LocalPlayerStatus.connecting => 'Connecting audio…',
+      LocalPlayerStatus.reconnecting => 'Reconnecting audio…',
+      LocalPlayerStatus.error => localPlayer.error ?? 'Connection error',
+      LocalPlayerStatus.disabled => 'Listen directly on this device',
+    };
 
     return SafeArea(
       child: Padding(
@@ -467,18 +484,54 @@ class _ZonePickerSheet extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 8),
-            if (session.zones.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(
-                  child: Text(
-                    'No playback zones found on this server.',
-                    style: TextStyle(color: TacetColors.mutedForeground),
-                  ),
+            ListTile(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(TacetRadius.md),
+              ),
+              selected: isLocalSelected,
+              selectedTileColor: TacetColors.navActive,
+              leading: Icon(
+                LucideIcons.smartphone,
+                size: 18,
+                color: isLocalSelected
+                    ? TacetColors.emerald
+                    : TacetColors.foreground,
+              ),
+              title: Text(localPlayer.name),
+              subtitle: Text(
+                localSubtitle,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: TacetColors.mutedForeground,
                 ),
-              )
-            else
-              for (final zone in session.zones)
+              ),
+              trailing: isLocalSelected
+                  ? const Icon(
+                      LucideIcons.check,
+                      size: 16,
+                      color: TacetColors.emerald,
+                    )
+                  : (localPlayer.status == LocalPlayerStatus.connecting ||
+                        localPlayer.status == LocalPlayerStatus.reconnecting)
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : null,
+              onTap: () {
+                if (localPlayer.zoneId != null &&
+                    localPlayer.status == LocalPlayerStatus.connected) {
+                  notifier.selectZone(localPlayer.zoneId!);
+                } else {
+                  localNotifier.enable(selectAfter: true);
+                }
+                Navigator.of(context).pop();
+              },
+            ),
+            if (otherZones.isNotEmpty) ...[
+              const Divider(height: 16),
+              for (final zone in otherZones)
                 ListTile(
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(TacetRadius.md),
@@ -506,6 +559,7 @@ class _ZonePickerSheet extends ConsumerWidget {
                     Navigator.of(context).pop();
                   },
                 ),
+            ],
           ],
         ),
       ),
