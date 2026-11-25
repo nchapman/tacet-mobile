@@ -11,6 +11,7 @@ import '../api/tacet_client.dart';
 import '../state/server_connection.dart';
 import '../state/tacet_session.dart';
 import 'local_audio_engine.dart';
+import 'tacet_audio_handler.dart';
 
 const kMobilePlayerIdPrefKey = 'tacet.mobilePlayerId';
 const kMobilePlayerTokenPrefKey = 'tacet.mobilePlayerToken';
@@ -64,6 +65,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
 
   SseConnection? _commandSse;
   LocalAudioEngine? _engine;
+  TacetAudioHandler? _audioHandler;
   Timer? _reconnectTimer;
   String? _activeZoneId;
   String? _token;
@@ -299,8 +301,11 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
     final zoneId = registration.zoneId;
     final token = registration.token;
 
+    final audioHandler = ref.read(audioHandlerProvider);
+    _audioHandler = audioHandler;
     _engine ??= LocalAudioEngine(
       resolveUrl: client.resolveUrl,
+      audioHandler: audioHandler,
       onReportState: (report) {
         final zid = _activeZoneId;
         final tok = _token;
@@ -308,6 +313,45 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
           return Future<void>.value();
         }
         return client.reportPlayerState(zid, tok, report);
+      },
+    );
+
+    audioHandler?.bindTransport(
+      onPlay: () async {
+        final zid = _activeZoneId;
+        if (zid != null) {
+          await client.zone(zid).transport(TransportAction.play);
+        }
+      },
+      onPause: () async {
+        final zid = _activeZoneId;
+        if (zid != null) {
+          await client.zone(zid).transport(TransportAction.pause);
+        }
+      },
+      onStop: () async {
+        final zid = _activeZoneId;
+        if (zid != null) {
+          await client.zone(zid).transport(TransportAction.stop);
+        }
+      },
+      onSkipToNext: () async {
+        final zid = _activeZoneId;
+        if (zid != null) {
+          await client.zone(zid).transport(TransportAction.next);
+        }
+      },
+      onSkipToPrevious: () async {
+        final zid = _activeZoneId;
+        if (zid != null) {
+          await client.zone(zid).transport(TransportAction.prev);
+        }
+      },
+      onSeek: (position) async {
+        final zid = _activeZoneId;
+        if (zid != null) {
+          await client.zone(zid).seek(position.inMilliseconds / 1000.0);
+        }
       },
     );
 
@@ -383,6 +427,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
     _reconnectTimer = null;
     await _commandSse?.close();
     _commandSse = null;
+    _audioHandler?.unbindTransport();
     await _engine?.stopAndReset();
   }
 
@@ -392,6 +437,8 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
     _reconnectTimer = null;
     unawaited(_commandSse?.close());
     _commandSse = null;
+    _audioHandler?.unbindTransport();
+    _audioHandler = null;
     unawaited(_engine?.dispose());
     _engine = null;
   }

@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../api/models.dart';
+import 'tacet_audio_handler.dart';
 
 /// Minimal audio player backend interface so [LocalAudioEngine] can be tested
 /// deterministically without native platform channels.
@@ -204,6 +206,7 @@ class LocalAudioEngine {
     required this.resolveUrl,
     required this.onReportState,
     LocalAudioBackend? backend,
+    this.audioHandler,
   }) : _backend = backend ?? JustAudioBackend() {
     _completedSub = _backend.onCompleted.listen((_) {
       _enqueue(_handleTrackCompleted);
@@ -224,6 +227,7 @@ class LocalAudioEngine {
   final String Function(String url) resolveUrl;
   final Future<void> Function(PlayerStateReport report) onReportState;
   final LocalAudioBackend _backend;
+  final TacetAudioHandler? audioHandler;
 
   PlayerMediaPayload? _currentMedia;
   PlayerMediaPayload? _nextMedia;
@@ -264,6 +268,7 @@ class LocalAudioEngine {
             _currentMedia = null;
             _nextMedia = null;
             _stopProgressTimer();
+            audioHandler?.clearNowPlaying();
             await _ack(cmd.id, state: 'STOPPED', positionSec: 0);
             return;
           }
@@ -271,6 +276,13 @@ class LocalAudioEngine {
           _nextMedia = null;
           _preloadingNext = false;
           await _backend.clearNext();
+          audioHandler?.updateNowPlaying(media, resolveUrl: resolveUrl);
+          audioHandler?.updateTransportState(
+            playing: false,
+            processingState: AudioProcessingState.buffering,
+            position: Duration.zero,
+            seekable: media.seekable && !media.transcoded,
+          );
           final resolved = resolveUrl(media.url);
           await _backend.setUrl(resolved);
           await _ack(
@@ -297,11 +309,27 @@ class LocalAudioEngine {
         case PlayerCommandType.play:
           await _backend.play();
           _startProgressTimer();
+          audioHandler?.updateTransportState(
+            playing: true,
+            processingState: AudioProcessingState.ready,
+            position: _backend.position,
+            seekable:
+                (_currentMedia?.seekable ?? true) &&
+                !(_currentMedia?.transcoded ?? false),
+          );
           await _ack(cmd.id, state: 'PLAYING');
 
         case PlayerCommandType.pause:
           await _backend.pause();
           _stopProgressTimer();
+          audioHandler?.updateTransportState(
+            playing: false,
+            processingState: AudioProcessingState.ready,
+            position: _backend.position,
+            seekable:
+                (_currentMedia?.seekable ?? true) &&
+                !(_currentMedia?.transcoded ?? false),
+          );
           await _ack(cmd.id, state: 'PAUSED_PLAYBACK');
 
         case PlayerCommandType.stop:
@@ -310,11 +338,21 @@ class LocalAudioEngine {
           _nextMedia = null;
           _preloadingNext = false;
           _stopProgressTimer();
+          audioHandler?.clearNowPlaying();
           await _ack(cmd.id, state: 'STOPPED', positionSec: 0, trackUri: '');
 
         case PlayerCommandType.seek:
           final targetSec = (cmd.positionSec ?? 0).clamp(0, 86400);
-          await _backend.seek(Duration(seconds: targetSec));
+          final targetPos = Duration(seconds: targetSec);
+          await _backend.seek(targetPos);
+          audioHandler?.updateTransportState(
+            playing: _backend.playing,
+            processingState: AudioProcessingState.ready,
+            position: targetPos,
+            seekable:
+                (_currentMedia?.seekable ?? true) &&
+                !(_currentMedia?.transcoded ?? false),
+          );
           await _ack(
             cmd.id,
             state: _backend.playing ? 'PLAYING' : 'PAUSED_PLAYBACK',
@@ -365,6 +403,13 @@ class LocalAudioEngine {
           await _backend.play();
         }
         _startProgressTimer();
+        audioHandler?.updateNowPlaying(next, resolveUrl: resolveUrl);
+        audioHandler?.updateTransportState(
+          playing: true,
+          processingState: AudioProcessingState.ready,
+          position: Duration.zero,
+          seekable: next.seekable && !next.transcoded,
+        );
         await _safeReport(
           PlayerStateReport(
             state: 'PLAYING',
@@ -383,6 +428,7 @@ class LocalAudioEngine {
 
     final finishedUri = _currentMedia?.url ?? '';
     _currentMedia = null;
+    audioHandler?.clearNowPlaying();
     await _safeReport(
       PlayerStateReport(
         state: 'STOPPED',
@@ -399,6 +445,14 @@ class LocalAudioEngine {
     if (_disposed || !_backend.playing) return;
     await _backend.pause();
     _stopProgressTimer();
+    audioHandler?.updateTransportState(
+      playing: false,
+      processingState: AudioProcessingState.ready,
+      position: _backend.position,
+      seekable:
+          (_currentMedia?.seekable ?? true) &&
+          !(_currentMedia?.transcoded ?? false),
+    );
     await _safeReport(
       PlayerStateReport(
         state: 'PAUSED_PLAYBACK',
@@ -500,6 +554,7 @@ class LocalAudioEngine {
     _currentMedia = null;
     _nextMedia = null;
     _preloadingNext = false;
+    audioHandler?.clearNowPlaying();
     try {
       await _backend.stop();
     } catch (_) {}
@@ -508,6 +563,7 @@ class LocalAudioEngine {
   Future<void> dispose() async {
     _disposed = true;
     _stopProgressTimer();
+    audioHandler?.clearNowPlaying();
     await _completedSub?.cancel();
     await _noisySub?.cancel();
     await _playingSub?.cancel();
