@@ -10,6 +10,7 @@ import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
 import '../../shared/widgets/page_header.dart';
 
@@ -340,6 +341,10 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
+                                  if (isCurrent) ...[
+                                    const PlayingBars(height: 12),
+                                    const SizedBox(width: 10),
+                                  ],
                                   if (isTablet && qual != null) ...[
                                     Text(
                                       qual,

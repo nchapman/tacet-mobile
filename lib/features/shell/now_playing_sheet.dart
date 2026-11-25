@@ -10,6 +10,7 @@ import '../../core/state/playback_clock.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
 import '../../shared/widgets/ambient_backdrop.dart';
 import 'queue_panel.dart';
@@ -252,35 +253,23 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                         color: TacetColors.mutedForeground,
                       ),
                     ),
-                  if (qualityBadge != null) ...[
+                  if (track != null &&
+                      (qualityBadge != null ||
+                          (track.provider ?? track.source).isNotEmpty)) ...[
                     const SizedBox(height: 10),
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0x1AFFFFFF),
-                          borderRadius: BorderRadius.circular(TacetRadius.sm),
-                          border: Border.all(color: TacetColors.border),
-                        ),
-                        child: Text(
-                          qualityBadge,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            color: TacetColors.secondaryForeground,
-                          ),
-                        ),
+                      child: TacetSignalBadge(
+                        provider: track.provider ?? track.source,
+                        format: qualityBadge,
                       ),
                     ),
                   ],
                   const SizedBox(height: 18),
-                  Slider(
+                  TacetSlider(
                     value: duration > 0 ? effectivePos : 0,
                     max: duration > 0 ? duration : 1,
+                    semanticLabel: 'Playback position',
                     onChanged: duration > 0
                         ? (v) => setState(() => _draggingSeek = v)
                         : null,
@@ -291,6 +280,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                           }
                         : null,
                   ),
+                  const SizedBox(height: 6),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -314,29 +304,31 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
-                      IconButton(
-                        icon: Icon(
-                          LucideIcons.shuffle,
-                          size: 20,
-                          color: (zone?.shuffle ?? false)
-                              ? TacetColors.primary
-                              : TacetColors.mutedForeground,
-                        ),
+                      TacetIconButton.ghost(
+                        icon: LucideIcons.shuffle,
+                        semanticLabel: 'Shuffle',
+                        iconSize: 20,
+                        iconColor: (zone?.shuffle ?? false)
+                            ? TacetColors.primary
+                            : TacetColors.mutedForeground,
                         onPressed: zone == null
                             ? null
                             : () => notifier.setShuffle(!zone.shuffle),
                       ),
-                      IconButton(
-                        icon: const Icon(
-                          LucideIcons.skipBack,
-                          size: 26,
-                          color: TacetColors.foreground,
-                        ),
+                      TacetIconButton.ghost(
+                        icon: LucideIcons.skipBack,
+                        semanticLabel: 'Previous track',
+                        size: 44,
+                        iconSize: 26,
                         onPressed: zone == null
                             ? null
                             : () => notifier.transport(TransportAction.prev),
                       ),
-                      FilledButton(
+                      TacetIconButton.primary(
+                        icon: isPlaying ? LucideIcons.pause : LucideIcons.play,
+                        semanticLabel: isPlaying ? 'Pause' : 'Play',
+                        size: 62,
+                        iconSize: 26,
                         onPressed: zone == null
                             ? null
                             : () => notifier.transport(
@@ -344,35 +336,25 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                     ? TransportAction.pause
                                     : TransportAction.play,
                               ),
-                        style: FilledButton.styleFrom(
-                          shape: const CircleBorder(),
-                          padding: const EdgeInsets.all(18),
-                        ),
-                        child: Icon(
-                          isPlaying ? LucideIcons.pause : LucideIcons.play,
-                          size: 26,
-                        ),
                       ),
-                      IconButton(
-                        icon: const Icon(
-                          LucideIcons.skipForward,
-                          size: 26,
-                          color: TacetColors.foreground,
-                        ),
+                      TacetIconButton.ghost(
+                        icon: LucideIcons.skipForward,
+                        semanticLabel: 'Next track',
+                        size: 44,
+                        iconSize: 26,
                         onPressed: zone == null
                             ? null
                             : () => notifier.transport(TransportAction.next),
                       ),
-                      IconButton(
-                        icon: Icon(
-                          zone?.repeat == PlaybackRepeatMode.one
-                              ? LucideIcons.repeat1
-                              : LucideIcons.repeat,
-                          size: 20,
-                          color: zone?.repeat != PlaybackRepeatMode.off
-                              ? TacetColors.primary
-                              : TacetColors.mutedForeground,
-                        ),
+                      TacetIconButton.ghost(
+                        icon: zone?.repeat == PlaybackRepeatMode.one
+                            ? LucideIcons.repeat1
+                            : LucideIcons.repeat,
+                        semanticLabel: 'Repeat mode',
+                        iconSize: 20,
+                        iconColor: zone?.repeat != PlaybackRepeatMode.off
+                            ? TacetColors.primary
+                            : TacetColors.mutedForeground,
                         onPressed: zone == null
                             ? null
                             : () {
@@ -393,20 +375,22 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                   if (zone != null && zone.renderer.hasVolume)
                     Row(
                       children: [
-                        IconButton(
-                          icon: Icon(
-                            zone.muted
-                                ? LucideIcons.volumeX
-                                : LucideIcons.volume2,
-                            size: 18,
-                          ),
+                        TacetIconButton.ghost(
+                          icon: zone.muted
+                              ? LucideIcons.volumeX
+                              : LucideIcons.volume2,
+                          semanticLabel: zone.muted ? 'Unmute' : 'Mute',
+                          iconSize: 18,
                           onPressed: () => notifier.setMute(!zone.muted),
                         ),
+                        const SizedBox(width: 8),
                         Expanded(
-                          child: Slider(
+                          child: TacetSlider(
                             value: (_draggingVolume ?? zone.volume.toDouble())
                                 .clamp(0, 100),
                             max: 100,
+                            compact: true,
+                            semanticLabel: 'Volume',
                             onChanged: (v) =>
                                 setState(() => _draggingVolume = v),
                             onChangeEnd: (v) {
@@ -417,11 +401,12 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                         ),
                       ],
                     ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
+                  const SizedBox(height: 12),
+                  TacetButton.outline(
+                    label: zone?.renderer.name ?? 'Select Output Zone',
+                    leadingIcon: LucideIcons.speaker,
+                    pill: true,
                     onPressed: () => showZonePickerSheet(context),
-                    icon: const Icon(LucideIcons.speaker, size: 16),
-                    label: Text(zone?.renderer.name ?? 'Select Output Zone'),
                   ),
                 ],
               ),
@@ -476,20 +461,17 @@ class _ZonePickerSheet extends ConsumerWidget {
                     ),
                   ),
                 ),
-                TextButton.icon(
+                TacetButton.ghost(
+                  label: 'Discover',
+                  leadingIcon: LucideIcons.refreshCw,
+                  compact: true,
                   onPressed: () => notifier.discoverZones(),
-                  icon: const Icon(LucideIcons.refreshCw, size: 14),
-                  label: const Text('Discover'),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            ListTile(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(TacetRadius.md),
-              ),
+            TacetListRow(
               selected: isLocalSelected,
-              selectedTileColor: TacetColors.navActive,
               leading: Icon(
                 LucideIcons.smartphone,
                 size: 18,
@@ -497,20 +479,14 @@ class _ZonePickerSheet extends ConsumerWidget {
                     ? TacetColors.emerald
                     : TacetColors.foreground,
               ),
-              title: Text(localPlayer.name),
-              subtitle: Text(
-                localSubtitle,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: TacetColors.mutedForeground,
-                ),
-              ),
               trailing: isLocalSelected
-                  ? const Icon(
-                      LucideIcons.check,
-                      size: 16,
-                      color: TacetColors.emerald,
-                    )
+                  ? (session.activeZone?.state == PlaybackState.playing
+                        ? const PlayingBars()
+                        : const Icon(
+                            LucideIcons.check,
+                            size: 16,
+                            color: TacetColors.emerald,
+                          ))
                   : (localPlayer.status == LocalPlayerStatus.connecting ||
                         localPlayer.status == LocalPlayerStatus.reconnecting)
                   ? const SizedBox(
@@ -528,36 +504,76 @@ class _ZonePickerSheet extends ConsumerWidget {
                 }
                 Navigator.of(context).pop();
               },
-            ),
-            if (otherZones.isNotEmpty) ...[
-              const Divider(height: 16),
-              for (final zone in otherZones)
-                ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(TacetRadius.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    localPlayer.name,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: TacetColors.foreground,
+                    ),
                   ),
-                  selected: zone.zoneId == session.activeZone?.zoneId,
-                  selectedTileColor: TacetColors.navActive,
-                  leading: const Icon(LucideIcons.speaker, size: 18),
-                  title: Text(zone.renderer.name),
-                  subtitle: Text(
-                    zone.renderer.model ?? zone.renderer.host,
+                  Text(
+                    localSubtitle,
                     style: const TextStyle(
                       fontSize: 12,
                       color: TacetColors.mutedForeground,
                     ),
                   ),
+                ],
+              ),
+            ),
+            if (otherZones.isNotEmpty) ...[
+              const TacetDivider(verticalMargin: 8),
+              for (final zone in otherZones)
+                TacetListRow(
+                  selected: zone.zoneId == session.activeZone?.zoneId,
+                  leading: Icon(
+                    LucideIcons.speaker,
+                    size: 18,
+                    color: zone.zoneId == session.activeZone?.zoneId
+                        ? TacetColors.emerald
+                        : TacetColors.mutedForeground,
+                  ),
                   trailing: zone.zoneId == session.activeZone?.zoneId
-                      ? const Icon(
-                          LucideIcons.check,
-                          size: 16,
-                          color: TacetColors.primary,
-                        )
+                      ? (zone.state == PlaybackState.playing
+                            ? const PlayingBars()
+                            : const Icon(
+                                LucideIcons.check,
+                                size: 16,
+                                color: TacetColors.primary,
+                              ))
                       : null,
                   onTap: () {
                     notifier.selectZone(zone.zoneId);
                     Navigator.of(context).pop();
                   },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        zone.renderer.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: TacetColors.foreground,
+                        ),
+                      ),
+                      Text(
+                        zone.renderer.model ?? zone.renderer.host,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: TacetColors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
             ],
           ],

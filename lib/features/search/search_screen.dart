@@ -12,6 +12,7 @@ import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
 import '../../shared/widgets/album_card.dart';
 import '../../shared/widgets/section_header.dart';
@@ -181,61 +182,33 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
+          Padding(
             padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 12),
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: TacetColors.border)),
-            ),
-            child: TextField(
+            child: TacetTextField(
               controller: _controller,
               onChanged: _onChanged,
-              style: const TextStyle(fontSize: 14.5),
-              decoration: InputDecoration(
-                hintText: 'What do you want to listen to?',
-                filled: true,
-                fillColor: Colors.white.withValues(alpha: 0.05),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(999),
-                  borderSide: const BorderSide(color: TacetColors.borderStrong),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(999),
-                  borderSide: const BorderSide(color: TacetColors.borderStrong),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(999),
-                  borderSide: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.3),
-                  ),
-                ),
-                prefixIcon: const Padding(
-                  padding: EdgeInsets.only(left: 14, right: 8),
-                  child: Icon(
-                    LucideIcons.search,
-                    size: 18,
-                    color: TacetColors.mutedForeground,
-                  ),
-                ),
-                prefixIconConstraints: const BoxConstraints(
-                  minWidth: 40,
-                  minHeight: 40,
-                ),
-                suffixIcon: _controller.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(LucideIcons.x, size: 16),
-                        onPressed: () {
-                          _controller.clear();
-                          _onChanged('');
-                        },
-                      )
-                    : null,
+              hintText: 'What do you want to listen to?',
+              leading: const Icon(
+                LucideIcons.search,
+                size: 18,
+                color: TacetColors.mutedForeground,
               ),
+              trailing: _controller.text.isNotEmpty
+                  ? TacetIconButton.ghost(
+                      icon: LucideIcons.x,
+                      semanticLabel: 'Clear search',
+                      size: 26,
+                      iconSize: 15,
+                      iconColor: TacetColors.mutedForeground,
+                      onPressed: () {
+                        _controller.clear();
+                        _onChanged('');
+                      },
+                    )
+                  : null,
             ),
           ),
+          const TacetDivider(),
           Expanded(
             child: _query.isEmpty
                 ? Center(

@@ -10,6 +10,7 @@ import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
 import '../../shared/widgets/album_card.dart';
 import '../../shared/widgets/ambient_backdrop.dart';
@@ -205,51 +206,9 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                       ),
                       const Spacer(),
                       if (loadedAlbum != null && topQualityBadge != null)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.05),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: TacetColors.border),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                isTopQobuz ? 'Qobuz' : 'Local',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: isTopQobuz
-                                      ? TacetColors.sky
-                                      : TacetColors.emerald,
-                                ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                ),
-                                child: Text(
-                                  '|',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.white.withValues(alpha: 0.2),
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                topQualityBadge,
-                                style: TextStyle(
-                                  fontFamily: TacetTheme.monoFontFamily,
-                                  fontSize: 11,
-                                  color: TacetColors.mutedForeground,
-                                ),
-                              ),
-                            ],
-                          ),
+                        TacetSignalBadge(
+                          provider: isTopQobuz ? 'qobuz' : 'local',
+                          format: topQualityBadge,
                         ),
                     ],
                   ),
@@ -428,7 +387,12 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                                     ? WrapAlignment.start
                                     : WrapAlignment.center,
                                 children: [
-                                  FilledButton.icon(
+                                  TacetButton.primary(
+                                    label: isAlbumPlaying ? 'Pause' : 'Play',
+                                    leadingIcon: isAlbumPlaying
+                                        ? LucideIcons.pause
+                                        : LucideIcons.play,
+                                    pill: true,
                                     onPressed: () {
                                       if (isAlbumActive) {
                                         notifier.transport(
@@ -442,35 +406,21 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                                         );
                                       }
                                     },
-                                    style: FilledButton.styleFrom(
-                                      shape: const StadiumBorder(),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 22,
-                                        vertical: 12,
-                                      ),
-                                    ),
-                                    icon: Icon(
-                                      isAlbumPlaying
-                                          ? LucideIcons.pause
-                                          : LucideIcons.play,
-                                      size: 15,
-                                    ),
-                                    label: Text(
-                                      isAlbumPlaying ? 'Pause' : 'Play',
-                                    ),
                                   ),
-                                  _GlassPillButton(
-                                    icon: LucideIcons.listStart,
+                                  TacetButton.secondary(
                                     label: 'Play Next',
-                                    onTap: () => notifier.addSource(
+                                    leadingIcon: LucideIcons.listStart,
+                                    pill: true,
+                                    onPressed: () => notifier.addSource(
                                       AlbumQueueSource(album.id),
                                       position: QueuePosition.next,
                                     ),
                                   ),
-                                  _GlassPillButton(
-                                    icon: LucideIcons.listPlus,
+                                  TacetButton.secondary(
                                     label: 'Queue',
-                                    onTap: () => notifier.addSource(
+                                    leadingIcon: LucideIcons.listPlus,
+                                    pill: true,
+                                    onPressed: () => notifier.addSource(
                                       AlbumQueueSource(album.id),
                                       position: QueuePosition.end,
                                     ),
@@ -869,40 +819,19 @@ class _GlassPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = tintColor ?? TacetColors.foreground;
-    final bg = tintColor != null
-        ? tintColor!.withValues(alpha: 0.12)
-        : Colors.white.withValues(alpha: 0.06);
-    final border = tintColor != null
-        ? tintColor!.withValues(alpha: 0.35)
-        : Colors.white.withValues(alpha: 0.12);
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 15, color: fg),
-            const SizedBox(width: 7),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                color: fg,
-              ),
-            ),
-          ],
-        ),
-      ),
+    final tint = tintColor;
+    return TacetButton.secondary(
+      label: label,
+      leadingIcon: icon,
+      pill: true,
+      onPressed: onTap,
+      style: tint == null
+          ? null
+          : ButtonStyler()
+                .color(tint.withValues(alpha: 0.12))
+                .border(.color(tint.withValues(alpha: 0.35)).width(1))
+                .labelColor(tint)
+                .iconColor(tint),
     );
   }
 }

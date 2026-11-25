@@ -1,7 +1,9 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/tacet_theme.dart';
+import '../../core/theme/tacet_tokens.dart';
+import '../../shared/ui/ui.dart';
 import 'tacet_sidebar.dart';
 
 class MobileBottomNav extends StatelessWidget {
@@ -71,8 +73,15 @@ class _BottomNavButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = active ? TacetColors.foreground : TacetColors.mutedForeground;
-    return InkWell(
-      onTap: onTap,
+    final style = BoxStyler()
+        .alignment(.center)
+        .borderRadius(.all(TacetTokens.radiusMd()))
+        .onPressed(.scale(0.94))
+        .animate(.easeOut(const Duration(milliseconds: 110)));
+
+    return PressableBox(
+      style: style,
+      onPress: onTap,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [

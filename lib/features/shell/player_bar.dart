@@ -9,6 +9,7 @@ import '../../core/state/playback_clock.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
 import 'now_playing_sheet.dart';
 
@@ -54,17 +55,7 @@ class MobileMiniPlayer extends ConsumerWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (progress > 0)
-                      SizedBox(
-                        height: 2,
-                        child: LinearProgressIndicator(
-                          value: progress,
-                          backgroundColor: Colors.transparent,
-                          valueColor: const AlwaysStoppedAnimation<Color>(
-                            TacetColors.emerald,
-                          ),
-                        ),
-                      ),
+                    if (progress > 0) TacetProgress(value: progress, height: 2),
                     SizedBox(
                       height: 60,
                       child: Padding(
@@ -105,27 +96,25 @@ class MobileMiniPlayer extends ConsumerWidget {
                                 ],
                               ),
                             ),
-                            IconButton(
-                              icon: Icon(
-                                LucideIcons.speaker,
-                                size: 18,
-                                color: zone != null
-                                    ? TacetColors.emerald
-                                    : TacetColors.mutedForeground,
-                              ),
+                            TacetIconButton.ghost(
+                              icon: LucideIcons.speaker,
+                              semanticLabel: 'Zones',
+                              iconSize: 18,
+                              iconColor: zone != null
+                                  ? TacetColors.emerald
+                                  : TacetColors.mutedForeground,
                               onPressed: () => showZonePickerSheet(context),
-                              tooltip: 'Zones',
                             ),
-                            IconButton(
-                              icon: Icon(
-                                isPlaying
-                                    ? LucideIcons.pause
-                                    : LucideIcons.play,
-                                size: 20,
-                                color: zone != null
-                                    ? TacetColors.foreground
-                                    : TacetColors.mutedForeground,
-                              ),
+                            const SizedBox(width: 2),
+                            TacetIconButton.ghost(
+                              icon: isPlaying
+                                  ? LucideIcons.pause
+                                  : LucideIcons.play,
+                              semanticLabel: isPlaying ? 'Pause' : 'Play',
+                              iconSize: 20,
+                              iconColor: zone != null
+                                  ? TacetColors.foreground
+                                  : TacetColors.mutedForeground,
                               onPressed: zone == null
                                   ? null
                                   : () => notifier.transport(

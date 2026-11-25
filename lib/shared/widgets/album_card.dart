@@ -1,7 +1,9 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../core/api/models.dart';
 import '../../core/theme/tacet_theme.dart';
+import '../../core/theme/tacet_tokens.dart';
+import '../ui/ui.dart';
 import 'album_art.dart';
 
 class AlbumCard extends StatelessWidget {
@@ -13,11 +15,29 @@ class AlbumCard extends StatelessWidget {
   bool get _isHiRes =>
       (album.maxBitDepth ?? 0) > 16 || (album.maxSampleRate ?? 0) > 48000;
 
+  static final _pressable = BoxStyler()
+      .borderRadius(.all(TacetTokens.radiusLg()))
+      .onPressed(.scale(0.97))
+      .animate(.easeOut(const Duration(milliseconds: 130)));
+
+  static final _titleStyle = TextStyler()
+      .fontSize(13.5)
+      .fontWeight(.w500)
+      .color(TacetTokens.foreground())
+      .maxLines(1)
+      .overflow(.ellipsis);
+
+  static final _artistStyle = TextStyler()
+      .fontSize(12)
+      .color(TacetTokens.mutedForeground())
+      .maxLines(1)
+      .overflow(.ellipsis);
+
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(TacetRadius.lg),
+    return PressableBox(
+      style: _pressable,
+      onPress: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -28,56 +48,17 @@ class AlbumCard extends StatelessWidget {
                 borderRadius: TacetRadius.md,
               ),
               if (_isHiRes)
-                Positioned(
+                const Positioned(
                   right: 7,
                   bottom: 7,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2.5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xB809090B),
-                      borderRadius: BorderRadius.circular(5),
-                      border: Border.all(
-                        color: TacetColors.amber.withValues(alpha: 0.4),
-                      ),
-                    ),
-                    child: const Text(
-                      'HI-RES',
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
-                        color: TacetColors.amber,
-                        height: 1.1,
-                      ),
-                    ),
-                  ),
+                  child: TacetBadge.hiRes(),
                 ),
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            album.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w500,
-              color: TacetColors.foreground,
-            ),
-          ),
+          _titleStyle(album.title),
           const SizedBox(height: 2),
-          Text(
-            album.artist,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 12,
-              color: TacetColors.mutedForeground,
-            ),
-          ),
+          _artistStyle(album.artist),
         ],
       ),
     );

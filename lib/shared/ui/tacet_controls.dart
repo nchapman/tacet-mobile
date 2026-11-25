@@ -1,0 +1,206 @@
+// dart format off
+import 'package:flutter/services.dart' show TextInputAction;
+import 'package:flutter/widgets.dart';
+import 'package:remix/remix.dart';
+
+import '../../core/theme/tacet_tokens.dart';
+
+/// Tacet toggle switch built on [RemixSwitch], matching
+/// `web/src/components/ui/switch.tsx` (`white` active track + dark thumb).
+class TacetSwitch extends StatelessWidget {
+  const TacetSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.enabled = true,
+    this.semanticLabel,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final bool enabled;
+  final String? semanticLabel;
+
+  static final _style = SwitchStyler()
+      .size(40, 22)
+      .padding(.all(2))
+      .borderRadius(.all(TacetTokens.radiusPill()))
+      .border(.color(const Color(0x1AFFFFFF)).width(1))
+      .trackColor(const Color(0x26FFFFFF)) // white/15
+      .thumbColor(const Color(0xD9FFFFFF)) // white/85
+      .onSelected(
+        SwitchStyler()
+            .trackColor(TacetTokens.primary())
+            .thumbColor(const Color(0xFF09090B)),
+      )
+      .animate(.easeOut(const Duration(milliseconds: 160)));
+
+  @override
+  Widget build(BuildContext context) {
+    final isEnabled = enabled && onChanged != null;
+    final sw = RemixSwitch(
+      selected: value,
+      enabled: isEnabled,
+      semanticLabel: semanticLabel ?? 'Toggle',
+      onChanged: onChanged,
+      style: _style,
+    );
+    return isEnabled ? sw : Opacity(opacity: 0.45, child: sw);
+  }
+}
+
+/// Tacet scrubber / volume slider built on [RemixSlider], matching
+/// `web/src/components/ui/slider.tsx` (`h-1 bg-white/14`, range `white/85`).
+class TacetSlider extends StatelessWidget {
+  const TacetSlider({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.onChangeStart,
+    this.onChangeEnd,
+    this.min = 0,
+    this.max = 1,
+    this.enabled = true,
+    this.compact = false,
+    this.semanticLabel,
+  });
+
+  final double value;
+  final ValueChanged<double>? onChanged;
+  final ValueChanged<double>? onChangeStart;
+  final ValueChanged<double>? onChangeEnd;
+  final double min;
+  final double max;
+  final bool enabled;
+  final bool compact;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final safeMax = max > min ? max : min + 1;
+    final clamped = value.clamp(min, safeMax);
+    final style = SliderStyler()
+        .trackThickness(compact ? 3 : 4)
+        .rangeThickness(compact ? 3 : 4)
+        .thumbSize(compact ? const Size(11, 11) : const Size(14, 14))
+        .thumbColor(TacetTokens.primary())
+        .trackColor(const Color(0x24FFFFFF)) // white/[0.14]
+        .rangeColor(const Color(0xD9FFFFFF)); // white/85
+
+    return RemixSlider(
+      value: clamped,
+      min: min,
+      max: safeMax,
+      enabled: enabled && onChanged != null,
+      semanticLabel: semanticLabel,
+      onChanged: onChanged,
+      onChangeStart: onChangeStart,
+      onChangeEnd: onChangeEnd,
+      style: style,
+    );
+  }
+}
+
+/// Tacet linear progress bar built on [RemixProgress].
+class TacetProgress extends StatelessWidget {
+  const TacetProgress({
+    super.key,
+    required this.value,
+    this.height = 2,
+    this.indicatorColor,
+  });
+
+  final double value;
+  final double height;
+  final Color? indicatorColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return RemixProgress(
+      value: value.clamp(0.0, 1.0),
+      style: ProgressStyler()
+          .height(height)
+          .trackColor(const Color(0x00000000))
+          .indicatorColor(indicatorColor ?? TacetTokens.emerald()),
+    );
+  }
+}
+
+/// Subtle hairline divider built on [RemixDivider].
+class TacetDivider extends StatelessWidget {
+  const TacetDivider({super.key, this.verticalMargin = 0});
+
+  final double verticalMargin;
+
+  @override
+  Widget build(BuildContext context) {
+    var style = DividerStyler()
+        .thickness(1)
+        .color(TacetTokens.border());
+    if (verticalMargin > 0) {
+      style = style.margin(.symmetric(vertical: verticalMargin));
+    }
+    return RemixDivider(style: style);
+  }
+}
+
+/// Tacet text input field built on [RemixTextField], matching
+/// `web/src/components/ui/input.tsx`.
+class TacetTextField extends StatelessWidget {
+  const TacetTextField({
+    super.key,
+    this.controller,
+    this.focusNode,
+    this.hintText,
+    this.leading,
+    this.trailing,
+    this.onChanged,
+    this.onSubmitted,
+    this.keyboardType,
+    this.textInputAction,
+    this.autofocus = false,
+  });
+
+  final TextEditingController? controller;
+  final FocusNode? focusNode;
+  final String? hintText;
+  final Widget? leading;
+  final Widget? trailing;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final bool autofocus;
+
+  static final _style = TextFieldStyler()
+      .color(const Color(0x0DFFFFFF)) // white/[0.05]
+      .borderRadius(.all(TacetTokens.radiusMd()))
+      .border(.color(const Color(0x17FFFFFF)).width(1)) // white/[0.09]
+      .padding(.symmetric(horizontal: 12, vertical: 10))
+      .spacing(8)
+      .textColor(TacetTokens.foreground())
+      .hintColor(const Color(0x70FFFFFF))
+      .onFocused(
+        TextFieldStyler()
+            .color(const Color(0x14FFFFFF)) // white/[0.08]
+            .border(.color(TacetTokens.ring()).width(1)),
+      )
+      .animate(.easeOut(const Duration(milliseconds: 140)));
+
+  @override
+  Widget build(BuildContext context) {
+    return RemixTextField(
+      controller: controller,
+      focusNode: focusNode,
+      hintText: hintText,
+      leading: leading,
+      trailing: trailing,
+      onChanged: onChanged,
+      onSubmitted: onSubmitted,
+      keyboardType: keyboardType,
+      textInputAction: textInputAction,
+      autofocus: autofocus,
+      style: _style,
+    );
+  }
+}

@@ -9,6 +9,7 @@ import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/page_header.dart';
 
 final _discoverGenresProvider = FutureProvider<List<DiscoverGenre>>((
@@ -569,35 +570,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ],
                       ),
                       const SizedBox(height: 12),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: Text(
-                          localPlayer.name,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            color: TacetColors.foreground,
-                          ),
-                        ),
-                        subtitle: Text(
-                          switch (localPlayer.status) {
-                            LocalPlayerStatus.connected =>
-                              'On-device player · Connected',
-                            LocalPlayerStatus.connecting =>
-                              'On-device player · Connecting…',
-                            LocalPlayerStatus.reconnecting =>
-                              'On-device player · Reconnecting…',
-                            LocalPlayerStatus.error =>
-                              localPlayer.error ?? 'Connection error',
-                            LocalPlayerStatus.disabled =>
-                              'Enable to play music directly on this device',
-                          },
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: TacetColors.mutedForeground,
-                          ),
-                        ),
+                      _ToggleRow(
+                        title: localPlayer.name,
+                        subtitle: switch (localPlayer.status) {
+                          LocalPlayerStatus.connected =>
+                            'On-device player · Connected',
+                          LocalPlayerStatus.connecting =>
+                            'On-device player · Connecting…',
+                          LocalPlayerStatus.reconnecting =>
+                            'On-device player · Reconnecting…',
+                          LocalPlayerStatus.error =>
+                            localPlayer.error ?? 'Connection error',
+                          LocalPlayerStatus.disabled =>
+                            'Enable to play music directly on this device',
+                        },
                         value: localPlayer.enabled,
                         onChanged: (v) {
                           final lp = ref.read(localPlayerProvider.notifier);
@@ -608,7 +594,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           }
                         },
                       ),
-                      const Divider(height: 16),
+                      const TacetDivider(verticalMargin: 12),
                       Wrap(
                         spacing: 10,
                         runSpacing: 8,
@@ -755,34 +741,8 @@ class _GenreChip extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6.5),
-        decoration: BoxDecoration(
-          color: selected
-              ? TacetColors.foreground
-              : Colors.white.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: selected ? TacetColors.foreground : TacetColors.border,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w500,
-            color: selected
-                ? TacetColors.background
-                : TacetColors.mutedForeground,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      TacetChip(label: label, selected: selected, onTap: onTap);
 }
 
 class _GlassCard extends StatelessWidget {
@@ -791,17 +751,7 @@ class _GlassCard extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.025),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: TacetColors.border),
-      ),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => TacetCard.glass(child: child);
 }
 
 class _SectionIconBadge extends StatelessWidget {
@@ -811,18 +761,8 @@ class _SectionIconBadge extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.24)),
-      ),
-      child: Icon(icon, size: 19, color: color),
-    );
-  }
+  Widget build(BuildContext context) =>
+      TacetIconBadge(icon: icon, color: color, size: 40, iconSize: 19);
 }
 
 class _SubtleActionButton extends StatelessWidget {
@@ -837,37 +777,12 @@ class _SubtleActionButton extends StatelessWidget {
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: TacetColors.borderStrong),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 14, color: TacetColors.foreground),
-              const SizedBox(width: 7),
-            ],
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: TacetColors.foreground,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => TacetButton.subtle(
+    label: label,
+    leadingIcon: icon,
+    compact: true,
+    onPressed: onTap,
+  );
 }
 
 class _ToggleRow extends StatelessWidget {
@@ -913,12 +828,7 @@ class _ToggleRow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 14),
-        Switch(
-          value: value,
-          onChanged: onChanged,
-          activeThumbColor: TacetColors.background,
-          activeTrackColor: TacetColors.foreground,
-        ),
+        TacetSwitch(value: value, onChanged: onChanged, semanticLabel: title),
       ],
     );
   }

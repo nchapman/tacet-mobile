@@ -1,0 +1,295 @@
+// dart format off
+import 'package:flutter/widgets.dart';
+import 'package:remix/remix.dart';
+
+import '../../core/theme/tacet_tokens.dart';
+
+enum _TacetButtonVariant {
+  primary,
+  secondary,
+  outline,
+  subtle,
+  ghost,
+  destructive,
+}
+
+/// Reusable Tacet button built on [RemixButton], porting the exact variants
+/// and press motion from `web/src/components/ui/button.tsx`.
+class TacetButton extends StatelessWidget {
+  const TacetButton.primary({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.leadingIcon,
+    this.trailingIcon,
+    this.loading = false,
+    this.enabled = true,
+    this.compact = false,
+    this.pill = false,
+    this.style,
+  }) : _variant = _TacetButtonVariant.primary;
+
+  const TacetButton.secondary({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.leadingIcon,
+    this.trailingIcon,
+    this.loading = false,
+    this.enabled = true,
+    this.compact = false,
+    this.pill = false,
+    this.style,
+  }) : _variant = _TacetButtonVariant.secondary;
+
+  const TacetButton.outline({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.leadingIcon,
+    this.trailingIcon,
+    this.loading = false,
+    this.enabled = true,
+    this.compact = false,
+    this.pill = false,
+    this.style,
+  }) : _variant = _TacetButtonVariant.outline;
+
+  const TacetButton.subtle({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.leadingIcon,
+    this.trailingIcon,
+    this.loading = false,
+    this.enabled = true,
+    this.compact = false,
+    this.pill = false,
+    this.style,
+  }) : _variant = _TacetButtonVariant.subtle;
+
+  const TacetButton.ghost({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.leadingIcon,
+    this.trailingIcon,
+    this.loading = false,
+    this.enabled = true,
+    this.compact = false,
+    this.pill = false,
+    this.style,
+  }) : _variant = _TacetButtonVariant.ghost;
+
+  const TacetButton.destructive({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.leadingIcon,
+    this.trailingIcon,
+    this.loading = false,
+    this.enabled = true,
+    this.compact = false,
+    this.pill = false,
+    this.style,
+  }) : _variant = _TacetButtonVariant.destructive;
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? leadingIcon;
+  final IconData? trailingIcon;
+  final bool loading;
+  final bool enabled;
+  final bool compact;
+  final bool pill;
+  final ButtonStyler? style;
+  final _TacetButtonVariant _variant;
+
+  static final _base = ButtonStyler()
+      .spacing(8)
+      .borderRadius(.all(TacetTokens.radiusMd()))
+      .labelFontSize(13.5)
+      .labelFontWeight(.w500)
+      .iconSize(15)
+      .onPressed(.scale(0.98))
+      .animate(.easeOut(const Duration(milliseconds: 140)));
+
+  static final _primary = _base
+      .color(TacetTokens.primary())
+      .labelColor(TacetTokens.primaryForeground())
+      .labelFontWeight(.w600)
+      .iconColor(TacetTokens.primaryForeground())
+      .onHovered(.color(const Color(0xE6FFFFFF)));
+
+  static final _secondary = _base
+      .color(const Color(0x12FFFFFF)) // white/[0.07]
+      .border(.color(TacetTokens.border()).width(1))
+      .labelColor(TacetTokens.foreground())
+      .iconColor(TacetTokens.foreground())
+      .onHovered(.color(const Color(0x1FFFFFFF))); // white/[0.12]
+
+  static final _outline = _base
+      .color(const Color(0x00000000))
+      .border(.color(const Color(0x1FFFFFFF)).width(1)) // white/[0.12]
+      .labelColor(TacetTokens.foreground())
+      .iconColor(TacetTokens.foreground())
+      .onHovered(.color(const Color(0x12FFFFFF)));
+
+  static final _subtle = _base
+      .color(const Color(0x0AFFFFFF)) // white/[0.04]
+      .border(.color(TacetTokens.borderSubtle()).width(1))
+      .labelColor(TacetTokens.secondaryForeground())
+      .iconColor(TacetTokens.secondaryForeground())
+      .labelFontSize(13)
+      .iconSize(14)
+      .onHovered(.color(const Color(0x17FFFFFF))); // white/[0.09]
+
+  static final _ghost = _base
+      .color(const Color(0x00000000))
+      .labelColor(TacetTokens.mutedForeground())
+      .iconColor(TacetTokens.mutedForeground())
+      .onHovered(
+        ButtonStyler()
+            .color(const Color(0x12FFFFFF))
+            .labelColor(TacetTokens.foreground())
+            .iconColor(TacetTokens.foreground()),
+      );
+
+  static final _destructive = _base
+      .color(const Color(0x26EF4444)) // destructive/15
+      .border(.color(const Color(0x40EF4444)).width(1)) // red-500/25
+      .labelColor(const Color(0xFFF87171)) // red-400
+      .iconColor(const Color(0xFFF87171))
+      .onHovered(.color(const Color(0x40EF4444)));
+
+  @override
+  Widget build(BuildContext context) {
+    var resolved = switch (_variant) {
+      _TacetButtonVariant.primary => _primary,
+      _TacetButtonVariant.secondary => _secondary,
+      _TacetButtonVariant.outline => _outline,
+      _TacetButtonVariant.subtle => _subtle,
+      _TacetButtonVariant.ghost => _ghost,
+      _TacetButtonVariant.destructive => _destructive,
+    };
+
+    resolved = resolved.padding(
+      compact
+          ? .symmetric(horizontal: 12, vertical: 7)
+          : pill
+          ? .symmetric(horizontal: 22, vertical: 11)
+          : .symmetric(horizontal: 16, vertical: 9),
+    );
+    if (pill) {
+      resolved = resolved.borderRadius(.all(TacetTokens.radiusPill()));
+    }
+    if (style != null) {
+      resolved = resolved.merge(style!);
+    }
+
+    final isEnabled = enabled && onPressed != null;
+    final button = RemixButton(
+      label: label,
+      leadingIcon: leadingIcon,
+      trailingIcon: trailingIcon,
+      loading: loading,
+      enabled: isEnabled,
+      onPressed: onPressed,
+      style: resolved,
+    );
+
+    return isEnabled ? button : Opacity(opacity: 0.4, child: button);
+  }
+}
+
+enum _TacetIconButtonVariant { ghost, subtle, primary }
+
+/// Reusable circular icon button built on [RemixIconButton].
+class TacetIconButton extends StatelessWidget {
+  const TacetIconButton.ghost({
+    super.key,
+    required this.icon,
+    required this.semanticLabel,
+    required this.onPressed,
+    this.size = 36,
+    this.iconSize = 18,
+    this.iconColor,
+    this.enabled = true,
+    this.style,
+  }) : _variant = _TacetIconButtonVariant.ghost;
+
+  const TacetIconButton.subtle({
+    super.key,
+    required this.icon,
+    required this.semanticLabel,
+    required this.onPressed,
+    this.size = 36,
+    this.iconSize = 16,
+    this.iconColor,
+    this.enabled = true,
+    this.style,
+  }) : _variant = _TacetIconButtonVariant.subtle;
+
+  const TacetIconButton.primary({
+    super.key,
+    required this.icon,
+    required this.semanticLabel,
+    required this.onPressed,
+    this.size = 44,
+    this.iconSize = 20,
+    this.iconColor,
+    this.enabled = true,
+    this.style,
+  }) : _variant = _TacetIconButtonVariant.primary;
+
+  final IconData icon;
+  final String semanticLabel;
+  final VoidCallback? onPressed;
+  final double size;
+  final double iconSize;
+  final Color? iconColor;
+  final bool enabled;
+  final IconButtonStyler? style;
+  final _TacetIconButtonVariant _variant;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = IconButtonStyler()
+        .size(size, size)
+        .iconSize(iconSize)
+        .borderRadius(.all(TacetTokens.radiusPill()))
+        .onPressed(.scale(0.94))
+        .animate(.easeOut(const Duration(milliseconds: 120)));
+
+    var resolved = switch (_variant) {
+      _TacetIconButtonVariant.ghost => base
+          .color(const Color(0x00000000))
+          .iconColor(iconColor ?? TacetTokens.foreground())
+          .onHovered(.color(const Color(0x12FFFFFF))),
+      _TacetIconButtonVariant.subtle => base
+          .color(const Color(0x12FFFFFF))
+          .border(.color(TacetTokens.border()).width(1))
+          .iconColor(iconColor ?? TacetTokens.foreground())
+          .onHovered(.color(const Color(0x1FFFFFFF))),
+      _TacetIconButtonVariant.primary => base
+          .color(TacetTokens.primary())
+          .iconColor(iconColor ?? TacetTokens.primaryForeground())
+          .onHovered(.color(const Color(0xE6FFFFFF))),
+    };
+
+    if (style != null) {
+      resolved = resolved.merge(style!);
+    }
+
+    final isEnabled = enabled && onPressed != null;
+    final button = RemixIconButton(
+      icon: icon,
+      semanticLabel: semanticLabel,
+      enabled: isEnabled,
+      onPressed: onPressed,
+      style: resolved,
+    );
+
+    return isEnabled ? button : Opacity(opacity: 0.4, child: button);
+  }
+}
