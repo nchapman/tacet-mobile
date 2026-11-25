@@ -4,7 +4,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import '../cache/image_cache_manager.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 /// Plexamp-style 4-color UltraBlur palette mirroring `web/src/lib/ultrablur.ts`.
@@ -304,7 +305,7 @@ Future<UltraBlurPalette?> extractUltraBlurPalette(String imageUrl) {
 
 Future<UltraBlurPalette?> _decodeAndExtract(String imageUrl) async {
   try {
-    final file = await DefaultCacheManager()
+    final file = await TacetImageCacheManager.instance
         .getSingleFile(imageUrl)
         .timeout(const Duration(seconds: 10));
     final bytes = await file.readAsBytes();

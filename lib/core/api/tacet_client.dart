@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../cache/swr_cache.dart';
 import 'models.dart';
 import 'sse_client.dart';
 
@@ -210,6 +211,9 @@ class TacetClient {
   final http.Client _httpClient;
   final bool _ownsClient;
 
+  /// Stale-While-Revalidate cache for read-only REST endpoints.
+  final SwrCache cache = SwrCache();
+
   ZoneClient zone(String zoneId) => ZoneClient(this, zoneId);
 
   /// Resolves a server-relative path (e.g. `/media/art/local:...`) against
@@ -366,29 +370,48 @@ class TacetClient {
     bool? groupVersions,
     int? limit,
     int? offset,
-  }) async {
-    final json = await requestJson(
-      '/api/v1/library/albums',
-      query: {
-        'q': q,
-        if (source != null && source != 'all') 'source': source,
-        'provider': provider,
-        'artist': artist,
-        'genre': genre,
-        'sort': sort,
-        if (groupVersions == true) 'groupVersions': 'true',
-        'limit': limit,
-        'offset': offset,
+    bool forceRefresh = false,
+    void Function(PagedResponse<Album> fresh)? onRevalidated,
+  }) {
+    final query = <String, Object?>{
+      'q': q,
+      if (source != null && source != 'all') 'source': source,
+      'provider': provider,
+      'artist': artist,
+      'genre': genre,
+      'sort': sort,
+      if (groupVersions == true) 'groupVersions': 'true',
+      'limit': limit,
+      'offset': offset,
+    };
+    return cache.fetch<PagedResponse<Album>>(
+      SwrCache.keyFor('/api/v1/library/albums', query),
+      () async {
+        final json = await requestJson('/api/v1/library/albums', query: query);
+        return PagedResponse.fromJson(json, Album.fromJson);
       },
+      staleAfter: SwrTtl.library,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
     );
-    return PagedResponse.fromJson(json, Album.fromJson);
   }
 
-  Future<Album> getLibraryAlbum(String id) async {
-    final json = await requestJson(
-      '/api/v1/library/albums/${Uri.encodeComponent(id)}',
+  Future<Album> getLibraryAlbum(
+    String id, {
+    bool forceRefresh = false,
+    void Function(Album fresh)? onRevalidated,
+  }) {
+    final path = '/api/v1/library/albums/${Uri.encodeComponent(id)}';
+    return cache.fetch<Album>(
+      SwrCache.keyFor(path),
+      () async {
+        final json = await requestJson(path);
+        return Album.fromJson(json);
+      },
+      staleAfter: SwrTtl.library,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
     );
-    return Album.fromJson(json);
   }
 
   Future<PagedResponse<Track>> listLibraryTracks({
@@ -401,56 +424,94 @@ class TacetClient {
     String? dir,
     int? limit,
     int? offset,
-  }) async {
-    final json = await requestJson(
-      '/api/v1/library/tracks',
-      query: {
-        'q': q,
-        if (source != null && source != 'all') 'source': source,
-        'artist': artist,
-        'albumId': albumId,
-        'genre': genre,
-        'sort': sort,
-        'dir': dir,
-        'limit': limit,
-        'offset': offset,
+    bool forceRefresh = false,
+    void Function(PagedResponse<Track> fresh)? onRevalidated,
+  }) {
+    final query = <String, Object?>{
+      'q': q,
+      if (source != null && source != 'all') 'source': source,
+      'artist': artist,
+      'albumId': albumId,
+      'genre': genre,
+      'sort': sort,
+      'dir': dir,
+      'limit': limit,
+      'offset': offset,
+    };
+    return cache.fetch<PagedResponse<Track>>(
+      SwrCache.keyFor('/api/v1/library/tracks', query),
+      () async {
+        final json = await requestJson('/api/v1/library/tracks', query: query);
+        return PagedResponse.fromJson(json, Track.fromJson);
       },
+      staleAfter: SwrTtl.library,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
     );
-    return PagedResponse.fromJson(json, Track.fromJson);
   }
 
   Future<PagedResponse<ArtistSummary>> listLibraryArtists({
     String? q,
     int? limit,
     int? offset,
-  }) async {
-    final json = await requestJson(
-      '/api/v1/library/artists',
-      query: {'q': q, 'limit': limit, 'offset': offset},
+    bool forceRefresh = false,
+    void Function(PagedResponse<ArtistSummary> fresh)? onRevalidated,
+  }) {
+    final query = <String, Object?>{'q': q, 'limit': limit, 'offset': offset};
+    return cache.fetch<PagedResponse<ArtistSummary>>(
+      SwrCache.keyFor('/api/v1/library/artists', query),
+      () async {
+        final json = await requestJson('/api/v1/library/artists', query: query);
+        return PagedResponse.fromJson(json, ArtistSummary.fromJson);
+      },
+      staleAfter: SwrTtl.library,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
     );
-    return PagedResponse.fromJson(json, ArtistSummary.fromJson);
   }
 
-  Future<List<Album>> getHeavyRotation({int days = 30, int limit = 20}) async {
-    final json = await requestJson(
-      '/api/v1/library/heavy-rotation',
-      query: {'days': days, 'limit': limit},
+  Future<List<Album>> getHeavyRotation({
+    int days = 30,
+    int limit = 20,
+    bool forceRefresh = false,
+    void Function(List<Album> fresh)? onRevalidated,
+  }) {
+    final query = <String, Object?>{'days': days, 'limit': limit};
+    return cache.fetch<List<Album>>(
+      SwrCache.keyFor('/api/v1/library/heavy-rotation', query),
+      () async {
+        final json = await requestJson(
+          '/api/v1/library/heavy-rotation',
+          query: query,
+        );
+        return ((json['items'] as List<dynamic>?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(Album.fromJson)
+            .toList(growable: false);
+      },
+      staleAfter: SwrTtl.library,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
     );
-    return ((json['items'] as List<dynamic>?) ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map(Album.fromJson)
-        .toList(growable: false);
   }
 
   Future<LibrarySearchResult> searchLibrary(
     String query, {
     int limit = 12,
-  }) async {
-    final json = await requestJson(
-      '/api/v1/library/search',
-      query: {'q': query, 'limit': limit},
+    bool forceRefresh = false,
+    void Function(LibrarySearchResult fresh)? onRevalidated,
+  }) {
+    final params = <String, Object?>{'q': query, 'limit': limit};
+    return cache.fetch<LibrarySearchResult>(
+      SwrCache.keyFor('/api/v1/library/search', params),
+      () async {
+        final json = await requestJson('/api/v1/library/search', query: params);
+        return LibrarySearchResult.fromJson(json);
+      },
+      staleAfter: SwrTtl.library,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
     );
-    return LibrarySearchResult.fromJson(json);
   }
 
   Future<LibraryStatus> rescanLibrary({bool wait = false}) async {
@@ -459,19 +520,30 @@ class TacetClient {
       method: 'POST',
       query: wait ? {'wait': 'true'} : null,
     );
+    cache.markStaleByPrefix('/api/v1/library');
     return LibraryStatus.fromJson(json);
   }
 
   // Discover
-  Future<DiscoverFeed> getDiscover({List<int>? genreIds}) async {
-    final json = await requestJson(
-      '/api/v1/discover',
-      query: {
-        if (genreIds != null && genreIds.isNotEmpty)
-          'genreIds': genreIds.join(','),
+  Future<DiscoverFeed> getDiscover({
+    List<int>? genreIds,
+    bool forceRefresh = false,
+    void Function(DiscoverFeed fresh)? onRevalidated,
+  }) {
+    final query = <String, Object?>{
+      if (genreIds != null && genreIds.isNotEmpty)
+        'genreIds': genreIds.join(','),
+    };
+    return cache.fetch<DiscoverFeed>(
+      SwrCache.keyFor('/api/v1/discover', query),
+      () async {
+        final json = await requestJson('/api/v1/discover', query: query);
+        return DiscoverFeed.fromJson(json);
       },
+      staleAfter: SwrTtl.discover,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
     );
-    return DiscoverFeed.fromJson(json);
   }
 
   Future<DiscoverShelfPage> getDiscoverShelf(
@@ -479,28 +551,49 @@ class TacetClient {
     List<int>? genreIds,
     int? limit,
     int? offset,
-  }) async {
-    final json = await requestJson(
-      '/api/v1/discover/shelves/${Uri.encodeComponent(slug)}',
-      query: {
-        if (genreIds != null && genreIds.isNotEmpty)
-          'genreIds': genreIds.join(','),
-        'limit': limit,
-        'offset': offset,
+    bool forceRefresh = false,
+    void Function(DiscoverShelfPage fresh)? onRevalidated,
+  }) {
+    final path = '/api/v1/discover/shelves/${Uri.encodeComponent(slug)}';
+    final query = <String, Object?>{
+      if (genreIds != null && genreIds.isNotEmpty)
+        'genreIds': genreIds.join(','),
+      'limit': limit,
+      'offset': offset,
+    };
+    return cache.fetch<DiscoverShelfPage>(
+      SwrCache.keyFor(path, query),
+      () async {
+        final json = await requestJson(path, query: query);
+        return DiscoverShelfPage.fromJson(json);
       },
+      staleAfter: SwrTtl.discover,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
     );
-    return DiscoverShelfPage.fromJson(json);
   }
 
-  Future<List<Album>> getSimilarAlbums(String albumId, {int limit = 12}) async {
-    final json = await requestJson(
-      '/api/v1/albums/${Uri.encodeComponent(albumId)}/similar',
-      query: {'limit': limit},
+  Future<List<Album>> getSimilarAlbums(
+    String albumId, {
+    int limit = 12,
+    bool forceRefresh = false,
+    void Function(List<Album> fresh)? onRevalidated,
+  }) {
+    final path = '/api/v1/albums/${Uri.encodeComponent(albumId)}/similar';
+    final query = <String, Object?>{'limit': limit};
+    return cache.fetch<List<Album>>(
+      SwrCache.keyFor(path, query),
+      () async {
+        final json = await requestJson(path, query: query);
+        return ((json['items'] as List<dynamic>?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(Album.fromJson)
+            .toList(growable: false);
+      },
+      staleAfter: SwrTtl.discover,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
     );
-    return ((json['items'] as List<dynamic>?) ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map(Album.fromJson)
-        .toList(growable: false);
   }
 
   // Qobuz & remote library
@@ -513,6 +606,9 @@ class TacetClient {
 
   Future<QobuzStatus> qobuzLogout() async {
     final json = await requestJson('/api/v1/qobuz/session', method: 'DELETE');
+    cache.invalidateByPrefix('/api/v1/qobuz');
+    cache.invalidateByPrefix('/api/v1/discover');
+    cache.markStaleByPrefix('/api/v1/library');
     return QobuzStatus.fromJson(json);
   }
 
@@ -525,6 +621,7 @@ class TacetClient {
       method: 'POST',
       query: {'provider': provider, if (wait) 'wait': 'true'},
     );
+    cache.markStaleByPrefix('/api/v1/library');
     return LibraryStatus.fromJson(json);
   }
 
@@ -532,31 +629,62 @@ class TacetClient {
     String query, {
     int limit = 10,
     int offset = 0,
-  }) async {
-    final json = await requestJson(
-      '/api/v1/qobuz/search',
-      query: {'q': query, 'limit': limit, 'offset': offset},
+    bool forceRefresh = false,
+    void Function(QobuzSearchResult fresh)? onRevalidated,
+  }) {
+    final params = <String, Object?>{
+      'q': query,
+      'limit': limit,
+      'offset': offset,
+    };
+    return cache.fetch<QobuzSearchResult>(
+      SwrCache.keyFor('/api/v1/qobuz/search', params),
+      () async {
+        final json = await requestJson('/api/v1/qobuz/search', query: params);
+        return QobuzSearchResult.fromJson(json);
+      },
+      staleAfter: SwrTtl.qobuz,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
     );
-    return QobuzSearchResult.fromJson(json);
   }
 
   Future<QobuzArtistDetail> qobuzArtist({
     int? id,
     String? name,
     int limit = 40,
-  }) async {
-    final json = await requestJson(
-      '/api/v1/qobuz/artist',
-      query: {'id': id, 'name': name, 'limit': limit},
+    bool forceRefresh = false,
+    void Function(QobuzArtistDetail fresh)? onRevalidated,
+  }) {
+    final params = <String, Object?>{'id': id, 'name': name, 'limit': limit};
+    return cache.fetch<QobuzArtistDetail>(
+      SwrCache.keyFor('/api/v1/qobuz/artist', params),
+      () async {
+        final json = await requestJson('/api/v1/qobuz/artist', query: params);
+        return QobuzArtistDetail.fromJson(json);
+      },
+      staleAfter: SwrTtl.qobuz,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
     );
-    return QobuzArtistDetail.fromJson(json);
   }
 
-  Future<Album> qobuzAlbum(String id) async {
-    final json = await requestJson(
-      '/api/v1/qobuz/albums/${Uri.encodeComponent(id)}',
+  Future<Album> qobuzAlbum(
+    String id, {
+    bool forceRefresh = false,
+    void Function(Album fresh)? onRevalidated,
+  }) {
+    final path = '/api/v1/qobuz/albums/${Uri.encodeComponent(id)}';
+    return cache.fetch<Album>(
+      SwrCache.keyFor(path),
+      () async {
+        final json = await requestJson(path);
+        return Album.fromJson(json);
+      },
+      staleAfter: SwrTtl.qobuz,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
     );
-    return Album.fromJson(json);
   }
 
   Future<Album> addRemoteAlbum(String provider, String externalId) async {
@@ -565,6 +693,7 @@ class TacetClient {
       method: 'POST',
       body: {'provider': provider, 'externalId': externalId},
     );
+    cache.markStaleByPrefix('/api/v1/library');
     return Album.fromJson(json);
   }
 
@@ -573,6 +702,7 @@ class TacetClient {
       '/api/v1/library/remote/albums/${Uri.encodeComponent(id)}',
       method: 'DELETE',
     );
+    cache.markStaleByPrefix('/api/v1/library');
   }
 
   Future<Track> addRemoteTrack(String provider, String externalId) async {
@@ -581,6 +711,7 @@ class TacetClient {
       method: 'POST',
       body: {'provider': provider, 'externalId': externalId},
     );
+    cache.markStaleByPrefix('/api/v1/library');
     return Track.fromJson(json);
   }
 
@@ -589,14 +720,26 @@ class TacetClient {
       '/api/v1/library/albums/${Uri.encodeComponent(albumId)}/primary',
       method: 'POST',
     );
+    cache.markStaleByPrefix('/api/v1/library');
     return Album.fromJson(json);
   }
 
-  Future<List<String>> listLibraryGenres() async {
-    final json = await requestJson('/api/v1/library/genres');
-    return ((json['items'] as List<dynamic>?) ?? const [])
-        .whereType<String>()
-        .toList(growable: false);
+  Future<List<String>> listLibraryGenres({
+    bool forceRefresh = false,
+    void Function(List<String> fresh)? onRevalidated,
+  }) {
+    return cache.fetch<List<String>>(
+      SwrCache.keyFor('/api/v1/library/genres'),
+      () async {
+        final json = await requestJson('/api/v1/library/genres');
+        return ((json['items'] as List<dynamic>?) ?? const [])
+            .whereType<String>()
+            .toList(growable: false);
+      },
+      staleAfter: SwrTtl.library,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
+    );
   }
 
   Future<ZoneSnapshot> connectRenderer(String location) async {

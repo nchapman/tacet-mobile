@@ -191,6 +191,17 @@ class _DiscoverShelfScreenState extends ConsumerState<DiscoverShelfScreen> {
         genreIds: genreIds.isEmpty ? null : genreIds,
         limit: _kDiscoverPageSize,
         offset: 0,
+        onRevalidated: (fresh) {
+          if (!mounted) return;
+          setState(() {
+            _title = fresh.title;
+            _subtitle = fresh.subtitle;
+            _items
+              ..clear()
+              ..addAll(fresh.items);
+            _hasMore = fresh.hasMore;
+          });
+        },
       );
       if (!mounted) return;
       setState(() {

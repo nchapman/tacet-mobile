@@ -88,7 +88,17 @@ class HomeScreen extends ConsumerWidget {
           const PageHeader(title: 'Home', showDivider: false),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: () => ref.refresh(_homeDataProvider(genreKey).future),
+              onRefresh: () {
+                ref
+                    .read(tacetClientProvider)
+                    ?.cache
+                    .invalidateByPrefix('/api/v1/library');
+                ref
+                    .read(tacetClientProvider)
+                    ?.cache
+                    .invalidateByPrefix('/api/v1/discover');
+                return ref.refresh(_homeDataProvider(genreKey).future);
+              },
               child: asyncData.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (err, _) => Center(

@@ -163,9 +163,21 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
           state = state.copyWith(settings: settings);
         },
         onQobuzStatus: (qobuz) {
+          final prev = state.qobuzStatus;
+          if (prev != null &&
+              (prev.authenticated != qobuz.authenticated ||
+                  prev.userName != qobuz.userName)) {
+            client.cache.invalidateByPrefix('/api/v1/qobuz');
+            client.cache.invalidateByPrefix('/api/v1/discover');
+            client.cache.markStaleByPrefix('/api/v1/library');
+          }
           state = state.copyWith(qobuzStatus: qobuz);
         },
         onLibraryUpdated: (library) {
+          final prevEtag = state.libraryStatus?.etag;
+          if (prevEtag != null && prevEtag != library.etag) {
+            client.cache.markStaleByPrefix('/api/v1/library');
+          }
           state = state.copyWith(libraryStatus: library);
         },
       ),

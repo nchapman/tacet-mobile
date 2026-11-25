@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/cache/image_cache_manager.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/theme/tacet_theme.dart';
 import 'ambient_backdrop.dart';
@@ -30,9 +31,19 @@ class AlbumArt extends ConsumerWidget {
         ? resolveArtworkUrl(artworkUrl, client.resolveUrl, large: highRes)
         : (artworkUrl ?? '');
 
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final targetPx = size != null
+        ? (size! * dpr).round().clamp(96, 600)
+        : (highRes ? 800 : 384);
+
     final child = resolved.isNotEmpty
         ? CachedNetworkImage(
             imageUrl: resolved,
+            cacheManager: TacetImageCacheManager.instance,
+            memCacheWidth: targetPx,
+            fadeInDuration: const Duration(milliseconds: 100),
+            fadeOutDuration: Duration.zero,
+            useOldImageOnUrlChange: true,
             fit: BoxFit.cover,
             placeholder: (_, _) => _Placeholder(icon: placeholderIcon),
             errorWidget: (_, _, _) => _Placeholder(icon: placeholderIcon),

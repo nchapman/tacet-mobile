@@ -55,7 +55,13 @@ class ArtistsScreen extends ConsumerWidget {
           ),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: () => ref.refresh(_artistsProvider.future),
+              onRefresh: () {
+                ref
+                    .read(tacetClientProvider)
+                    ?.cache
+                    .invalidateByPrefix('/api/v1/library/artists');
+                return ref.refresh(_artistsProvider.future);
+              },
               child: asyncArtists.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (err, _) => Center(

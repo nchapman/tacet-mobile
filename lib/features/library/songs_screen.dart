@@ -73,7 +73,7 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
     }
   }
 
-  Future<void> _loadInitial() async {
+  Future<void> _loadInitial({bool forceRefresh = false}) async {
     final client = ref.read(tacetClientProvider);
     if (client == null) {
       setState(() {
@@ -84,11 +84,16 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
       return;
     }
     final reqId = ++_requestId;
-    setState(() {
-      _loading = true;
+    if (_items.isEmpty) {
+      setState(() {
+        _loading = true;
+        _loadingMore = false;
+        _error = null;
+      });
+    } else {
       _loadingMore = false;
       _error = null;
-    });
+    }
     try {
       final page = await client.listLibraryTracks(
         genre: _genre,
@@ -96,6 +101,16 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
         dir: _descSorts.contains(_sort) ? 'desc' : 'asc',
         limit: _kSongsPageSize,
         offset: 0,
+        forceRefresh: forceRefresh,
+        onRevalidated: (fresh) {
+          if (!mounted || reqId != _requestId) return;
+          setState(() {
+            _items
+              ..clear()
+              ..addAll(fresh.items);
+            _total = fresh.total;
+          });
+        },
       );
       if (!mounted || reqId != _requestId) return;
       setState(() {
@@ -192,7 +207,7 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
           ),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: _loadInitial,
+              onRefresh: () => _loadInitial(forceRefresh: true),
               child: CustomScrollView(
                 controller: _scrollController,
                 slivers: [

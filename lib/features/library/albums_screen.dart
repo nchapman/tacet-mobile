@@ -55,7 +55,10 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
     }
   }
 
-  Future<void> _loadInitial({bool? groupVersionsOverride}) async {
+  Future<void> _loadInitial({
+    bool? groupVersionsOverride,
+    bool forceRefresh = false,
+  }) async {
     final client = ref.read(tacetClientProvider);
     final groupVersions =
         groupVersionsOverride ?? ref.read(groupVersionsProvider);
@@ -68,11 +71,16 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
       return;
     }
     final reqId = ++_requestId;
-    setState(() {
-      _loading = true;
+    if (_items.isEmpty) {
+      setState(() {
+        _loading = true;
+        _loadingMore = false;
+        _error = null;
+      });
+    } else {
       _loadingMore = false;
       _error = null;
-    });
+    }
     try {
       final page = await client.listLibraryAlbums(
         sort: _sort,
@@ -80,6 +88,16 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
         groupVersions: groupVersions,
         limit: _kAlbumsPageSize,
         offset: 0,
+        forceRefresh: forceRefresh,
+        onRevalidated: (fresh) {
+          if (!mounted || reqId != _requestId) return;
+          setState(() {
+            _items
+              ..clear()
+              ..addAll(fresh.items);
+            _total = fresh.total;
+          });
+        },
       );
       if (!mounted || reqId != _requestId) return;
       setState(() {
@@ -183,7 +201,7 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
           ),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: _loadInitial,
+              onRefresh: () => _loadInitial(forceRefresh: true),
               child: CustomScrollView(
                 controller: _scrollController,
                 slivers: [
