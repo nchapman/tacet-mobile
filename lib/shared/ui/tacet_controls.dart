@@ -21,17 +21,24 @@ class TacetSwitch extends StatelessWidget {
   final bool enabled;
   final String? semanticLabel;
 
-  static final _style = SwitchStyler()
+  static final _style = SwitchStyler(
+        thumb: BoxStyler()
+            .size(16, 16)
+            .borderRadius(.all(TacetTokens.radiusPill()))
+            .color(const Color(0xE6FFFFFF)),
+      )
       .size(40, 22)
       .padding(.all(2))
       .borderRadius(.all(TacetTokens.radiusPill()))
       .border(.color(const Color(0x1AFFFFFF)).width(1))
       .trackColor(const Color(0x26FFFFFF)) // white/15
-      .thumbColor(const Color(0xD9FFFFFF)) // white/85
       .onSelected(
-        SwitchStyler()
-            .trackColor(TacetTokens.primary())
-            .thumbColor(const Color(0xFF09090B)),
+        SwitchStyler(
+          thumb: BoxStyler()
+              .size(16, 16)
+              .borderRadius(.all(TacetTokens.radiusPill()))
+              .color(const Color(0xFF09090B)),
+        ).trackColor(TacetTokens.primary()),
       )
       .animate(.easeOut(const Duration(milliseconds: 160)));
 

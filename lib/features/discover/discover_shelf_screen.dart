@@ -9,6 +9,7 @@ import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_card.dart';
 
 const _kDiscoverPageSize = 24;
@@ -49,7 +50,11 @@ class HeavyRotationScreen extends ConsumerWidget {
             ),
             Expanded(
               child: asyncAlbums.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () => AlbumGridSkeleton(
+                  crossAxisCount: cols,
+                  horizontalPadding: hPad,
+                  bottomPadding: isTablet ? 36 : 104,
+                ),
                 error: (err, _) => Center(
                   child: Text(
                     '$err',
@@ -273,7 +278,11 @@ class _DiscoverShelfScreenState extends ConsumerState<DiscoverShelfScreen> {
             ),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? AlbumGridSkeleton(
+                      crossAxisCount: cols,
+                      horizontalPadding: hPad,
+                      bottomPadding: isTablet ? 36 : 104,
+                    )
                   : _error != null && _items.isEmpty
                   ? Center(
                       child: Text(

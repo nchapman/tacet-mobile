@@ -10,6 +10,7 @@ import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
 import '../../shared/widgets/album_card.dart';
 import '../../shared/widgets/ambient_backdrop.dart';
@@ -149,8 +150,9 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                   child: CustomScrollView(
                     slivers: [
                       asyncData.when(
-                        loading: () => const SliverFillRemaining(
-                          child: Center(child: CircularProgressIndicator()),
+                        loading: () => ArtistDetailSkeleton(
+                          horizontalPadding: hPad,
+                          gridColumns: gridCols,
                         ),
                         error: (err, _) => SliverFillRemaining(
                           child: Center(

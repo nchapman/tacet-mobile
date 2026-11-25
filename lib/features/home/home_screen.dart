@@ -9,6 +9,7 @@ import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_card.dart';
 import '../../shared/widgets/page_header.dart';
 
@@ -101,7 +102,7 @@ class HomeScreen extends ConsumerWidget {
                 return ref.refresh(_homeDataProvider(genreKey).future);
               },
               child: asyncData.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () => const HomeScreenSkeleton(),
                 error: (err, _) => Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),

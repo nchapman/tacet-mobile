@@ -9,6 +9,7 @@ import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_card.dart';
 import '../../shared/widgets/page_header.dart';
 
@@ -221,8 +222,10 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
                 controller: _scrollController,
                 slivers: [
                   if (_loading && _items.isEmpty)
-                    const SliverFillRemaining(
-                      child: Center(child: CircularProgressIndicator()),
+                    SliverAlbumGridSkeleton(
+                      crossAxisCount: crossAxisCount,
+                      horizontalPadding: hPad,
+                      bottomPadding: isTablet ? 36 : 104,
                     )
                   else if (_error != null && _items.isEmpty)
                     SliverFillRemaining(

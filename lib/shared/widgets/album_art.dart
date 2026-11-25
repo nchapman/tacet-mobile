@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/cache/image_cache_manager.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/theme/tacet_theme.dart';
+import '../ui/tacet_skeleton.dart';
 import 'ambient_backdrop.dart';
 
 class AlbumArt extends ConsumerWidget {
@@ -45,7 +46,7 @@ class AlbumArt extends ConsumerWidget {
             fadeOutDuration: Duration.zero,
             useOldImageOnUrlChange: true,
             fit: BoxFit.cover,
-            placeholder: (_, _) => _Placeholder(icon: placeholderIcon),
+            placeholder: (_, _) => TacetSkeletonBox(borderRadius: borderRadius),
             errorWidget: (_, _, _) => _Placeholder(icon: placeholderIcon),
           )
         : _Placeholder(icon: placeholderIcon);

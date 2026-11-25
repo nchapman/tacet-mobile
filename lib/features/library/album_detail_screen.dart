@@ -224,8 +224,9 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                   child: CustomScrollView(
                     slivers: [
                       asyncData.when(
-                        loading: () => const SliverFillRemaining(
-                          child: Center(child: CircularProgressIndicator()),
+                        loading: () => AlbumDetailSkeleton(
+                          horizontalPadding: hPad,
+                          isWideHeader: isWideHeader,
                         ),
                         error: (err, _) => SliverFillRemaining(
                           child: Center(

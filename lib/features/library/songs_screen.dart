@@ -226,9 +226,7 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
                 controller: _scrollController,
                 slivers: [
                   if (_loading && _items.isEmpty)
-                    const SliverFillRemaining(
-                      child: Center(child: CircularProgressIndicator()),
-                    )
+                    SliverSongListSkeleton(horizontalPadding: hPad)
                   else if (_error != null && _items.isEmpty)
                     SliverFillRemaining(
                       child: Center(

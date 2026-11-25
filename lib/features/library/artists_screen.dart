@@ -9,6 +9,7 @@ import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
 import '../../shared/widgets/page_header.dart';
 
@@ -64,7 +65,7 @@ class ArtistsScreen extends ConsumerWidget {
                 return ref.refresh(_artistsProvider.future);
               },
               child: asyncArtists.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () => ArtistListSkeleton(horizontalPadding: hPad),
                 error: (err, _) => Center(
                   child: Text(
                     'Failed to load artists: $err',
