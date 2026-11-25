@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/layout/breakpoints.dart';
@@ -21,18 +22,28 @@ class _HomeData {
   final DiscoverFeed? discover;
 }
 
-final _homeDataProvider = FutureProvider<_HomeData>((ref) async {
+final _homeDataProvider = FutureProvider.family<_HomeData, String>((
+  ref,
+  genreKey,
+) async {
   final client = ref.watch(tacetClientProvider);
   if (client == null) {
     return const _HomeData(heavyRotation: [], recentAlbums: []);
   }
+  final genreIds = genreKey.isEmpty
+      ? null
+      : genreKey.split(',').map(int.tryParse).whereType<int>().toList();
+
   final results = await Future.wait([
     client.getHeavyRotation(limit: 12).catchError((_) => const <Album>[]),
     client
         .listLibraryAlbums(sort: 'added', limit: 18)
         .then((p) => p.items)
         .catchError((_) => const <Album>[]),
-    client.getDiscover().then<DiscoverFeed?>((v) => v).catchError((_) => null),
+    client
+        .getDiscover(genreIds: genreIds)
+        .then<DiscoverFeed?>((v) => v)
+        .catchError((_) => null),
   ]);
   return _HomeData(
     heavyRotation: results[0] as List<Album>,
@@ -41,19 +52,31 @@ final _homeDataProvider = FutureProvider<_HomeData>((ref) async {
   );
 });
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final asyncData = ref.watch(_homeDataProvider);
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  final Set<int> _selectedGenres = <int>{};
+
+  String get _genreKey {
+    final sorted = _selectedGenres.toList()..sort();
+    return sorted.join(',');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final asyncData = ref.watch(_homeDataProvider(_genreKey));
     final width = MediaQuery.sizeOf(context).width;
     final hPad = TacetBreakpoints.pageHorizontalPadding(width);
 
     return SafeArea(
       bottom: false,
       child: RefreshIndicator(
-        onRefresh: () => ref.refresh(_homeDataProvider.future),
+        onRefresh: () => ref.refresh(_homeDataProvider(_genreKey).future),
         child: asyncData.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (err, _) => Center(
@@ -84,9 +107,12 @@ class HomeScreen extends ConsumerWidget {
               if (data.heavyRotation.isNotEmpty) ...[
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: hPad),
-                  child: const SectionHeader(
+                  child: SectionHeader(
                     title: 'Heavy Rotation',
                     subtitle: 'Most played over the last 30 days',
+                    trailing: _SeeAllButton(
+                      onTap: () => context.push('/heavy-rotation'),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -99,9 +125,10 @@ class HomeScreen extends ConsumerWidget {
               if (data.recentAlbums.isNotEmpty) ...[
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: hPad),
-                  child: const SectionHeader(
+                  child: SectionHeader(
                     title: 'Recently Added',
                     subtitle: 'Latest additions to your library',
+                    trailing: _SeeAllButton(onTap: () => context.go('/albums')),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -111,6 +138,36 @@ class HomeScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 28),
               ],
+              if (data.discover != null &&
+                  data.discover!.genres.isNotEmpty) ...[
+                SizedBox(
+                  height: 36,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: EdgeInsets.symmetric(horizontal: hPad),
+                    itemCount: data.discover!.genres.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final genre = data.discover!.genres[index];
+                      final selected = _selectedGenres.contains(genre.id);
+                      return FilterChip(
+                        label: Text(genre.name),
+                        selected: selected,
+                        onSelected: (on) {
+                          setState(() {
+                            if (on) {
+                              _selectedGenres.add(genre.id);
+                            } else {
+                              _selectedGenres.remove(genre.id);
+                            }
+                          });
+                        },
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 20),
+              ],
               if (data.discover != null)
                 for (final shelf in data.discover!.shelves)
                   if (shelf.items.isNotEmpty) ...[
@@ -119,6 +176,13 @@ class HomeScreen extends ConsumerWidget {
                       child: SectionHeader(
                         title: shelf.title,
                         subtitle: shelf.subtitle,
+                        trailing: shelf.hasMore
+                            ? _SeeAllButton(
+                                onTap: () => context.push(
+                                  '/discover/${Uri.encodeComponent(shelf.slug)}',
+                                ),
+                              )
+                            : null,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -141,6 +205,42 @@ class HomeScreen extends ConsumerWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SeeAllButton extends StatelessWidget {
+  const _SeeAllButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: onTap,
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'See all',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: TacetColors.mutedForeground,
+            ),
+          ),
+          SizedBox(width: 2),
+          Icon(
+            LucideIcons.chevronRight,
+            size: 14,
+            color: TacetColors.mutedForeground,
+          ),
+        ],
       ),
     );
   }

@@ -46,6 +46,7 @@ dependencies:
   uuid: ^4.6.0
   just_audio: ^0.10.6
   audio_session: ^0.2.4
+  flutter_cache_manager: ^3.5.0
 
 dev_dependencies:
   flutter_test:

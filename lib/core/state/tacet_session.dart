@@ -296,6 +296,14 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     _replaceZone(updated);
   }
 
+  Future<void> moveItem(String itemId, int toIndex) async {
+    final client = ref.read(tacetClientProvider);
+    final zone = state.activeZone;
+    if (client == null || zone == null) return;
+    final updated = await client.zone(zone.zoneId).moveItem(itemId, toIndex);
+    _replaceZone(updated);
+  }
+
   Future<void> clearQueue() async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;

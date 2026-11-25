@@ -344,6 +344,22 @@ class AlbumVersion {
   }
 }
 
+class AlbumCredit {
+  const AlbumCredit({required this.name, required this.roles});
+
+  final String name;
+  final List<String> roles;
+
+  factory AlbumCredit.fromJson(Map<String, dynamic> json) {
+    return AlbumCredit(
+      name: json['name'] as String? ?? '',
+      roles: ((json['roles'] as List<dynamic>?) ?? const [])
+          .whereType<String>()
+          .toList(growable: false),
+    );
+  }
+}
+
 class Album {
   const Album({
     required this.id,
@@ -370,6 +386,7 @@ class Album {
     this.inLibrary,
     this.tracks,
     this.versions,
+    this.credits,
   });
 
   final String id;
@@ -396,6 +413,7 @@ class Album {
   final bool? inLibrary;
   final List<Track>? tracks;
   final List<AlbumVersion>? versions;
+  final List<AlbumCredit>? credits;
 
   factory Album.fromJson(Map<String, dynamic> json) {
     return Album(
@@ -429,6 +447,10 @@ class Album {
           ?.whereType<Map<String, dynamic>>()
           .map(AlbumVersion.fromJson)
           .toList(growable: false),
+      credits: (json['credits'] as List<dynamic>?)
+          ?.whereType<Map<String, dynamic>>()
+          .map(AlbumCredit.fromJson)
+          .toList(growable: false),
     );
   }
 }
@@ -461,22 +483,55 @@ class ArtistSummary {
   }
 }
 
+class TopSearchResult {
+  const TopSearchResult({
+    required this.type,
+    required this.score,
+    this.artist,
+    this.album,
+    this.track,
+  });
+
+  final String type;
+  final double score;
+  final ArtistSummary? artist;
+  final Album? album;
+  final Track? track;
+
+  factory TopSearchResult.fromJson(Map<String, dynamic> json) {
+    final artistMap = json['artist'] as Map<String, dynamic>?;
+    final albumMap = json['album'] as Map<String, dynamic>?;
+    final trackMap = json['track'] as Map<String, dynamic>?;
+    return TopSearchResult(
+      type: json['type'] as String? ?? 'album',
+      score: (json['score'] as num?)?.toDouble() ?? 0,
+      artist: artistMap != null ? ArtistSummary.fromJson(artistMap) : null,
+      album: albumMap != null ? Album.fromJson(albumMap) : null,
+      track: trackMap != null ? Track.fromJson(trackMap) : null,
+    );
+  }
+}
+
 class LibrarySearchResult {
   const LibrarySearchResult({
     required this.query,
     required this.artists,
     required this.albums,
     required this.tracks,
+    this.topResult,
   });
 
   final String query;
+  final TopSearchResult? topResult;
   final List<ArtistSummary> artists;
   final List<Album> albums;
   final List<Track> tracks;
 
   factory LibrarySearchResult.fromJson(Map<String, dynamic> json) {
+    final topMap = json['topResult'] as Map<String, dynamic>?;
     return LibrarySearchResult(
       query: json['query'] as String? ?? '',
+      topResult: topMap != null ? TopSearchResult.fromJson(topMap) : null,
       artists: ((json['artists'] as List<dynamic>?) ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(ArtistSummary.fromJson)
@@ -489,6 +544,136 @@ class LibrarySearchResult {
           .whereType<Map<String, dynamic>>()
           .map(Track.fromJson)
           .toList(growable: false),
+    );
+  }
+}
+
+class QobuzArtist {
+  const QobuzArtist({
+    required this.id,
+    required this.name,
+    this.artworkUrl,
+    this.albumsCount,
+    this.biography,
+  });
+
+  final int id;
+  final String name;
+  final String? artworkUrl;
+  final int? albumsCount;
+  final String? biography;
+
+  factory QobuzArtist.fromJson(Map<String, dynamic> json) {
+    return QobuzArtist(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      name: json['name'] as String? ?? '',
+      artworkUrl: json['artworkUrl'] as String?,
+      albumsCount: (json['albumsCount'] as num?)?.toInt(),
+      biography: json['biography'] as String?,
+    );
+  }
+}
+
+class QobuzArtistDetail {
+  const QobuzArtistDetail({
+    required this.artist,
+    required this.albums,
+    this.tracks = const [],
+    this.similarArtists = const [],
+  });
+
+  final QobuzArtist artist;
+  final List<Album> albums;
+  final List<Track> tracks;
+  final List<QobuzArtist> similarArtists;
+
+  factory QobuzArtistDetail.fromJson(Map<String, dynamic> json) {
+    return QobuzArtistDetail(
+      artist: QobuzArtist.fromJson(
+        (json['artist'] as Map<String, dynamic>?) ?? const {},
+      ),
+      albums: ((json['albums'] as List<dynamic>?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(Album.fromJson)
+          .toList(growable: false),
+      tracks: ((json['tracks'] as List<dynamic>?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(Track.fromJson)
+          .toList(growable: false),
+      similarArtists: ((json['similarArtists'] as List<dynamic>?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(QobuzArtist.fromJson)
+          .toList(growable: false),
+    );
+  }
+}
+
+class QobuzSearchResult {
+  const QobuzSearchResult({
+    required this.artists,
+    required this.albums,
+    required this.tracks,
+  });
+
+  final List<QobuzArtist> artists;
+  final List<Album> albums;
+  final List<Track> tracks;
+
+  factory QobuzSearchResult.fromJson(Map<String, dynamic> json) {
+    return QobuzSearchResult(
+      artists: ((json['artists'] as List<dynamic>?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(QobuzArtist.fromJson)
+          .toList(growable: false),
+      albums: ((json['albums'] as List<dynamic>?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(Album.fromJson)
+          .toList(growable: false),
+      tracks: ((json['tracks'] as List<dynamic>?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(Track.fromJson)
+          .toList(growable: false),
+    );
+  }
+}
+
+class DiscoverShelfPage {
+  const DiscoverShelfPage({
+    required this.slug,
+    required this.title,
+    required this.items,
+    required this.hasMore,
+    required this.offset,
+    required this.limit,
+    this.subtitle,
+    this.total,
+    this.nextOffset,
+  });
+
+  final String slug;
+  final String title;
+  final String? subtitle;
+  final List<Album> items;
+  final bool hasMore;
+  final int? total;
+  final int offset;
+  final int? nextOffset;
+  final int limit;
+
+  factory DiscoverShelfPage.fromJson(Map<String, dynamic> json) {
+    return DiscoverShelfPage(
+      slug: json['slug'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      subtitle: json['subtitle'] as String?,
+      items: ((json['items'] as List<dynamic>?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(Album.fromJson)
+          .toList(growable: false),
+      hasMore: json['hasMore'] as bool? ?? false,
+      total: (json['total'] as num?)?.toInt(),
+      offset: (json['offset'] as num?)?.toInt() ?? 0,
+      nextOffset: (json['nextOffset'] as num?)?.toInt(),
+      limit: (json['limit'] as num?)?.toInt() ?? 20,
     );
   }
 }

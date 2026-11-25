@@ -1,6 +1,6 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
@@ -15,6 +15,7 @@ class QueuePanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(tacetSessionProvider);
+    final notifier = ref.read(tacetSessionProvider.notifier);
     final zone = session.activeZone;
     final items = zone?.queue ?? const [];
 
@@ -25,10 +26,10 @@ class QueuePanel extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
           child: Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Queue',
-                  style: TextStyle(
+                  items.isEmpty ? 'Queue' : 'Queue (${items.length})',
+                  style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
                     color: TacetColors.foreground,
@@ -37,8 +38,7 @@ class QueuePanel extends ConsumerWidget {
               ),
               if (items.isNotEmpty)
                 TextButton(
-                  onPressed: () =>
-                      ref.read(tacetSessionProvider.notifier).clearQueue(),
+                  onPressed: () => notifier.clearQueue(),
                   child: const Text(
                     'Clear',
                     style: TextStyle(
@@ -67,54 +67,85 @@ class QueuePanel extends ConsumerWidget {
                     ),
                   ),
                 )
-              : ListView.builder(
+              : ReorderableListView.builder(
                   itemCount: items.length,
                   padding: const EdgeInsets.symmetric(vertical: 8),
+                  onReorderItem: (oldIndex, newIndex) {
+                    if (newIndex == oldIndex) return;
+                    notifier.moveItem(items[oldIndex].itemId, newIndex);
+                  },
                   itemBuilder: (context, index) {
                     final item = items[index];
                     final isCurrent = item.itemId == zone?.currentItemId;
-                    return ListTile(
-                      dense: true,
-                      selected: isCurrent,
-                      selectedTileColor: TacetColors.navActive,
-                      leading: AlbumArt(
-                        artworkUrl: item.track.artworkUrl,
-                        size: 40,
-                        borderRadius: TacetRadius.sm,
-                      ),
-                      title: Text(
-                        item.track.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: isCurrent
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                          color: isCurrent
-                              ? TacetColors.primary
-                              : TacetColors.foreground,
+                    return Dismissible(
+                      key: ValueKey(item.itemId),
+                      direction: DismissDirection.endToStart,
+                      background: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 16),
+                        color: TacetColors.destructive.withValues(alpha: 0.25),
+                        child: const Icon(
+                          LucideIcons.trash2,
+                          size: 18,
+                          color: TacetColors.destructive,
                         ),
                       ),
-                      subtitle: Text(
-                        item.track.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: TacetColors.mutedForeground,
+                      onDismissed: (_) => notifier.removeItem(item.itemId),
+                      child: ListTile(
+                        dense: true,
+                        selected: isCurrent,
+                        selectedTileColor: TacetColors.navActive,
+                        leading: AlbumArt(
+                          artworkUrl: item.track.artworkUrl,
+                          size: 40,
+                          borderRadius: TacetRadius.sm,
                         ),
-                      ),
-                      trailing: Text(
-                        formatDuration(item.track.durationSec),
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: TacetColors.subtleForeground,
+                        title: Text(
+                          item.track.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: isCurrent
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            color: isCurrent
+                                ? TacetColors.primary
+                                : TacetColors.foreground,
+                          ),
                         ),
+                        subtitle: Text(
+                          item.track.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: TacetColors.mutedForeground,
+                          ),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              formatDuration(item.track.durationSec),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: TacetColors.subtleForeground,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            ReorderableDragStartListener(
+                              index: index,
+                              child: const Icon(
+                                LucideIcons.gripVertical,
+                                size: 15,
+                                color: TacetColors.subtleForeground,
+                              ),
+                            ),
+                          ],
+                        ),
+                        onTap: () => notifier.jumpItem(item.itemId),
                       ),
-                      onTap: () => ref
-                          .read(tacetSessionProvider.notifier)
-                          .jumpItem(item.itemId),
                     );
                   },
                 ),

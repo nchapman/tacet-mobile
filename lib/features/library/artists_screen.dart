@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/layout/breakpoints.dart';
@@ -101,6 +102,14 @@ class ArtistsScreen extends ConsumerWidget {
                             fontSize: 12.5,
                             color: TacetColors.mutedForeground,
                           ),
+                        ),
+                        trailing: const Icon(
+                          LucideIcons.chevronRight,
+                          size: 16,
+                          color: TacetColors.subtleForeground,
+                        ),
+                        onTap: () => context.push(
+                          '/artists/${Uri.encodeComponent(artist.name)}',
                         ),
                       );
                     },

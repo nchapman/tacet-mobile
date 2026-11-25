@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/state/server_connection.dart';
 import '../../core/theme/tacet_theme.dart';
+import 'ambient_backdrop.dart';
 
 class AlbumArt extends ConsumerWidget {
   const AlbumArt({
@@ -13,18 +14,20 @@ class AlbumArt extends ConsumerWidget {
     this.size,
     this.borderRadius = TacetRadius.md,
     this.placeholderIcon = LucideIcons.disc3,
+    this.highRes = false,
   });
 
   final String? artworkUrl;
   final double? size;
   final double borderRadius;
   final IconData placeholderIcon;
+  final bool highRes;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final client = ref.watch(tacetClientProvider);
     final resolved = client != null
-        ? client.resolveUrl(artworkUrl)
+        ? resolveArtworkUrl(artworkUrl, client.resolveUrl, large: highRes)
         : (artworkUrl ?? '');
 
     final child = resolved.isNotEmpty

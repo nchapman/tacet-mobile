@@ -2,9 +2,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/discover/discover_shelf_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/library/album_detail_screen.dart';
 import '../../features/library/albums_screen.dart';
+import '../../features/library/artist_detail_screen.dart';
 import '../../features/library/artists_screen.dart';
 import '../../features/library/songs_screen.dart';
 import '../../features/search/search_screen.dart';
@@ -44,7 +46,27 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             TacetShell(navigationShell: navigationShell),
         branches: [
           StatefulShellBranch(
-            routes: [GoRoute(path: '/', builder: (_, _) => const HomeScreen())],
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (_, _) => const HomeScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'heavy-rotation',
+                    builder: (_, _) => const HeavyRotationScreen(),
+                  ),
+                  GoRoute(
+                    path: 'discover/:slug',
+                    builder: (_, state) {
+                      final slug = Uri.decodeComponent(
+                        state.pathParameters['slug'] ?? '',
+                      );
+                      return DiscoverShelfScreen(slug: slug);
+                    },
+                  ),
+                ],
+              ),
+            ],
           ),
           StatefulShellBranch(
             routes: [
@@ -75,6 +97,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/artists',
                 builder: (_, _) => const ArtistsScreen(),
+                routes: [
+                  GoRoute(
+                    path: ':artistName',
+                    builder: (_, state) {
+                      final name = Uri.decodeComponent(
+                        state.pathParameters['artistName'] ?? '',
+                      );
+                      final qobuzId = int.tryParse(
+                        state.uri.queryParameters['qobuzId'] ?? '',
+                      );
+                      return ArtistDetailScreen(
+                        artistName: name,
+                        qobuzArtistId: qobuzId,
+                      );
+                    },
+                  ),
+                ],
               ),
             ],
           ),

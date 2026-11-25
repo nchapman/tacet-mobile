@@ -1,93 +1,111 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
+import '../../core/state/playback_clock.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../shared/widgets/album_art.dart';
 import 'now_playing_sheet.dart';
 
-/// Compact mobile mini-player rendered above [MobileBottomNav].
+/// Compact mobile mini-player rendered above [MobileBottomNav] with a thin
+/// top progress bar driven by [playbackPositionProvider].
 class MobileMiniPlayer extends ConsumerWidget {
   const MobileMiniPlayer({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(tacetSessionProvider);
+    final livePos = ref.watch(playbackPositionProvider);
     final zone = session.activeZone;
     final track = zone?.currentTrack;
     final isPlaying = zone?.state == PlaybackState.playing;
     final notifier = ref.read(tacetSessionProvider.notifier);
 
+    final duration = zone?.durationSec ?? track?.durationSec ?? 0;
+    final progress = duration > 0 ? (livePos / duration).clamp(0.0, 1.0) : 0.0;
+
     return Material(
-      color: TacetColors.card,
+      color: const Color(0xE6111114),
       child: InkWell(
         onTap: () => showNowPlayingSheet(context),
-        child: Container(
-          height: 62,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: const BoxDecoration(
-            border: Border(top: BorderSide(color: TacetColors.border)),
-          ),
-          child: Row(
-            children: [
-              AlbumArt(
-                artworkUrl: track?.artworkUrl,
-                size: 42,
-                borderRadius: TacetRadius.sm,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      track?.title ?? 'Nothing Playing',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
-                        color: TacetColors.foreground,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      track?.artist ?? zone?.renderer.name ?? 'No zone',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: TacetColors.mutedForeground,
-                      ),
-                    ),
-                  ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 2,
+              child: LinearProgressIndicator(
+                value: progress,
+                backgroundColor: TacetColors.border,
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  TacetColors.primary,
                 ),
               ),
-              IconButton(
-                icon: const Icon(LucideIcons.speaker, size: 18),
-                onPressed: () => showZonePickerSheet(context),
-                tooltip: 'Zones',
+            ),
+            Container(
+              height: 60,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  AlbumArt(
+                    artworkUrl: track?.artworkUrl,
+                    size: 42,
+                    borderRadius: TacetRadius.sm,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          track?.title ?? 'Nothing Playing',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                            color: TacetColors.foreground,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          track?.artist ?? zone?.renderer.name ?? 'No zone',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: TacetColors.mutedForeground,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(LucideIcons.speaker, size: 18),
+                    onPressed: () => showZonePickerSheet(context),
+                    tooltip: 'Zones',
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      isPlaying ? LucideIcons.pause : LucideIcons.play,
+                      size: 20,
+                      color: TacetColors.foreground,
+                    ),
+                    onPressed: zone == null
+                        ? null
+                        : () => notifier.transport(
+                            isPlaying
+                                ? TransportAction.pause
+                                : TransportAction.play,
+                          ),
+                  ),
+                ],
               ),
-              IconButton(
-                icon: Icon(
-                  isPlaying ? LucideIcons.pause : LucideIcons.play,
-                  size: 20,
-                  color: TacetColors.foreground,
-                ),
-                onPressed: zone == null
-                    ? null
-                    : () => notifier.transport(
-                        isPlaying
-                            ? TransportAction.pause
-                            : TransportAction.play,
-                      ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -95,7 +113,7 @@ class MobileMiniPlayer extends ConsumerWidget {
 }
 
 /// Full-width tablet/desktop bottom player bar mirroring `web/src/components/PlayerBar.tsx`.
-class DesktopPlayerBar extends ConsumerWidget {
+class DesktopPlayerBar extends ConsumerStatefulWidget {
   const DesktopPlayerBar({
     super.key,
     required this.queueOpen,
@@ -106,8 +124,17 @@ class DesktopPlayerBar extends ConsumerWidget {
   final VoidCallback onToggleQueue;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DesktopPlayerBar> createState() => _DesktopPlayerBarState();
+}
+
+class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
+  double? _draggingSeek;
+  double? _draggingVolume;
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(tacetSessionProvider);
+    final livePos = ref.watch(playbackPositionProvider);
     final zone = session.activeZone;
     final track = zone?.currentTrack;
     final isPlaying = zone?.state == PlaybackState.playing;
@@ -117,7 +144,7 @@ class DesktopPlayerBar extends ConsumerWidget {
       0.0,
       double.infinity,
     );
-    final position = (zone?.positionSec ?? 0).clamp(
+    final effectivePos = (_draggingSeek ?? livePos).clamp(
       0.0,
       duration > 0 ? duration : 1.0,
     );
@@ -127,7 +154,7 @@ class DesktopPlayerBar extends ConsumerWidget {
 
     return Container(
       decoration: const BoxDecoration(
-        color: Color(0xE609090B),
+        color: Color(0xD909090B),
         border: Border(top: BorderSide(color: TacetColors.border)),
       ),
       child: SafeArea(
@@ -283,7 +310,7 @@ class DesktopPlayerBar extends ConsumerWidget {
                       child: Row(
                         children: [
                           Text(
-                            formatDuration(position),
+                            formatDuration(effectivePos),
                             style: const TextStyle(
                               fontSize: 10.5,
                               color: TacetColors.subtleForeground,
@@ -291,10 +318,16 @@ class DesktopPlayerBar extends ConsumerWidget {
                           ),
                           Expanded(
                             child: Slider(
-                              value: duration > 0 ? position : 0,
+                              value: duration > 0 ? effectivePos : 0,
                               max: duration > 0 ? duration : 1,
                               onChanged: duration > 0
-                                  ? (v) => notifier.seek(v)
+                                  ? (v) => setState(() => _draggingSeek = v)
+                                  : null,
+                              onChangeEnd: duration > 0
+                                  ? (v) {
+                                      setState(() => _draggingSeek = null);
+                                      notifier.seek(v);
+                                    }
                                   : null,
                             ),
                           ),
@@ -350,9 +383,15 @@ class DesktopPlayerBar extends ConsumerWidget {
                         SizedBox(
                           width: 80,
                           child: Slider(
-                            value: zone.volume.toDouble().clamp(0, 100),
+                            value: (_draggingVolume ?? zone.volume.toDouble())
+                                .clamp(0, 100),
                             max: 100,
-                            onChanged: (v) => notifier.setVolume(v.round()),
+                            onChanged: (v) =>
+                                setState(() => _draggingVolume = v),
+                            onChangeEnd: (v) {
+                              setState(() => _draggingVolume = null);
+                              notifier.setVolume(v.round());
+                            },
                           ),
                         ),
                     ],
@@ -362,11 +401,11 @@ class DesktopPlayerBar extends ConsumerWidget {
                       icon: Icon(
                         LucideIcons.listMusic,
                         size: 18,
-                        color: queueOpen
+                        color: widget.queueOpen
                             ? TacetColors.primary
                             : TacetColors.mutedForeground,
                       ),
-                      onPressed: onToggleQueue,
+                      onPressed: widget.onToggleQueue,
                     ),
                   ],
                 ),

@@ -123,6 +123,15 @@ class ZoneClient {
     return ZoneSnapshot.fromJson(json);
   }
 
+  Future<ZoneSnapshot> moveItem(String itemId, int toIndex) async {
+    final json = await _client.requestJson(
+      _zonePath('/queue/items/${Uri.encodeComponent(itemId)}/move'),
+      method: 'POST',
+      body: {'toIndex': toIndex},
+    );
+    return ZoneSnapshot.fromJson(json);
+  }
+
   Future<ZoneSnapshot> clearQueue() async {
     final json = await _client.requestJson(
       _zonePath('/queue'),
@@ -384,6 +393,7 @@ class TacetClient {
 
   Future<PagedResponse<Track>> listLibraryTracks({
     String? q,
+    String? source,
     String? artist,
     String? albumId,
     String? sort,
@@ -395,6 +405,7 @@ class TacetClient {
       '/api/v1/library/tracks',
       query: {
         'q': q,
+        if (source != null && source != 'all') 'source': source,
         'artist': artist,
         'albumId': albumId,
         'sort': sort,
@@ -461,12 +472,88 @@ class TacetClient {
     return DiscoverFeed.fromJson(json);
   }
 
-  // Qobuz
+  Future<DiscoverShelfPage> getDiscoverShelf(
+    String slug, {
+    List<int>? genreIds,
+    int? limit,
+    int? offset,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/discover/shelves/${Uri.encodeComponent(slug)}',
+      query: {
+        if (genreIds != null && genreIds.isNotEmpty)
+          'genreIds': genreIds.join(','),
+        'limit': limit,
+        'offset': offset,
+      },
+    );
+    return DiscoverShelfPage.fromJson(json);
+  }
+
+  Future<List<Album>> getSimilarAlbums(String albumId, {int limit = 12}) async {
+    final json = await requestJson(
+      '/api/v1/albums/${Uri.encodeComponent(albumId)}/similar',
+      query: {'limit': limit},
+    );
+    return ((json['items'] as List<dynamic>?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(Album.fromJson)
+        .toList(growable: false);
+  }
+
+  // Qobuz & remote library
   Uri qobuzOAuthStartUri() => _buildUri('/api/v1/qobuz/oauth/start');
 
   Future<QobuzStatus> qobuzStatus() async {
     final json = await requestJson('/api/v1/qobuz/status');
     return QobuzStatus.fromJson(json);
+  }
+
+  Future<QobuzSearchResult> qobuzSearch(
+    String query, {
+    int limit = 10,
+    int offset = 0,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/qobuz/search',
+      query: {'q': query, 'limit': limit, 'offset': offset},
+    );
+    return QobuzSearchResult.fromJson(json);
+  }
+
+  Future<QobuzArtistDetail> qobuzArtist({
+    int? id,
+    String? name,
+    int limit = 40,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/qobuz/artist',
+      query: {'id': id, 'name': name, 'limit': limit},
+    );
+    return QobuzArtistDetail.fromJson(json);
+  }
+
+  Future<Album> qobuzAlbum(String id) async {
+    final json = await requestJson(
+      '/api/v1/qobuz/albums/${Uri.encodeComponent(id)}',
+    );
+    return Album.fromJson(json);
+  }
+
+  Future<Album> addRemoteAlbum(String provider, String externalId) async {
+    final json = await requestJson(
+      '/api/v1/library/remote/albums',
+      method: 'POST',
+      body: {'provider': provider, 'externalId': externalId},
+    );
+    return Album.fromJson(json);
+  }
+
+  Future<void> removeRemoteAlbum(String id) async {
+    await requestJson(
+      '/api/v1/library/remote/albums/${Uri.encodeComponent(id)}',
+      method: 'DELETE',
+    );
   }
 
   // Live SSE events

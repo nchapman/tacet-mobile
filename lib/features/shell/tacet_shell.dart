@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
+import '../../shared/widgets/ambient_backdrop.dart';
 import 'mobile_bottom_nav.dart';
 import 'player_bar.dart';
 import 'queue_panel.dart';
@@ -50,11 +51,26 @@ class _TacetShellState extends ConsumerState<TacetShell> {
   Widget build(BuildContext context) {
     final isTablet = TacetBreakpoints.isTablet(context);
     final session = ref.watch(tacetSessionProvider);
+    final albumAmbientArt = ref.watch(ambientArtworkOverrideProvider);
+    final ambientArt =
+        albumAmbientArt ?? session.activeZone?.currentTrack?.artworkUrl;
+    final ambientIntensity = albumAmbientArt != null
+        ? AmbientIntensity.hero
+        : AmbientIntensity.subtle;
 
     if (!isTablet) {
       return Scaffold(
         backgroundColor: TacetColors.background,
-        body: widget.navigationShell,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            AmbientBackdrop(
+              artworkUrl: ambientArt,
+              intensity: ambientIntensity,
+            ),
+            widget.navigationShell,
+          ],
+        ),
         bottomNavigationBar: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -70,40 +86,46 @@ class _TacetShellState extends ConsumerState<TacetShell> {
 
     return Scaffold(
       backgroundColor: TacetColors.background,
-      body: Column(
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          Expanded(
-            child: Row(
-              children: [
-                TacetSidebar(
-                  activeSection: _activeSection,
-                  onSelectSection: _selectSection,
-                  libraryStatus: session.libraryStatus,
+          AmbientBackdrop(artworkUrl: ambientArt, intensity: ambientIntensity),
+          Column(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    TacetSidebar(
+                      activeSection: _activeSection,
+                      onSelectSection: _selectSection,
+                      libraryStatus: session.libraryStatus,
+                    ),
+                    Expanded(child: widget.navigationShell),
+                    if (_queueOpen)
+                      Container(
+                        width: TacetBreakpoints.queueDrawerWidth,
+                        decoration: const BoxDecoration(
+                          color: Color(0xCC111114),
+                          border: Border(
+                            left: BorderSide(color: TacetColors.border),
+                          ),
+                        ),
+                        child: SafeArea(
+                          left: false,
+                          bottom: false,
+                          child: QueuePanel(
+                            onClose: () => setState(() => _queueOpen = false),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-                Expanded(child: widget.navigationShell),
-                if (_queueOpen)
-                  Container(
-                    width: TacetBreakpoints.queueDrawerWidth,
-                    decoration: const BoxDecoration(
-                      color: TacetColors.card,
-                      border: Border(
-                        left: BorderSide(color: TacetColors.border),
-                      ),
-                    ),
-                    child: SafeArea(
-                      left: false,
-                      bottom: false,
-                      child: QueuePanel(
-                        onClose: () => setState(() => _queueOpen = false),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          DesktopPlayerBar(
-            queueOpen: _queueOpen,
-            onToggleQueue: () => setState(() => _queueOpen = !_queueOpen),
+              ),
+              DesktopPlayerBar(
+                queueOpen: _queueOpen,
+                onToggleQueue: () => setState(() => _queueOpen = !_queueOpen),
+              ),
+            ],
           ),
         ],
       ),
