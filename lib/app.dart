@@ -6,16 +6,13 @@ import 'core/theme/tacet_theme.dart';
 import 'core/theme/tacet_tokens.dart';
 
 class TacetApp extends ConsumerWidget {
-  const TacetApp({super.key, this.useGoogleFonts = true});
-
-  final bool useGoogleFonts;
+  const TacetApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
-    final darkTheme = TacetTheme.dark(useGoogleFonts: useGoogleFonts);
+    final darkTheme = TacetTheme.dark();
     return TacetMixScope(
-      useGoogleFonts: useGoogleFonts,
       child: MaterialApp.router(
         title: 'Tacet',
         debugShowCheckedModeBanner: false,

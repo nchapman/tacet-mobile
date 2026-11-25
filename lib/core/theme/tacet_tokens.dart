@@ -1,5 +1,4 @@
 import 'package:flutter/widgets.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:remix/remix.dart';
 
 import 'tacet_theme.dart';
@@ -76,21 +75,12 @@ abstract final class TacetTokens {
 
 /// Supplies all [TacetTokens] to the widget subtree via [MixScope].
 class TacetMixScope extends StatelessWidget {
-  const TacetMixScope({
-    super.key,
-    required this.child,
-    this.useGoogleFonts = true,
-  });
+  const TacetMixScope({super.key, required this.child});
 
   final Widget child;
-  final bool useGoogleFonts;
 
   @override
   Widget build(BuildContext context) {
-    final monoFamily = useGoogleFonts
-        ? GoogleFonts.geistMono().fontFamily
-        : 'monospace';
-
     return MixScope(
       colors: {
         TacetTokens.background: TacetColors.background,
@@ -136,48 +126,55 @@ class TacetMixScope extends StatelessWidget {
       },
       textStyles: {
         TacetTokens.pageTitle: const TextStyle(
+          fontFamily: TacetTheme.fontFamily,
           fontSize: 28,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.6,
           color: TacetColors.foreground,
         ),
         TacetTokens.sectionTitle: const TextStyle(
+          fontFamily: TacetTheme.fontFamily,
           fontSize: 18,
           fontWeight: FontWeight.w600,
           letterSpacing: -0.25,
           color: TacetColors.foreground,
         ),
         TacetTokens.cardTitle: const TextStyle(
+          fontFamily: TacetTheme.fontFamily,
           fontSize: 15,
           fontWeight: FontWeight.w600,
           color: TacetColors.foreground,
         ),
         TacetTokens.body: const TextStyle(
+          fontFamily: TacetTheme.fontFamily,
           fontSize: 14,
           fontWeight: FontWeight.w400,
           color: TacetColors.foreground,
         ),
         TacetTokens.bodyMuted: const TextStyle(
+          fontFamily: TacetTheme.fontFamily,
           fontSize: 13,
           fontWeight: FontWeight.w400,
           color: TacetColors.mutedForeground,
         ),
         TacetTokens.label: const TextStyle(
+          fontFamily: TacetTheme.fontFamily,
           fontSize: 13,
           fontWeight: FontWeight.w500,
           color: TacetColors.foreground,
         ),
         TacetTokens.caption: const TextStyle(
+          fontFamily: TacetTheme.fontFamily,
           fontSize: 12,
           fontWeight: FontWeight.w400,
           color: TacetColors.mutedForeground,
         ),
-        TacetTokens.mono: TextStyle(
+        TacetTokens.mono: const TextStyle(
+          fontFamily: TacetTheme.monoFontFamily,
           fontSize: 11.5,
           fontWeight: FontWeight.w500,
-          fontFamily: monoFamily,
           color: TacetColors.mutedForeground,
-          fontFeatures: const [FontFeature.tabularFigures()],
+          fontFeatures: [FontFeature.tabularFigures()],
         ),
       },
       child: child,

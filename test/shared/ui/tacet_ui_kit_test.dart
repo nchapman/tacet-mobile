@@ -14,7 +14,6 @@ void main() {
 
     await tester.pumpWidget(
       TacetMixScope(
-        useGoogleFonts: false,
         child: MaterialApp(
           home: Scaffold(
             body: SingleChildScrollView(

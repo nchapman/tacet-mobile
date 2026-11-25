@@ -96,7 +96,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
-        child: const TacetApp(useGoogleFonts: false),
+        child: const TacetApp(),
       ),
     );
     await tester.pumpAndSettle();
@@ -124,7 +124,7 @@ void main() {
           tacetClientProvider.overrideWithValue(null),
           tacetSessionProvider.overrideWith(_FakeSessionNotifier.new),
         ],
-        child: const TacetApp(useGoogleFonts: false),
+        child: const TacetApp(),
       ),
     );
     await tester.pumpAndSettle();
@@ -154,7 +154,7 @@ void main() {
             tacetClientProvider.overrideWithValue(null),
             tacetSessionProvider.overrideWith(_FakePlayingSessionNotifier.new),
           ],
-          child: const TacetApp(useGoogleFonts: false),
+          child: const TacetApp(),
         ),
       );
       await tester.pumpAndSettle();
@@ -184,7 +184,7 @@ void main() {
           tacetClientProvider.overrideWithValue(null),
           tacetSessionProvider.overrideWith(_FakeSessionNotifier.new),
         ],
-        child: const TacetApp(useGoogleFonts: false),
+        child: const TacetApp(),
       ),
     );
     await tester.pumpAndSettle();
@@ -214,7 +214,7 @@ void main() {
             tacetClientProvider.overrideWithValue(null),
             tacetSessionProvider.overrideWith(_FakeSessionNotifier.new),
           ],
-          child: const TacetApp(useGoogleFonts: false),
+          child: const TacetApp(),
         ),
       );
       await tester.pumpAndSettle();

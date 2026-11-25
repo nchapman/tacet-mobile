@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// Tacet design tokens mirroring `web/src/styles/global.css`.
 abstract final class TacetColors {
@@ -46,23 +45,16 @@ abstract final class TacetRadius {
 }
 
 class TacetTheme {
+  static const String fontFamily = 'Geist';
   static const String monoFontFamily = 'GeistMono';
 
-  /// Builds the Tacet dark theme.
-  ///
-  /// When [useGoogleFonts] is false (e.g. in unit/widget tests without network
-  /// font fetching), falls back to platform sans/mono fonts cleanly.
-  static ThemeData dark({bool useGoogleFonts = true}) {
-    final baseTextTheme = ThemeData.dark().textTheme;
-    final textTheme = useGoogleFonts
-        ? GoogleFonts.geistTextTheme(baseTextTheme).apply(
-            bodyColor: TacetColors.foreground,
-            displayColor: TacetColors.foreground,
-          )
-        : baseTextTheme.apply(
-            bodyColor: TacetColors.foreground,
-            displayColor: TacetColors.foreground,
-          );
+  /// Builds the Tacet dark theme using the bundled Geist font family.
+  static ThemeData dark() {
+    final textTheme = ThemeData.dark().textTheme.apply(
+      fontFamily: fontFamily,
+      bodyColor: TacetColors.foreground,
+      displayColor: TacetColors.foreground,
+    );
 
     const colorScheme = ColorScheme.dark(
       brightness: Brightness.dark,
@@ -81,6 +73,7 @@ class TacetTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
+      fontFamily: fontFamily,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: TacetColors.background,
       canvasColor: TacetColors.background,
@@ -191,20 +184,13 @@ class TacetTheme {
     double fontSize = 12,
     Color color = TacetColors.mutedForeground,
     FontWeight fontWeight = FontWeight.w400,
-    bool useGoogleFonts = true,
   }) {
-    if (useGoogleFonts) {
-      return GoogleFonts.geistMono(
-        fontSize: fontSize,
-        color: color,
-        fontWeight: fontWeight,
-      );
-    }
     return TextStyle(
-      fontFamily: 'monospace',
+      fontFamily: monoFontFamily,
       fontSize: fontSize,
       color: color,
       fontWeight: fontWeight,
+      fontFeatures: const [FontFeature.tabularFigures()],
     );
   }
 }
