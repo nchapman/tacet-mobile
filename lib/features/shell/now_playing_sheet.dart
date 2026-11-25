@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
+import '../../core/router/app_router.dart';
 import '../../core/state/playback_clock.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
@@ -182,17 +184,73 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    track != null
-                        ? '${track.artist} · ${track.album}'
-                        : 'Select an album or track to start listening',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: TacetColors.mutedForeground,
+                  if (track != null)
+                    Wrap(
+                      spacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        GestureDetector(
+                          onTap: () {
+                            final router = GoRouter.of(context);
+                            Navigator.of(context).pop();
+                            router.push(
+                              artistDetailPath(
+                                track.artist,
+                                from: 'Now Playing',
+                              ),
+                            );
+                          },
+                          child: Text(
+                            track.artist,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              color: TacetColors.mutedForeground,
+                            ),
+                          ),
+                        ),
+                        if (track.album.isNotEmpty) ...[
+                          const Text(
+                            '·',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: TacetColors.subtleForeground,
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: track.albumId != null
+                                ? () {
+                                    final router = GoRouter.of(context);
+                                    Navigator.of(context).pop();
+                                    router.push(
+                                      albumDetailPath(
+                                        track.albumId!,
+                                        from: 'Now Playing',
+                                      ),
+                                    );
+                                  }
+                                : null,
+                            child: Text(
+                              track.album,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                color: TacetColors.mutedForeground,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    )
+                  else
+                    const Text(
+                      'Select an album or track to start listening',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: TacetColors.mutedForeground,
+                      ),
                     ),
-                  ),
                   if (qualityBadge != null) ...[
                     const SizedBox(height: 10),
                     Align(

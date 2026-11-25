@@ -5,8 +5,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
+import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
+import '../../core/utils/formatters.dart';
 import '../../shared/widgets/album_art.dart';
 import '../../shared/widgets/album_card.dart';
 import '../../shared/widgets/ambient_backdrop.dart';
@@ -52,21 +55,34 @@ final _artistDetailProvider =
       );
     });
 
-class ArtistDetailScreen extends ConsumerWidget {
+class ArtistDetailScreen extends ConsumerStatefulWidget {
   const ArtistDetailScreen({
     super.key,
     required this.artistName,
     this.qobuzArtistId,
+    this.backLabel,
   });
 
   final String artistName;
   final int? qobuzArtistId;
+  final String? backLabel;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ArtistDetailScreen> createState() => _ArtistDetailScreenState();
+}
+
+class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
+  bool _bioExpanded = false;
+
+  @override
+  Widget build(BuildContext context) {
     final asyncData = ref.watch(
-      _artistDetailProvider((name: artistName, qobuzId: qobuzArtistId)),
+      _artistDetailProvider((
+        name: widget.artistName,
+        qobuzId: widget.qobuzArtistId,
+      )),
     );
+    final notifier = ref.read(tacetSessionProvider.notifier);
     final width = MediaQuery.sizeOf(context).width;
     final hPad = TacetBreakpoints.pageHorizontalPadding(width);
     final isTablet = TacetBreakpoints.isTablet(context);
@@ -93,199 +109,328 @@ class ArtistDetailScreen extends ConsumerWidget {
             artworkUrl: heroArtwork,
             intensity: AmbientIntensity.hero,
           ),
-          CustomScrollView(
-            slivers: [
-              const SliverAppBar(
-                pinned: false,
-                backgroundColor: Colors.transparent,
-                title: Text('Artist'),
-              ),
-              asyncData.when(
-                loading: () => const SliverFillRemaining(
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-                error: (err, _) => SliverFillRemaining(
-                  child: Center(
-                    child: Text(
-                      'Could not load artist: $err',
-                      style: const TextStyle(
-                        color: TacetColors.mutedForeground,
-                      ),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                Container(
+                  height: 52,
+                  padding: EdgeInsets.symmetric(horizontal: hPad - 4),
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: TacetColors.border),
                     ),
                   ),
+                  child: Row(
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => context.canPop()
+                            ? context.pop()
+                            : context.go('/artists'),
+                        icon: const Icon(LucideIcons.arrowLeft, size: 17),
+                        label: Text(
+                          widget.backLabel ?? 'Artists',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: TacetColors.foreground,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                data: (data) {
-                  final qobuz = data.qobuzDetail;
-                  final displayName = qobuz?.artist.name.isNotEmpty == true
-                      ? qobuz!.artist.name
-                      : artistName;
-                  final bio = _stripHtml(qobuz?.artist.biography);
-
-                  return SliverPadding(
-                    padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 40),
-                    sliver: SliverList(
-                      delegate: SliverChildListDelegate([
-                        Row(
-                          children: [
-                            AlbumArt(
-                              artworkUrl: heroArtwork,
-                              size: isTablet ? 112 : 84,
-                              borderRadius: isTablet ? 56 : 42,
-                              placeholderIcon: LucideIcons.user,
-                              highRes: true,
+                Expanded(
+                  child: CustomScrollView(
+                    slivers: [
+                      asyncData.when(
+                        loading: () => const SliverFillRemaining(
+                          child: Center(child: CircularProgressIndicator()),
+                        ),
+                        error: (err, _) => SliverFillRemaining(
+                          child: Center(
+                            child: Text(
+                              'Could not load artist: $err',
+                              style: const TextStyle(
+                                color: TacetColors.mutedForeground,
+                              ),
                             ),
-                            const SizedBox(width: 18),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
+                          ),
+                        ),
+                        data: (data) {
+                          final qobuz = data.qobuzDetail;
+                          final displayName =
+                              qobuz?.artist.name.isNotEmpty == true
+                              ? qobuz!.artist.name
+                              : widget.artistName;
+                          final bio = _stripHtml(qobuz?.artist.biography);
+
+                          final totalLibraryTracks = data.libraryAlbums.fold(
+                            0,
+                            (sum, a) => sum + a.trackCount,
+                          );
+                          final heroSubtitle = data.libraryAlbums.isNotEmpty
+                              ? '${data.libraryAlbums.length} ${data.libraryAlbums.length == 1 ? 'album' : 'albums'} · '
+                                    '$totalLibraryTracks ${totalLibraryTracks == 1 ? 'track' : 'tracks'} in library'
+                              : 'Qobuz Artist${qobuz != null && qobuz.albums.isNotEmpty ? ' · ${qobuz.albums.length} releases' : ''}';
+
+                          // Deduplicate Qobuz releases against library albums.
+                          final libIds = data.libraryAlbums
+                              .map((a) => a.id)
+                              .toSet();
+                          final libTitles = data.libraryAlbums
+                              .map((a) => _normTitle(a.title))
+                              .toSet();
+                          final remoteOnlyAlbums =
+                              (qobuz?.albums ?? const <Album>[])
+                                  .where(
+                                    (a) =>
+                                        a.inLibrary != true &&
+                                        !libIds.contains(a.id) &&
+                                        !libTitles.contains(
+                                          _normTitle(a.title),
+                                        ),
+                                  )
+                                  .toList(growable: false);
+                          final popularTracks =
+                              (qobuz?.tracks ?? const <Track>[])
+                                  .take(8)
+                                  .toList(growable: false);
+
+                          return SliverPadding(
+                            padding: EdgeInsets.fromLTRB(
+                              hPad,
+                              18,
+                              hPad,
+                              isTablet ? 40 : 104,
+                            ),
+                            sliver: SliverList(
+                              delegate: SliverChildListDelegate([
+                                Row(
+                                  children: [
+                                    AlbumArt(
+                                      artworkUrl: heroArtwork,
+                                      size: isTablet ? 104 : 80,
+                                      borderRadius: isTablet ? 52 : 40,
+                                      placeholderIcon: LucideIcons.user,
+                                      highRes: true,
+                                    ),
+                                    const SizedBox(width: 16),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            displayName,
+                                            style: const TextStyle(
+                                              fontSize: 24,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: -0.5,
+                                              color: TacetColors.foreground,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            heroSubtitle,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              color:
+                                                  TacetColors.mutedForeground,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (bio != null) ...[
+                                  const SizedBox(height: 18),
                                   Text(
-                                    displayName,
-                                    style: TextStyle(
-                                      fontSize: isTablet ? 32 : 24,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: -0.6,
+                                    'About $displayName',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
                                       color: TacetColors.foreground,
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
+                                  const SizedBox(height: 6),
                                   Text(
-                                    '${data.libraryAlbums.length} in library'
-                                    '${qobuz != null && qobuz.albums.isNotEmpty ? ' · ${qobuz.albums.length} on Qobuz' : ''}',
+                                    bio,
+                                    maxLines: _bioExpanded ? null : 4,
+                                    overflow: _bioExpanded
+                                        ? TextOverflow.visible
+                                        : TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      fontSize: 13,
+                                      fontSize: 13.5,
+                                      height: 1.5,
                                       color: TacetColors.mutedForeground,
                                     ),
                                   ),
+                                  if (bio.length > 200) ...[
+                                    const SizedBox(height: 4),
+                                    GestureDetector(
+                                      onTap: () => setState(
+                                        () => _bioExpanded = !_bioExpanded,
+                                      ),
+                                      child: Text(
+                                        _bioExpanded
+                                            ? 'Show less'
+                                            : 'Read more',
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500,
+                                          color: TacetColors.foreground,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (bio != null && bio.isNotEmpty) ...[
-                          const SizedBox(height: 16),
-                          Text(
-                            bio,
-                            maxLines: 4,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              height: 1.5,
-                              color: TacetColors.mutedForeground,
-                            ),
-                          ),
-                        ],
-                        if (data.libraryAlbums.isNotEmpty) ...[
-                          const SizedBox(height: 28),
-                          const SectionHeader(title: 'In Your Library'),
-                          const SizedBox(height: 12),
-                          GridView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: gridCols,
-                                  mainAxisSpacing: 12,
-                                  crossAxisSpacing: 8,
-                                  childAspectRatio: 0.76,
-                                ),
-                            itemCount: data.libraryAlbums.length,
-                            itemBuilder: (context, index) {
-                              final album = data.libraryAlbums[index];
-                              return AlbumCard(
-                                album: album,
-                                onTap: () => context.push(
-                                  '/albums/${Uri.encodeComponent(album.id)}',
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                        if (qobuz != null && qobuz.albums.isNotEmpty) ...[
-                          const SizedBox(height: 28),
-                          const SectionHeader(
-                            title: 'Discography',
-                            subtitle: 'From Qobuz',
-                          ),
-                          const SizedBox(height: 12),
-                          GridView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: gridCols,
-                                  mainAxisSpacing: 12,
-                                  crossAxisSpacing: 8,
-                                  childAspectRatio: 0.76,
-                                ),
-                            itemCount: qobuz.albums.length,
-                            itemBuilder: (context, index) {
-                              final album = qobuz.albums[index];
-                              return AlbumCard(
-                                album: album,
-                                onTap: () => context.push(
-                                  '/albums/${Uri.encodeComponent(album.id)}',
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                        if (qobuz != null &&
-                            qobuz.similarArtists.isNotEmpty) ...[
-                          const SizedBox(height: 28),
-                          const SectionHeader(title: 'Similar Artists'),
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            height: 120,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: qobuz.similarArtists.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(width: 14),
-                              itemBuilder: (context, index) {
-                                final sim = qobuz.similarArtists[index];
-                                return InkWell(
-                                  onTap: () => context.push(
-                                    '/artists/${Uri.encodeComponent(sim.name)}?qobuzId=${sim.id}',
-                                  ),
-                                  borderRadius: BorderRadius.circular(
-                                    TacetRadius.lg,
-                                  ),
-                                  child: SizedBox(
-                                    width: 86,
-                                    child: Column(
-                                      children: [
-                                        AlbumArt(
-                                          artworkUrl: sim.artworkUrl,
-                                          size: 76,
-                                          borderRadius: 38,
-                                          placeholderIcon: LucideIcons.user,
+                                if (popularTracks.isNotEmpty) ...[
+                                  const SizedBox(height: 28),
+                                  const SectionHeader(title: 'Popular'),
+                                  const SizedBox(height: 10),
+                                  for (var i = 0; i < popularTracks.length; i++)
+                                    _PopularTrackRow(
+                                      track: popularTracks[i],
+                                      onPlay: () => notifier.playSource(
+                                        TracksQueueSource([
+                                          popularTracks[i].id,
+                                        ]),
+                                      ),
+                                      onPlayNext: () => notifier.addSource(
+                                        TracksQueueSource([
+                                          popularTracks[i].id,
+                                        ]),
+                                        position: QueuePosition.next,
+                                      ),
+                                      onAddToQueue: () => notifier.addSource(
+                                        TracksQueueSource([
+                                          popularTracks[i].id,
+                                        ]),
+                                        position: QueuePosition.end,
+                                      ),
+                                      onOpenAlbum:
+                                          popularTracks[i].albumId != null
+                                          ? () => context.push(
+                                              albumDetailPath(
+                                                popularTracks[i].albumId!,
+                                                from: displayName,
+                                              ),
+                                            )
+                                          : null,
+                                    ),
+                                ],
+                                if (data.libraryAlbums.isNotEmpty) ...[
+                                  const SizedBox(height: 28),
+                                  const SectionHeader(title: 'In Your Library'),
+                                  const SizedBox(height: 12),
+                                  for (final album in data.libraryAlbums) ...[
+                                    _StackedLibraryAlbumRow(
+                                      album: album,
+                                      onOpen: () => context.push(
+                                        albumDetailPath(
+                                          album.id,
+                                          from: displayName,
                                         ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          sim.name,
-                                          maxLines: 2,
-                                          textAlign: TextAlign.center,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: TacetColors.foreground,
+                                      ),
+                                      onPlay: () => notifier.playSource(
+                                        AlbumQueueSource(album.id),
+                                      ),
+                                      onQueue: () => notifier.addSource(
+                                        AlbumQueueSource(album.id),
+                                        position: QueuePosition.end,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                  ],
+                                ],
+                                if (remoteOnlyAlbums.isNotEmpty) ...[
+                                  const SizedBox(height: 24),
+                                  SectionHeader(
+                                    title: data.libraryAlbums.isNotEmpty
+                                        ? 'More on Qobuz'
+                                        : 'On Qobuz',
+                                  ),
+                                  const SizedBox(height: 12),
+                                  _AlbumGrid(
+                                    albums: remoteOnlyAlbums,
+                                    crossAxisCount: gridCols,
+                                    backLabel: displayName,
+                                  ),
+                                ],
+                                if (qobuz != null &&
+                                    qobuz.similarArtists.isNotEmpty) ...[
+                                  const SizedBox(height: 28),
+                                  const SectionHeader(title: 'Similar Artists'),
+                                  const SizedBox(height: 12),
+                                  SizedBox(
+                                    height: 124,
+                                    child: ListView.separated(
+                                      scrollDirection: Axis.horizontal,
+                                      itemCount: qobuz.similarArtists.length,
+                                      separatorBuilder: (_, _) =>
+                                          const SizedBox(width: 14),
+                                      itemBuilder: (context, index) {
+                                        final sim = qobuz.similarArtists[index];
+                                        return InkWell(
+                                          onTap: () => context.push(
+                                            artistDetailPath(
+                                              sim.name,
+                                              qobuzId: sim.id,
+                                              from: displayName,
+                                            ),
                                           ),
-                                        ),
-                                      ],
+                                          borderRadius: BorderRadius.circular(
+                                            TacetRadius.md,
+                                          ),
+                                          child: SizedBox(
+                                            width: 86,
+                                            child: Column(
+                                              children: [
+                                                AlbumArt(
+                                                  artworkUrl: sim.artworkUrl,
+                                                  size: 72,
+                                                  borderRadius: 36,
+                                                  placeholderIcon:
+                                                      LucideIcons.user,
+                                                ),
+                                                const SizedBox(height: 8),
+                                                Text(
+                                                  sim.name,
+                                                  maxLines: 2,
+                                                  textAlign: TextAlign.center,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w500,
+                                                    color:
+                                                        TacetColors.foreground,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        );
+                                      },
                                     ),
                                   ),
-                                );
-                              },
+                                ],
+                              ]),
                             ),
-                          ),
-                        ],
-                      ]),
-                    ),
-                  );
-                },
-              ),
-            ],
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -293,10 +438,222 @@ class ArtistDetailScreen extends ConsumerWidget {
   }
 }
 
+class _PopularTrackRow extends StatelessWidget {
+  const _PopularTrackRow({
+    required this.track,
+    required this.onPlay,
+    required this.onPlayNext,
+    required this.onAddToQueue,
+    this.onOpenAlbum,
+  });
+
+  final Track track;
+  final VoidCallback onPlay;
+  final VoidCallback onPlayNext;
+  final VoidCallback onAddToQueue;
+  final VoidCallback? onOpenAlbum;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(vertical: 2),
+      leading: AlbumArt(
+        artworkUrl: track.artworkUrl,
+        size: 42,
+        borderRadius: TacetRadius.sm,
+      ),
+      title: Text(
+        track.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+          color: TacetColors.foreground,
+        ),
+      ),
+      subtitle: track.album.isNotEmpty
+          ? GestureDetector(
+              onTap: onOpenAlbum,
+              child: Text(
+                track.album,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: TacetColors.mutedForeground,
+                ),
+              ),
+            )
+          : null,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            formatDuration(track.durationSec),
+            style: TextStyle(
+              fontFamily: TacetTheme.monoFontFamily,
+              fontSize: 12,
+              color: TacetColors.subtleForeground,
+            ),
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(
+              LucideIcons.ellipsisVertical,
+              size: 16,
+              color: TacetColors.mutedForeground,
+            ),
+            color: TacetColors.popover,
+            onSelected: (action) {
+              if (action == 'next') onPlayNext();
+              if (action == 'end') onAddToQueue();
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'next', child: Text('Play Next')),
+              PopupMenuItem(value: 'end', child: Text('Append to Queue')),
+            ],
+          ),
+        ],
+      ),
+      onTap: onPlay,
+    );
+  }
+}
+
+class _StackedLibraryAlbumRow extends StatelessWidget {
+  const _StackedLibraryAlbumRow({
+    required this.album,
+    required this.onOpen,
+    required this.onPlay,
+    required this.onQueue,
+  });
+
+  final Album album;
+  final VoidCallback onOpen;
+  final VoidCallback onPlay;
+  final VoidCallback onQueue;
+
+  @override
+  Widget build(BuildContext context) {
+    final qual = formatAudioQualityBadge(
+      format: album.primaryFormat,
+      bitDepth: album.maxBitDepth,
+      sampleRate: album.maxSampleRate,
+    );
+    final metaParts = <String>[
+      if (album.year != null) '${album.year}',
+      '${album.trackCount} ${album.trackCount == 1 ? 'track' : 'tracks'}',
+      ?qual,
+      if ((album.versionCount ?? 0) > 1) '${album.versionCount} versions',
+    ];
+
+    return InkWell(
+      onTap: onOpen,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.03),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: TacetColors.border),
+        ),
+        child: Row(
+          children: [
+            AlbumArt(
+              artworkUrl: album.artworkUrl,
+              size: 58,
+              borderRadius: TacetRadius.md,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    album.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: TacetColors.foreground,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    metaParts.join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: TacetColors.mutedForeground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              icon: const Icon(LucideIcons.play, size: 17),
+              tooltip: 'Play',
+              onPressed: onPlay,
+            ),
+            IconButton(
+              icon: const Icon(LucideIcons.listPlus, size: 17),
+              tooltip: 'Add to Queue',
+              onPressed: onQueue,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AlbumGrid extends StatelessWidget {
+  const _AlbumGrid({
+    required this.albums,
+    required this.crossAxisCount,
+    required this.backLabel,
+  });
+
+  final List<Album> albums;
+  final int crossAxisCount;
+  final String backLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: albums.length,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: crossAxisCount,
+        mainAxisSpacing: 16,
+        crossAxisSpacing: 14,
+        childAspectRatio: 0.74,
+      ),
+      itemBuilder: (context, index) {
+        final album = albums[index];
+        return AlbumCard(
+          album: album,
+          onTap: () => context.push(albumDetailPath(album.id, from: backLabel)),
+        );
+      },
+    );
+  }
+}
+
+String _normTitle(String title) =>
+    title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '');
+
 String? _stripHtml(String? raw) {
-  if (raw == null || raw.isEmpty) return null;
-  return raw
-      .replaceAll(RegExp(r'<[^>]*>'), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
+  if (raw == null || raw.trim().isEmpty) return null;
+  final cleaned = raw
+      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+      .replaceAll(RegExp(r'<[^>]+>'), '')
+      .replaceAll('&amp;', '&')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'")
       .trim();
+  return cleaned.isEmpty ? null : cleaned;
 }

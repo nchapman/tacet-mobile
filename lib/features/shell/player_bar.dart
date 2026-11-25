@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,8 +12,8 @@ import '../../core/utils/formatters.dart';
 import '../../shared/widgets/album_art.dart';
 import 'now_playing_sheet.dart';
 
-/// Compact mobile mini-player rendered above [MobileBottomNav] with a thin
-/// top progress bar driven by [playbackPositionProvider].
+/// Floating frosted-glass mobile mini-player rendered above [MobileBottomNav],
+/// matching web's `rounded-2xl` glass pill with a subtle progress bar.
 class MobileMiniPlayer extends ConsumerWidget {
   const MobileMiniPlayer({super.key});
 
@@ -26,86 +28,121 @@ class MobileMiniPlayer extends ConsumerWidget {
 
     final duration = zone?.durationSec ?? track?.durationSec ?? 0;
     final progress = duration > 0 ? (livePos / duration).clamp(0.0, 1.0) : 0.0;
+    final subtitle = track != null
+        ? (zone != null
+              ? '${track.artist} · ${zone.renderer.name}'
+              : track.artist)
+        : (zone?.renderer.name ?? 'No zone');
 
-    return Material(
-      color: const Color(0xE6111114),
-      child: InkWell(
-        onTap: () => showNowPlayingSheet(context),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 2,
-              child: LinearProgressIndicator(
-                value: progress,
-                backgroundColor: TacetColors.border,
-                valueColor: const AlwaysStoppedAnimation<Color>(
-                  TacetColors.primary,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: Material(
+            color: const Color(0xCC141418),
+            child: InkWell(
+              onTap: () => showNowPlayingSheet(context),
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.11),
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (progress > 0)
+                      SizedBox(
+                        height: 2,
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          backgroundColor: Colors.transparent,
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                            TacetColors.emerald,
+                          ),
+                        ),
+                      ),
+                    SizedBox(
+                      height: 60,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Row(
+                          children: [
+                            AlbumArt(
+                              artworkUrl: track?.artworkUrl,
+                              size: 42,
+                              borderRadius: TacetRadius.sm,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    track?.title ?? 'Not Playing',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: TacetColors.foreground,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    subtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: TacetColors.mutedForeground,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: Icon(
+                                LucideIcons.speaker,
+                                size: 18,
+                                color: zone != null
+                                    ? TacetColors.emerald
+                                    : TacetColors.mutedForeground,
+                              ),
+                              onPressed: () => showZonePickerSheet(context),
+                              tooltip: 'Zones',
+                            ),
+                            IconButton(
+                              icon: Icon(
+                                isPlaying
+                                    ? LucideIcons.pause
+                                    : LucideIcons.play,
+                                size: 20,
+                                color: zone != null
+                                    ? TacetColors.foreground
+                                    : TacetColors.mutedForeground,
+                              ),
+                              onPressed: zone == null
+                                  ? null
+                                  : () => notifier.transport(
+                                      isPlaying
+                                          ? TransportAction.pause
+                                          : TransportAction.play,
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-            Container(
-              height: 60,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  AlbumArt(
-                    artworkUrl: track?.artworkUrl,
-                    size: 42,
-                    borderRadius: TacetRadius.sm,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          track?.title ?? 'Nothing Playing',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                            color: TacetColors.foreground,
-                          ),
-                        ),
-                        const SizedBox(height: 1),
-                        Text(
-                          track?.artist ?? zone?.renderer.name ?? 'No zone',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: TacetColors.mutedForeground,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(LucideIcons.speaker, size: 18),
-                    onPressed: () => showZonePickerSheet(context),
-                    tooltip: 'Zones',
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      isPlaying ? LucideIcons.pause : LucideIcons.play,
-                      size: 20,
-                      color: TacetColors.foreground,
-                    ),
-                    onPressed: zone == null
-                        ? null
-                        : () => notifier.transport(
-                            isPlaying
-                                ? TransportAction.pause
-                                : TransportAction.play,
-                          ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

@@ -396,6 +396,7 @@ class TacetClient {
     String? source,
     String? artist,
     String? albumId,
+    String? genre,
     String? sort,
     String? dir,
     int? limit,
@@ -408,6 +409,7 @@ class TacetClient {
         if (source != null && source != 'all') 'source': source,
         'artist': artist,
         'albumId': albumId,
+        'genre': genre,
         'sort': sort,
         'dir': dir,
         'limit': limit,
@@ -509,6 +511,23 @@ class TacetClient {
     return QobuzStatus.fromJson(json);
   }
 
+  Future<QobuzStatus> qobuzLogout() async {
+    final json = await requestJson('/api/v1/qobuz/session', method: 'DELETE');
+    return QobuzStatus.fromJson(json);
+  }
+
+  Future<LibraryStatus> syncLibrary({
+    String provider = 'all',
+    bool wait = false,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/library/sync',
+      method: 'POST',
+      query: {'provider': provider, if (wait) 'wait': 'true'},
+    );
+    return LibraryStatus.fromJson(json);
+  }
+
   Future<QobuzSearchResult> qobuzSearch(
     String query, {
     int limit = 10,
@@ -554,6 +573,39 @@ class TacetClient {
       '/api/v1/library/remote/albums/${Uri.encodeComponent(id)}',
       method: 'DELETE',
     );
+  }
+
+  Future<Track> addRemoteTrack(String provider, String externalId) async {
+    final json = await requestJson(
+      '/api/v1/library/remote/tracks',
+      method: 'POST',
+      body: {'provider': provider, 'externalId': externalId},
+    );
+    return Track.fromJson(json);
+  }
+
+  Future<Album> setPrimaryVersion(String albumId) async {
+    final json = await requestJson(
+      '/api/v1/library/albums/${Uri.encodeComponent(albumId)}/primary',
+      method: 'POST',
+    );
+    return Album.fromJson(json);
+  }
+
+  Future<List<String>> listLibraryGenres() async {
+    final json = await requestJson('/api/v1/library/genres');
+    return ((json['items'] as List<dynamic>?) ?? const [])
+        .whereType<String>()
+        .toList(growable: false);
+  }
+
+  Future<ZoneSnapshot> connectRenderer(String location) async {
+    final json = await requestJson(
+      '/api/v1/zones/connect',
+      method: 'POST',
+      body: {'location': location},
+    );
+    return ZoneSnapshot.fromJson(json);
   }
 
   // Live SSE events

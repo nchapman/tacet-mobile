@@ -1,25 +1,23 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
+import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../shared/widgets/album_card.dart';
+
+const _kDiscoverPageSize = 24;
 
 final _heavyRotationFullProvider = FutureProvider<List<Album>>((ref) async {
   final client = ref.watch(tacetClientProvider);
   if (client == null) return const [];
-  return client.getHeavyRotation(days: 30, limit: 60);
+  return client.getHeavyRotation(days: 90, limit: 48);
 });
-
-final _discoverShelfProvider =
-    FutureProvider.family<DiscoverShelfPage?, String>((ref, slug) async {
-      final client = ref.watch(tacetClientProvider);
-      if (client == null) return null;
-      return client.getDiscoverShelf(slug, limit: 60);
-    });
 
 class HeavyRotationScreen extends ConsumerWidget {
   const HeavyRotationScreen({super.key});
@@ -37,46 +35,208 @@ class HeavyRotationScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(title: const Text('Heavy Rotation')),
-      body: asyncAlbums.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(
-          child: Text(
-            'Could not load Heavy Rotation: $err',
-            style: const TextStyle(color: TacetColors.mutedForeground),
-          ),
-        ),
-        data: (albums) => GridView.builder(
-          padding: EdgeInsets.fromLTRB(hPad - 6, 12, hPad - 6, 36),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: cols,
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 8,
-            childAspectRatio: 0.76,
-          ),
-          itemCount: albums.length,
-          itemBuilder: (context, index) {
-            final album = albums[index];
-            return AlbumCard(
-              album: album,
-              onTap: () =>
-                  context.push('/albums/${Uri.encodeComponent(album.id)}'),
-            );
-          },
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            _BackBar(
+              label: 'Home',
+              onBack: () => context.canPop() ? context.pop() : context.go('/'),
+              hPad: hPad,
+            ),
+            Expanded(
+              child: asyncAlbums.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (err, _) => Center(
+                  child: Text(
+                    '$err',
+                    style: const TextStyle(color: TacetColors.mutedForeground),
+                  ),
+                ),
+                data: (albums) {
+                  if (albums.isEmpty) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Text(
+                          'Play a few albums and your heavy rotation will appear here.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: TacetColors.mutedForeground),
+                        ),
+                      ),
+                    );
+                  }
+                  return CustomScrollView(
+                    slivers: [
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(hPad, 18, hPad, 16),
+                        sliver: const SliverToBoxAdapter(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    LucideIcons.flame,
+                                    size: 20,
+                                    color: TacetColors.amber,
+                                  ),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'Heavy Rotation',
+                                    style: TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.5,
+                                      color: TacetColors.foreground,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                "Albums you've been spinning most recently and frequently",
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: TacetColors.mutedForeground,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          hPad,
+                          0,
+                          hPad,
+                          isTablet ? 40 : 104,
+                        ),
+                        sliver: SliverGrid(
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: cols,
+                                mainAxisSpacing: 18,
+                                crossAxisSpacing: 14,
+                                childAspectRatio: 0.74,
+                              ),
+                          delegate: SliverChildBuilderDelegate((
+                            context,
+                            index,
+                          ) {
+                            final album = albums[index];
+                            return AlbumCard(
+                              album: album,
+                              onTap: () => context.push(
+                                albumDetailPath(
+                                  album.id,
+                                  from: 'Heavy Rotation',
+                                ),
+                              ),
+                            );
+                          }, childCount: albums.length),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class DiscoverShelfScreen extends ConsumerWidget {
+class DiscoverShelfScreen extends ConsumerStatefulWidget {
   const DiscoverShelfScreen({super.key, required this.slug});
 
   final String slug;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final asyncPage = ref.watch(_discoverShelfProvider(slug));
+  ConsumerState<DiscoverShelfScreen> createState() =>
+      _DiscoverShelfScreenState();
+}
+
+class _DiscoverShelfScreenState extends ConsumerState<DiscoverShelfScreen> {
+  final List<Album> _items = <Album>[];
+  String? _title;
+  String? _subtitle;
+  bool _hasMore = false;
+  bool _loading = true;
+  bool _loadingMore = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitial());
+  }
+
+  Future<void> _loadInitial() async {
+    final client = ref.read(tacetClientProvider);
+    final genreIds = ref.read(discoverGenreIdsProvider);
+    if (client == null) {
+      setState(() => _loading = false);
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final page = await client.getDiscoverShelf(
+        widget.slug,
+        genreIds: genreIds.isEmpty ? null : genreIds,
+        limit: _kDiscoverPageSize,
+        offset: 0,
+      );
+      if (!mounted) return;
+      setState(() {
+        _title = page.title;
+        _subtitle = page.subtitle;
+        _items
+          ..clear()
+          ..addAll(page.items);
+        _hasMore = page.hasMore;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = '$e';
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    final client = ref.read(tacetClientProvider);
+    final genreIds = ref.read(discoverGenreIdsProvider);
+    if (client == null || _loadingMore || !_hasMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final page = await client.getDiscoverShelf(
+        widget.slug,
+        genreIds: genreIds.isEmpty ? null : genreIds,
+        limit: _kDiscoverPageSize,
+        offset: _items.length,
+      );
+      if (!mounted) return;
+      setState(() {
+        _items.addAll(page.items);
+        _hasMore = page.hasMore;
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingMore = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final hPad = TacetBreakpoints.pageHorizontalPadding(width);
     final isTablet = TacetBreakpoints.isTablet(context);
@@ -84,46 +244,163 @@ class DiscoverShelfScreen extends ConsumerWidget {
         ? width - TacetBreakpoints.sidebarWidth
         : width;
     final cols = TacetBreakpoints.albumGridColumns(contentWidth);
+    final title = _title ?? widget.slug;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        title: Text(
-          asyncPage.maybeWhen(
-            data: (p) => p?.title ?? 'Discover',
-            orElse: () => 'Discover',
-          ),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            _BackBar(
+              label: 'Home',
+              onBack: () => context.canPop() ? context.pop() : context.go('/'),
+              hPad: hPad,
+            ),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null && _items.isEmpty
+                  ? Center(
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(
+                          color: TacetColors.mutedForeground,
+                        ),
+                      ),
+                    )
+                  : _items.isEmpty
+                  ? const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Text(
+                          'No albums found for your selected genres.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: TacetColors.mutedForeground),
+                        ),
+                      ),
+                    )
+                  : CustomScrollView(
+                      slivers: [
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(hPad, 18, hPad, 16),
+                          sliver: SliverToBoxAdapter(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  style: const TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.5,
+                                    color: TacetColors.foreground,
+                                  ),
+                                ),
+                                if (_subtitle != null &&
+                                    _subtitle!.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _subtitle!,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      color: TacetColors.mutedForeground,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 20),
+                          sliver: SliverGrid(
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: cols,
+                                  mainAxisSpacing: 18,
+                                  crossAxisSpacing: 14,
+                                  childAspectRatio: 0.74,
+                                ),
+                            delegate: SliverChildBuilderDelegate((
+                              context,
+                              index,
+                            ) {
+                              final album = _items[index];
+                              return AlbumCard(
+                                album: album,
+                                onTap: () => context.push(
+                                  albumDetailPath(album.id, from: title),
+                                ),
+                              );
+                            }, childCount: _items.length),
+                          ),
+                        ),
+                        if (_hasMore)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                top: 8,
+                                bottom: isTablet ? 40 : 108,
+                              ),
+                              child: Center(
+                                child: OutlinedButton(
+                                  onPressed: _loadingMore ? null : _loadMore,
+                                  child: Text(
+                                    _loadingMore ? 'Loading…' : 'Load more',
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          SliverToBoxAdapter(
+                            child: SizedBox(height: isTablet ? 20 : 88),
+                          ),
+                      ],
+                    ),
+            ),
+          ],
         ),
       ),
-      body: asyncPage.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(
-          child: Text(
-            'Could not load shelf: $err',
-            style: const TextStyle(color: TacetColors.mutedForeground),
-          ),
-        ),
-        data: (page) {
-          final items = page?.items ?? const <Album>[];
-          return GridView.builder(
-            padding: EdgeInsets.fromLTRB(hPad - 6, 12, hPad - 6, 36),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: cols,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 8,
-              childAspectRatio: 0.76,
+    );
+  }
+}
+
+class _BackBar extends StatelessWidget {
+  const _BackBar({
+    required this.label,
+    required this.onBack,
+    required this.hPad,
+  });
+
+  final String label;
+  final VoidCallback onBack;
+  final double hPad;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 52,
+      padding: EdgeInsets.symmetric(horizontal: hPad - 4),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: TacetColors.border)),
+      ),
+      child: Row(
+        children: [
+          TextButton.icon(
+            onPressed: onBack,
+            icon: const Icon(LucideIcons.arrowLeft, size: 17),
+            label: Text(
+              label,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
             ),
-            itemCount: items.length,
-            itemBuilder: (context, index) {
-              final album = items[index];
-              return AlbumCard(
-                album: album,
-                onTap: () =>
-                    context.push('/albums/${Uri.encodeComponent(album.id)}'),
-              );
-            },
-          );
-        },
+            style: TextButton.styleFrom(
+              foregroundColor: TacetColors.foreground,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+            ),
+          ),
+        ],
       ),
     );
   }

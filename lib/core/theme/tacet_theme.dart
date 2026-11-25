@@ -25,12 +25,16 @@ abstract final class TacetColors {
 
   static const Color border = Color(0x14FFFFFF); // white/8
   static const Color borderSubtle = Color(0x12FFFFFF); // white/7
+  static const Color borderStrong = Color(0x24FFFFFF); // white/14
   static const Color input = Color(0x1AFFFFFF); // white/10
   static const Color ring = Color(0x40FFFFFF); // white/25
 
   static const Color destructive = Color(0xFFEF4444);
   static const Color destructiveForeground = Color(0xFFFFFFFF);
   static const Color emerald = Color(0xFF34D399);
+  static const Color sky = Color(0xFF38BDF8);
+  static const Color amber = Color(0xFFFBBF24);
+  static const Color violet = Color(0xFFA78BFA);
 }
 
 abstract final class TacetRadius {
@@ -42,6 +46,8 @@ abstract final class TacetRadius {
 }
 
 class TacetTheme {
+  static const String monoFontFamily = 'GeistMono';
+
   /// Builds the Tacet dark theme.
   ///
   /// When [useGoogleFonts] is false (e.g. in unit/widget tests without network

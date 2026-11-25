@@ -1,16 +1,25 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../shared/widgets/album_art.dart';
+import '../../shared/widgets/page_header.dart';
 
 const _kSongsPageSize = 80;
+
+final _libraryGenresProvider = FutureProvider<List<String>>((ref) async {
+  final client = ref.watch(tacetClientProvider);
+  if (client == null) return const [];
+  return client.listLibraryGenres().catchError((_) => const <String>[]);
+});
 
 class SongsScreen extends ConsumerStatefulWidget {
   const SongsScreen({super.key});
@@ -21,7 +30,8 @@ class SongsScreen extends ConsumerStatefulWidget {
 
 class _SongsScreenState extends ConsumerState<SongsScreen> {
   final _scrollController = ScrollController();
-  String _source = 'all';
+  String? _genre;
+  String _sort = 'artist';
 
   final List<Track> _items = <Track>[];
   int _total = 0;
@@ -29,6 +39,17 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
   bool _loadingMore = false;
   String? _error;
   int _requestId = 0;
+
+  static const _sortLabels = <String, String>{
+    'artist': 'Artist',
+    'title': 'Title',
+    'album': 'Album',
+    'added': 'Recently Added',
+    'plays': 'Most Played',
+    'quality': 'Highest Quality',
+  };
+
+  static const _descSorts = <String>{'added', 'plays', 'quality'};
 
   @override
   void initState() {
@@ -65,12 +86,14 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
     final reqId = ++_requestId;
     setState(() {
       _loading = true;
+      _loadingMore = false;
       _error = null;
     });
     try {
       final page = await client.listLibraryTracks(
-        source: _source,
-        sort: 'album',
+        genre: _genre,
+        sort: _sort,
+        dir: _descSorts.contains(_sort) ? 'desc' : 'asc',
         limit: _kSongsPageSize,
         offset: 0,
       );
@@ -98,8 +121,9 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
     setState(() => _loadingMore = true);
     try {
       final page = await client.listLibraryTracks(
-        source: _source,
-        sort: 'album',
+        genre: _genre,
+        sort: _sort,
+        dir: _descSorts.contains(_sort) ? 'desc' : 'asc',
         limit: _kSongsPageSize,
         offset: _items.length,
       );
@@ -117,177 +141,338 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final genres = ref.watch(_libraryGenresProvider).value ?? const <String>[];
+    final currentTrackId = ref.watch(
+      tacetSessionProvider.select((s) => s.activeZone?.currentTrack?.id),
+    );
     final width = MediaQuery.sizeOf(context).width;
     final hPad = TacetBreakpoints.pageHorizontalPadding(width);
+    final isTablet = TacetBreakpoints.isTablet(context);
     final notifier = ref.read(tacetSessionProvider.notifier);
 
     return SafeArea(
       bottom: false,
-      child: RefreshIndicator(
-        onRefresh: _loadInitial,
-        child: CustomScrollView(
-          controller: _scrollController,
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(hPad, 20, hPad, 12),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _total > 0 ? 'Songs (${formatCount(_total)})' : 'Songs',
-                      style: const TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.6,
-                        color: TacetColors.foreground,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        for (final (value, label) in const [
-                          ('all', 'All'),
-                          ('local', 'Local'),
-                          ('remote', 'Qobuz'),
-                        ]) ...[
-                          ChoiceChip(
-                            label: Text(label),
-                            selected: _source == value,
-                            onSelected: (selected) {
-                              if (!selected || _source == value) return;
-                              setState(() => _source = value);
-                              _loadInitial();
-                            },
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                      ],
-                    ),
+      child: Column(
+        children: [
+          PageHeader(
+            title: 'Songs',
+            count: _total > 0 ? formatCount(_total) : null,
+            bottom: Row(
+              children: [
+                if (genres.isNotEmpty) ...[
+                  _DropdownPill<String?>(
+                    label: _genre ?? 'All genres',
+                    value: _genre,
+                    items: [
+                      const (null, 'All genres'),
+                      for (final g in genres) (g, g),
+                    ],
+                    onSelected: (next) {
+                      if (next == _genre) return;
+                      setState(() => _genre = next);
+                      _loadInitial();
+                    },
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                _DropdownPill<String>(
+                  label: _sortLabels[_sort] ?? 'Artist',
+                  value: _sort,
+                  items: [
+                    for (final e in _sortLabels.entries) (e.key, e.value),
                   ],
-                ),
-              ),
-            ),
-            if (_loading)
-              const SliverFillRemaining(
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_error != null)
-              SliverFillRemaining(
-                child: Center(
-                  child: Text(
-                    'Failed to load songs: $_error',
-                    style: const TextStyle(color: TacetColors.mutedForeground),
-                  ),
-                ),
-              )
-            else if (_items.isEmpty)
-              const SliverFillRemaining(
-                child: Center(
-                  child: Text(
-                    'No songs in library',
-                    style: TextStyle(color: TacetColors.mutedForeground),
-                  ),
-                ),
-              )
-            else ...[
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(hPad, 0, hPad - 8, 24),
-                sliver: SliverList.separated(
-                  itemCount: _items.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final track = _items[index];
-                    return ListTile(
-                      contentPadding: const EdgeInsets.only(top: 2, bottom: 2),
-                      leading: AlbumArt(
-                        artworkUrl: track.artworkUrl,
-                        size: 42,
-                        borderRadius: TacetRadius.sm,
-                      ),
-                      title: Text(
-                        track.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: TacetColors.foreground,
-                        ),
-                      ),
-                      subtitle: Text(
-                        '${track.artist} · ${track.album}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: TacetColors.mutedForeground,
-                        ),
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            formatDuration(track.durationSec),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: TacetColors.subtleForeground,
-                            ),
-                          ),
-                          PopupMenuButton<String>(
-                            icon: const Icon(
-                              LucideIcons.ellipsisVertical,
-                              size: 16,
-                              color: TacetColors.mutedForeground,
-                            ),
-                            color: TacetColors.popover,
-                            onSelected: (action) {
-                              switch (action) {
-                                case 'next':
-                                  notifier.addSource(
-                                    TracksQueueSource([track.id]),
-                                    position: QueuePosition.next,
-                                  );
-                                case 'end':
-                                  notifier.addSource(
-                                    TracksQueueSource([track.id]),
-                                    position: QueuePosition.end,
-                                  );
-                              }
-                            },
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(
-                                value: 'next',
-                                child: Text('Play Next'),
-                              ),
-                              PopupMenuItem(
-                                value: 'end',
-                                child: Text('Add to Queue'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      onTap: () =>
-                          notifier.playSource(TracksQueueSource([track.id])),
-                    );
+                  onSelected: (next) {
+                    if (next == _sort) return;
+                    setState(() => _sort = next);
+                    _loadInitial();
                   },
                 ),
-              ),
-              if (_loadingMore)
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 20),
-                    child: Center(
-                      child: SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+              ],
+            ),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _loadInitial,
+              child: CustomScrollView(
+                controller: _scrollController,
+                slivers: [
+                  if (_loading && _items.isEmpty)
+                    const SliverFillRemaining(
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (_error != null && _items.isEmpty)
+                    SliverFillRemaining(
+                      child: Center(
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(
+                            color: TacetColors.mutedForeground,
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (_items.isEmpty)
+                    const SliverFillRemaining(
+                      child: Center(
+                        child: Text(
+                          'No matching songs.',
+                          style: TextStyle(color: TacetColors.mutedForeground),
+                        ),
+                      ),
+                    )
+                  else ...[
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        hPad,
+                        8,
+                        hPad,
+                        isTablet ? 36 : 104,
+                      ),
+                      sliver: SliverList.builder(
+                        itemCount: _items.length,
+                        itemBuilder: (context, index) {
+                          final track = _items[index];
+                          final isCurrent = track.id == currentTrackId;
+                          final qual = formatAudioQualityBadge(
+                            format: track.ext,
+                            bitDepth: track.bitDepth,
+                            sampleRate: track.sampleRate,
+                          );
+                          return Container(
+                            decoration: isCurrent
+                                ? BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.08),
+                                    borderRadius: BorderRadius.circular(10),
+                                  )
+                                : null,
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              leading: AlbumArt(
+                                artworkUrl: track.artworkUrl,
+                                size: 42,
+                                borderRadius: TacetRadius.sm,
+                              ),
+                              title: Text(
+                                track.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: isCurrent
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: isCurrent
+                                      ? TacetColors.emerald
+                                      : TacetColors.foreground,
+                                ),
+                              ),
+                              subtitle: Row(
+                                children: [
+                                  Flexible(
+                                    child: GestureDetector(
+                                      onTap: () => context.push(
+                                        artistDetailPath(
+                                          track.artist,
+                                          from: 'Songs',
+                                        ),
+                                      ),
+                                      child: Text(
+                                        track.artist,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          color: TacetColors.mutedForeground,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  if (track.album.isNotEmpty) ...[
+                                    const Text(
+                                      ' · ',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: TacetColors.subtleForeground,
+                                      ),
+                                    ),
+                                    Flexible(
+                                      child: GestureDetector(
+                                        onTap: track.albumId != null
+                                            ? () => context.push(
+                                                albumDetailPath(
+                                                  track.albumId!,
+                                                  from: 'Songs',
+                                                ),
+                                              )
+                                            : null,
+                                        child: Text(
+                                          track.album,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 12.5,
+                                            color: TacetColors.subtleForeground,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (isTablet && qual != null) ...[
+                                    Text(
+                                      qual,
+                                      style: TextStyle(
+                                        fontFamily: TacetTheme.monoFontFamily,
+                                        fontSize: 11,
+                                        color: TacetColors.subtleForeground,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                  ],
+                                  Text(
+                                    formatDuration(track.durationSec),
+                                    style: TextStyle(
+                                      fontFamily: TacetTheme.monoFontFamily,
+                                      fontSize: 12,
+                                      color: TacetColors.subtleForeground,
+                                    ),
+                                  ),
+                                  PopupMenuButton<String>(
+                                    icon: const Icon(
+                                      LucideIcons.ellipsisVertical,
+                                      size: 16,
+                                      color: TacetColors.mutedForeground,
+                                    ),
+                                    color: TacetColors.popover,
+                                    onSelected: (action) {
+                                      switch (action) {
+                                        case 'next':
+                                          notifier.addSource(
+                                            TracksQueueSource([track.id]),
+                                            position: QueuePosition.next,
+                                          );
+                                        case 'end':
+                                          notifier.addSource(
+                                            TracksQueueSource([track.id]),
+                                            position: QueuePosition.end,
+                                          );
+                                      }
+                                    },
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(
+                                        value: 'next',
+                                        child: Text('Play Next'),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'end',
+                                        child: Text('Append to Queue'),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                              onTap: () => notifier.playSource(
+                                TracksQueueSource([track.id]),
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ),
+                    if (_loadingMore)
+                      const SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.only(bottom: 104),
+                          child: Center(
+                            child: SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DropdownPill<T> extends StatelessWidget {
+  const _DropdownPill({
+    required this.label,
+    required this.value,
+    required this.items,
+    required this.onSelected,
+  });
+
+  final String label;
+  final T value;
+  final List<(T, String)> items;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<int>(
+      onSelected: (index) => onSelected(items[index].$1),
+      color: TacetColors.popover,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: TacetColors.borderStrong),
+      ),
+      itemBuilder: (_) => [
+        for (var i = 0; i < items.length; i++)
+          PopupMenuItem(
+            value: i,
+            child: Row(
+              children: [
+                Expanded(child: Text(items[i].$2)),
+                if (items[i].$1 == value)
+                  const Icon(
+                    LucideIcons.check,
+                    size: 14,
+                    color: TacetColors.emerald,
                   ),
-                ),
-            ],
+              ],
+            ),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7.5),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: TacetColors.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: TacetColors.foreground,
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Icon(
+              LucideIcons.chevronDown,
+              size: 14,
+              color: TacetColors.mutedForeground,
+            ),
           ],
         ),
       ),

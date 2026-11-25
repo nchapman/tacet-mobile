@@ -322,11 +322,116 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     );
   }
 
+  Future<void> connectRenderer(String location) async {
+    final client = ref.read(tacetClientProvider);
+    if (client == null) return;
+    final zone = await client.connectRenderer(location);
+    _replaceZone(zone);
+    selectZone(zone.zoneId);
+  }
+
   Future<void> rescanLibrary() async {
     final client = ref.read(tacetClientProvider);
     if (client == null) return;
     final status = await client.rescanLibrary();
     state = state.copyWith(libraryStatus: status);
+  }
+
+  Future<void> syncLibrary({String provider = 'all'}) async {
+    final client = ref.read(tacetClientProvider);
+    if (client == null) return;
+    final status = await client.syncLibrary(provider: provider);
+    state = state.copyWith(libraryStatus: status);
+  }
+
+  Future<void> patchSettings({
+    StreamMode? streamMode,
+    String? qobuzMaxQuality,
+    bool? libraryWatchEnabled,
+    int? libraryScanIntervalMin,
+  }) async {
+    final client = ref.read(tacetClientProvider);
+    if (client == null) return;
+    final updated = await client.patchSettings(
+      streamMode: streamMode,
+      qobuzMaxQuality: qobuzMaxQuality,
+      libraryWatchEnabled: libraryWatchEnabled,
+      libraryScanIntervalMin: libraryScanIntervalMin,
+    );
+    state = state.copyWith(settings: updated);
+  }
+
+  Future<void> qobuzLogout() async {
+    final client = ref.read(tacetClientProvider);
+    if (client == null) return;
+    final updated = await client.qobuzLogout();
+    state = state.copyWith(qobuzStatus: updated);
+  }
+}
+
+/// User preference for grouping duplicate local/Qobuz album editions.
+/// Defaults to `true` and persists in SharedPreferences, matching web's
+/// `tacet.groupVersions` setting.
+final groupVersionsProvider = NotifierProvider<GroupVersionsNotifier, bool>(
+  GroupVersionsNotifier.new,
+);
+
+class GroupVersionsNotifier extends Notifier<bool> {
+  static const _prefKey = 'tacet.groupVersions';
+
+  @override
+  bool build() {
+    final prefs = ref.watch(sharedPreferencesProvider);
+    return prefs.getBool(_prefKey) ?? true;
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    state = enabled;
+    await ref.read(sharedPreferencesProvider).setBool(_prefKey, enabled);
+  }
+}
+
+/// Persisted Qobuz Discovery genre filter IDs configured in Settings and
+/// consumed by Home and DiscoverShelfScreen, matching `tacet.discoverGenres`.
+final discoverGenreIdsProvider =
+    NotifierProvider<DiscoverGenreIdsNotifier, List<int>>(
+      DiscoverGenreIdsNotifier.new,
+    );
+
+class DiscoverGenreIdsNotifier extends Notifier<List<int>> {
+  static const _prefKey = 'tacet.discoverGenres';
+
+  @override
+  List<int> build() {
+    final prefs = ref.watch(sharedPreferencesProvider);
+    final raw = prefs.getStringList(_prefKey);
+    if (raw == null) return const [];
+    return raw.map(int.tryParse).whereType<int>().where((id) => id > 0).toList()
+      ..sort();
+  }
+
+  Future<void> toggle(int genreId) async {
+    final next = Set<int>.from(state);
+    if (!next.add(genreId)) {
+      next.remove(genreId);
+    }
+    await setIds(next.toList());
+  }
+
+  Future<void> clear() => setIds(const []);
+
+  Future<void> setIds(List<int> ids) async {
+    final clean = ids.where((id) => id > 0).toSet().toList()..sort();
+    state = clean;
+    final prefs = ref.read(sharedPreferencesProvider);
+    if (clean.isEmpty) {
+      await prefs.remove(_prefKey);
+    } else {
+      await prefs.setStringList(
+        _prefKey,
+        clean.map((id) => '$id').toList(growable: false),
+      );
+    }
   }
 }
 

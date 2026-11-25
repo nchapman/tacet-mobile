@@ -5,9 +5,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
+import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../shared/widgets/album_card.dart';
+import '../../shared/widgets/page_header.dart';
 
 const _kAlbumsPageSize = 60;
 
@@ -22,7 +25,6 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
   final _scrollController = ScrollController();
   String _sort = 'artist';
   String _source = 'all';
-  bool _groupVersions = true;
 
   final List<Album> _items = <Album>[];
   int _total = 0;
@@ -53,8 +55,10 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
     }
   }
 
-  Future<void> _loadInitial() async {
+  Future<void> _loadInitial({bool? groupVersionsOverride}) async {
     final client = ref.read(tacetClientProvider);
+    final groupVersions =
+        groupVersionsOverride ?? ref.read(groupVersionsProvider);
     if (client == null) {
       setState(() {
         _items.clear();
@@ -66,13 +70,14 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
     final reqId = ++_requestId;
     setState(() {
       _loading = true;
+      _loadingMore = false;
       _error = null;
     });
     try {
       final page = await client.listLibraryAlbums(
         sort: _sort,
         source: _source,
-        groupVersions: _groupVersions,
+        groupVersions: groupVersions,
         limit: _kAlbumsPageSize,
         offset: 0,
       );
@@ -95,6 +100,7 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
 
   Future<void> _loadMore() async {
     final client = ref.read(tacetClientProvider);
+    final groupVersions = ref.read(groupVersionsProvider);
     if (client == null || _loadingMore || _items.length >= _total) return;
     final reqId = _requestId;
     setState(() => _loadingMore = true);
@@ -102,7 +108,7 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
       final page = await client.listLibraryAlbums(
         sort: _sort,
         source: _source,
-        groupVersions: _groupVersions,
+        groupVersions: groupVersions,
         limit: _kAlbumsPageSize,
         offset: _items.length,
       );
@@ -120,9 +126,25 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<bool>(groupVersionsProvider, (prev, next) {
+      if (prev != next) {
+        _loadInitial(groupVersionsOverride: next);
+      }
+    });
+
     final width = MediaQuery.sizeOf(context).width;
     final hPad = TacetBreakpoints.pageHorizontalPadding(width);
     final isTablet = TacetBreakpoints.isTablet(context);
+    final hasRemote = ref.watch(
+      tacetSessionProvider.select(
+        (s) =>
+            (s.qobuzStatus?.authenticated ?? false) ||
+            (s.libraryStatus?.providers.any(
+                  (p) => p.sourceType == 'remote' && p.albums > 0,
+                ) ??
+                false),
+      ),
+    );
     final contentWidth = isTablet
         ? width - TacetBreakpoints.sidebarWidth
         : width;
@@ -130,202 +152,240 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
 
     return SafeArea(
       bottom: false,
-      child: RefreshIndicator(
-        onRefresh: _loadInitial,
-        child: CustomScrollView(
-          controller: _scrollController,
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(hPad, 20, hPad, 12),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _total > 0 ? 'Albums ($_total)' : 'Albums',
-                            style: const TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.6,
-                              color: TacetColors.foreground,
-                            ),
+      child: Column(
+        children: [
+          PageHeader(
+            title: 'Albums',
+            count: _total > 0 ? '$_total' : null,
+            bottom: Row(
+              children: [
+                if (hasRemote) ...[
+                  _SourceSegmentedPill(
+                    value: _source,
+                    onChanged: (next) {
+                      if (next == _source) return;
+                      setState(() => _source = next);
+                      _loadInitial();
+                    },
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                _SortDropdownPill(
+                  value: _sort,
+                  onChanged: (next) {
+                    if (next == _sort) return;
+                    setState(() => _sort = next);
+                    _loadInitial();
+                  },
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _loadInitial,
+              child: CustomScrollView(
+                controller: _scrollController,
+                slivers: [
+                  if (_loading && _items.isEmpty)
+                    const SliverFillRemaining(
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (_error != null && _items.isEmpty)
+                    SliverFillRemaining(
+                      child: Center(
+                        child: Text(
+                          'Failed to load albums: $_error',
+                          style: const TextStyle(
+                            color: TacetColors.mutedForeground,
                           ),
                         ),
-                        if (!isTablet) ...[
-                          OutlinedButton.icon(
-                            onPressed: () => context.go('/songs'),
-                            icon: const Icon(LucideIcons.listMusic, size: 15),
-                            label: const Text('Songs'),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                        PopupMenuButton<String>(
-                          initialValue: _sort,
-                          color: TacetColors.popover,
-                          onSelected: (v) {
-                            if (v == _sort) return;
-                            setState(() => _sort = v);
-                            _loadInitial();
-                          },
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(
-                              value: 'artist',
-                              child: Text('Artist'),
-                            ),
-                            PopupMenuItem(value: 'title', child: Text('Title')),
-                            PopupMenuItem(value: 'year', child: Text('Year')),
-                            PopupMenuItem(
-                              value: 'added',
-                              child: Text('Recently Added'),
-                            ),
-                            PopupMenuItem(
-                              value: 'plays',
-                              child: Text('Most Played'),
-                            ),
-                          ],
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: TacetColors.muted,
-                              borderRadius: BorderRadius.circular(
-                                TacetRadius.md,
-                              ),
-                              border: Border.all(color: TacetColors.border),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  LucideIcons.arrowUpDown,
-                                  size: 14,
-                                  color: TacetColors.mutedForeground,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  _sortLabel(_sort),
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    color: TacetColors.foreground,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                      ),
+                    )
+                  else if (_items.isEmpty)
+                    const SliverFillRemaining(
+                      child: Center(
+                        child: Text(
+                          'No matching albums in your library.',
+                          style: TextStyle(color: TacetColors.mutedForeground),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final (value, label) in const [
-                            ('all', 'All'),
-                            ('local', 'Local'),
-                            ('remote', 'Qobuz'),
-                          ]) ...[
-                            ChoiceChip(
-                              label: Text(label),
-                              selected: _source == value,
-                              onSelected: (selected) {
-                                if (!selected || _source == value) return;
-                                setState(() => _source = value);
-                                _loadInitial();
-                              },
+                      ),
+                    )
+                  else ...[
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        hPad,
+                        16,
+                        hPad,
+                        isTablet ? 36 : 104,
+                      ),
+                      sliver: SliverGrid(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: crossAxisCount,
+                          mainAxisSpacing: 18,
+                          crossAxisSpacing: 14,
+                          childAspectRatio: 0.74,
+                        ),
+                        delegate: SliverChildBuilderDelegate((context, index) {
+                          final album = _items[index];
+                          return AlbumCard(
+                            album: album,
+                            onTap: () => context.push(
+                              albumDetailPath(album.id, from: 'Albums'),
                             ),
-                            const SizedBox(width: 8),
-                          ],
-                          FilterChip(
-                            label: const Text('Group versions'),
-                            selected: _groupVersions,
-                            onSelected: (v) {
-                              setState(() => _groupVersions = v);
-                              _loadInitial();
-                            },
-                          ),
-                        ],
+                          );
+                        }, childCount: _items.length),
                       ),
                     ),
+                    if (_loadingMore)
+                      const SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.only(bottom: 104),
+                          child: Center(
+                            child: SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SourceSegmentedPill extends StatelessWidget {
+  const _SourceSegmentedPill({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  static const _options = <(String, String)>[
+    ('all', 'All'),
+    ('local', 'Local'),
+    ('remote', 'Qobuz'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: TacetColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (id, label) in _options)
+            GestureDetector(
+              onTap: () => onChanged(id),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: value == id
+                      ? Colors.white.withValues(alpha: 0.14)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: value == id
+                        ? TacetColors.foreground
+                        : TacetColors.mutedForeground,
+                  ),
                 ),
               ),
             ),
-            if (_loading)
-              const SliverFillRemaining(
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_error != null)
-              SliverFillRemaining(
-                child: Center(
-                  child: Text(
-                    'Failed to load albums: $_error',
-                    style: const TextStyle(color: TacetColors.mutedForeground),
+        ],
+      ),
+    );
+  }
+}
+
+class _SortDropdownPill extends StatelessWidget {
+  const _SortDropdownPill({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  static const _labels = <String, String>{
+    'artist': 'Artist',
+    'title': 'Title',
+    'year': 'Year',
+    'added': 'Recently Added',
+    'plays': 'Most Played',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      initialValue: value,
+      onSelected: onChanged,
+      color: TacetColors.popover,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: TacetColors.borderStrong),
+      ),
+      itemBuilder: (_) => [
+        for (final entry in _labels.entries)
+          PopupMenuItem(
+            value: entry.key,
+            child: Row(
+              children: [
+                Expanded(child: Text(entry.value)),
+                if (entry.key == value)
+                  const Icon(
+                    LucideIcons.check,
+                    size: 14,
+                    color: TacetColors.emerald,
                   ),
-                ),
-              )
-            else if (_items.isEmpty)
-              const SliverFillRemaining(
-                child: Center(
-                  child: Text(
-                    'No albums match these filters',
-                    style: TextStyle(color: TacetColors.mutedForeground),
-                  ),
-                ),
-              )
-            else ...[
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(hPad - 6, 4, hPad - 6, 20),
-                sliver: SliverGrid(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: crossAxisCount,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: 0.76,
-                  ),
-                  delegate: SliverChildBuilderDelegate((context, index) {
-                    final album = _items[index];
-                    return AlbumCard(
-                      album: album,
-                      onTap: () => context.push(
-                        '/albums/${Uri.encodeComponent(album.id)}',
-                      ),
-                    );
-                  }, childCount: _items.length),
-                ),
+              ],
+            ),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7.5),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: TacetColors.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _labels[value] ?? 'Artist',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: TacetColors.foreground,
               ),
-              if (_loadingMore)
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 20),
-                    child: Center(
-                      child: SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+            ),
+            const SizedBox(width: 8),
+            const Icon(
+              LucideIcons.chevronDown,
+              size: 14,
+              color: TacetColors.mutedForeground,
+            ),
           ],
         ),
       ),
     );
-  }
-
-  String _sortLabel(String sort) {
-    return switch (sort) {
-      'title' => 'Title',
-      'year' => 'Year',
-      'added' => 'Added',
-      'plays' => 'Plays',
-      _ => 'Artist',
-    };
   }
 }

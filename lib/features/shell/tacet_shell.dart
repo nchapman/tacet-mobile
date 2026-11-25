@@ -69,17 +69,17 @@ class _TacetShellState extends ConsumerState<TacetShell> {
               intensity: ambientIntensity,
             ),
             widget.navigationShell,
-          ],
-        ),
-        bottomNavigationBar: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const MobileMiniPlayer(),
-            MobileBottomNav(
-              activeSection: _activeSection,
-              onSelectSection: _selectSection,
+            const Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: MobileMiniPlayer(),
             ),
           ],
+        ),
+        bottomNavigationBar: MobileBottomNav(
+          activeSection: _activeSection,
+          onSelectSection: _selectSection,
         ),
       );
     }

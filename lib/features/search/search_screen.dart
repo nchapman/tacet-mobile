@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
@@ -24,322 +25,604 @@ class SearchScreen extends ConsumerStatefulWidget {
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _controller = TextEditingController();
-  Timer? _debounce;
+  Timer? _libDebounce;
+  Timer? _qobuzDebounce;
   String _query = '';
   LibrarySearchResult? _libraryResult;
   QobuzSearchResult? _qobuzResult;
-  bool _loading = false;
-  String? _error;
+  bool _loadingLibrary = false;
+  bool _loadingQobuz = false;
+  String? _libraryError;
 
   @override
   void dispose() {
-    _debounce?.cancel();
+    _libDebounce?.cancel();
+    _qobuzDebounce?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
   void _onChanged(String value) {
-    _debounce?.cancel();
+    _libDebounce?.cancel();
+    _qobuzDebounce?.cancel();
     final trimmed = value.trim();
     if (trimmed.isEmpty) {
       setState(() {
         _query = '';
         _libraryResult = null;
         _qobuzResult = null;
-        _loading = false;
-        _error = null;
+        _loadingLibrary = false;
+        _loadingQobuz = false;
+        _libraryError = null;
       });
       return;
     }
-    _debounce = Timer(const Duration(milliseconds: 250), () {
-      _runSearch(trimmed);
+
+    setState(() {
+      _query = trimmed;
+      _qobuzResult = null;
     });
+
+    // Tier 1: instant library search (60ms debounce)
+    _libDebounce = Timer(const Duration(milliseconds: 60), () {
+      _runLibrarySearch(trimmed);
+    });
+
+    // Tier 2: Qobuz catalog search (280ms debounce, only when authenticated)
+    final qobuzAuthed =
+        ref.read(tacetSessionProvider).qobuzStatus?.authenticated ?? false;
+    if (qobuzAuthed) {
+      _qobuzDebounce = Timer(const Duration(milliseconds: 280), () {
+        _runQobuzSearch(trimmed);
+      });
+    } else {
+      setState(() {
+        _qobuzResult = null;
+        _loadingQobuz = false;
+      });
+    }
   }
 
-  Future<void> _runSearch(String query) async {
+  Future<void> _runLibrarySearch(String query) async {
     final client = ref.read(tacetClientProvider);
     if (client == null) return;
     setState(() {
-      _query = query;
-      _loading = true;
-      _error = null;
+      _loadingLibrary = true;
+      _libraryError = null;
     });
     try {
-      final results = await Future.wait([
-        client.searchLibrary(query, limit: 12),
-        client
-            .qobuzSearch(query, limit: 10)
-            .then<QobuzSearchResult?>((v) => v)
-            .catchError((_) => null),
-      ]);
+      final result = await client.searchLibrary(query, limit: 8);
       if (!mounted || _query != query) return;
       setState(() {
-        _libraryResult = results[0] as LibrarySearchResult;
-        _qobuzResult = results[1] as QobuzSearchResult?;
-        _loading = false;
+        _libraryResult = result;
+        _loadingLibrary = false;
       });
     } catch (e) {
       if (!mounted || _query != query) return;
       setState(() {
-        _error = e.toString();
-        _loading = false;
+        _libraryError = '$e';
+        _loadingLibrary = false;
+      });
+    }
+  }
+
+  Future<void> _runQobuzSearch(String query) async {
+    final client = ref.read(tacetClientProvider);
+    if (client == null) return;
+    setState(() => _loadingQobuz = true);
+    try {
+      final result = await client.qobuzSearch(query, limit: 12);
+      if (!mounted || _query != query) return;
+      setState(() {
+        _qobuzResult = result;
+        _loadingQobuz = false;
+      });
+    } catch (_) {
+      if (!mounted || _query != query) return;
+      setState(() {
+        _qobuzResult = null;
+        _loadingQobuz = false;
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final qobuzAuthed = ref.watch(
+      tacetSessionProvider.select((s) => s.qobuzStatus?.authenticated ?? false),
+    );
     final width = MediaQuery.sizeOf(context).width;
     final hPad = TacetBreakpoints.pageHorizontalPadding(width);
+    final isTablet = TacetBreakpoints.isTablet(context);
+    final contentWidth = isTablet
+        ? width - TacetBreakpoints.sidebarWidth
+        : width;
+    final gridCols = TacetBreakpoints.albumGridColumns(contentWidth);
     final notifier = ref.read(tacetSessionProvider.notifier);
 
     final lib = _libraryResult;
-    final qobuz = _qobuzResult;
-    final hasAnyResults =
+    final hasLibraryMatches =
         lib != null &&
         (lib.topResult != null ||
             lib.artists.isNotEmpty ||
             lib.albums.isNotEmpty ||
-            lib.tracks.isNotEmpty ||
-            (qobuz?.albums.isNotEmpty ?? false) ||
-            (qobuz?.artists.isNotEmpty ?? false));
+            lib.tracks.isNotEmpty);
+
+    // Deduplicate Qobuz results against library matches
+    final libArtistNames = (lib?.artists ?? const <ArtistSummary>[])
+        .map((a) => a.name.toLowerCase())
+        .toSet();
+    final libAlbumIds = (lib?.albums ?? const <Album>[])
+        .map((a) => a.id)
+        .toSet();
+    final libTrackIds = (lib?.tracks ?? const <Track>[])
+        .map((t) => t.id)
+        .toSet();
+
+    final qobuzArtists = (_qobuzResult?.artists ?? const <QobuzArtist>[])
+        .where((a) => !libArtistNames.contains(a.name.toLowerCase()))
+        .take(6)
+        .toList(growable: false);
+    final qobuzAlbums = (_qobuzResult?.albums ?? const <Album>[])
+        .where((a) => a.inLibrary != true && !libAlbumIds.contains(a.id))
+        .take(12)
+        .toList(growable: false);
+    final qobuzTracks = (_qobuzResult?.tracks ?? const <Track>[])
+        .where((t) => !libTrackIds.contains(t.id))
+        .take(6)
+        .toList(growable: false);
+    final hasQobuzMatches =
+        qobuzArtists.isNotEmpty ||
+        qobuzAlbums.isNotEmpty ||
+        qobuzTracks.isNotEmpty;
 
     return SafeArea(
       bottom: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(hPad, 20, hPad, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Search',
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.6,
-                    color: TacetColors.foreground,
+          Container(
+            padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 12),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: TacetColors.border)),
+            ),
+            child: TextField(
+              controller: _controller,
+              onChanged: _onChanged,
+              style: const TextStyle(fontSize: 14.5),
+              decoration: InputDecoration(
+                hintText: 'What do you want to listen to?',
+                filled: true,
+                fillColor: Colors.white.withValues(alpha: 0.05),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  borderSide: const BorderSide(color: TacetColors.borderStrong),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  borderSide: const BorderSide(color: TacetColors.borderStrong),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  borderSide: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.3),
                   ),
                 ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: _controller,
-                  onChanged: _onChanged,
-                  decoration: InputDecoration(
-                    hintText: 'Search library & Qobuz…',
-                    prefixIcon: const Icon(LucideIcons.search, size: 18),
-                    suffixIcon: _controller.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(LucideIcons.x, size: 16),
-                            onPressed: () {
-                              _controller.clear();
-                              _onChanged('');
-                            },
-                          )
-                        : null,
+                prefixIcon: const Padding(
+                  padding: EdgeInsets.only(left: 14, right: 8),
+                  child: Icon(
+                    LucideIcons.search,
+                    size: 18,
+                    color: TacetColors.mutedForeground,
                   ),
                 ),
-              ],
+                prefixIconConstraints: const BoxConstraints(
+                  minWidth: 40,
+                  minHeight: 40,
+                ),
+                suffixIcon: _controller.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(LucideIcons.x, size: 16),
+                        onPressed: () {
+                          _controller.clear();
+                          _onChanged('');
+                        },
+                      )
+                    : null,
+              ),
             ),
           ),
           Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _error != null
+            child: _query.isEmpty
                 ? Center(
-                    child: Text(
-                      _error!,
-                      style: const TextStyle(
-                        color: TacetColors.mutedForeground,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        36,
+                        0,
+                        36,
+                        isTablet ? 40 : 88,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 56,
+                            height: 56,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.04),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: TacetColors.border),
+                            ),
+                            child: const Icon(
+                              LucideIcons.search,
+                              size: 24,
+                              color: TacetColors.mutedForeground,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          const Text(
+                            'Find anything in your music',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.3,
+                              color: TacetColors.foreground,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            qobuzAuthed
+                                ? 'Search by artist, album, or song. Results from your library appear instantly on top, followed by Qobuz catalog results below.'
+                                : 'Search by artist, album, or song. Results from your library appear instantly.',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              height: 1.45,
+                              color: TacetColors.mutedForeground,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   )
-                : lib == null
-                ? const Center(
-                    child: Text(
-                      'Type to search your library and Qobuz',
-                      style: TextStyle(color: TacetColors.mutedForeground),
-                    ),
-                  )
-                : !hasAnyResults
-                ? const Center(
-                    child: Text(
-                      'No results found',
-                      style: TextStyle(color: TacetColors.mutedForeground),
-                    ),
-                  )
                 : ListView(
-                    padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 32),
+                    padding: EdgeInsets.fromLTRB(
+                      hPad,
+                      16,
+                      hPad,
+                      isTablet ? 40 : 104,
+                    ),
                     children: [
-                      if (lib.topResult != null) ...[
-                        const SectionHeader(title: 'Top Result'),
-                        const SizedBox(height: 10),
-                        _TopResultCard(result: lib.topResult!),
-                        const SizedBox(height: 24),
-                      ],
-                      if (lib.artists.isNotEmpty) ...[
-                        const SectionHeader(title: 'Artists'),
-                        const SizedBox(height: 8),
-                        for (final artist in lib.artists)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: AlbumArt(
-                              artworkUrl: artist.artworkUrl,
-                              size: 44,
-                              borderRadius: 22,
-                              placeholderIcon: LucideIcons.user,
-                            ),
-                            title: Text(
-                              artist.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              '${artist.albumCount} albums · ${artist.trackCount} tracks',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: TacetColors.mutedForeground,
-                              ),
-                            ),
-                            onTap: () => context.push(
-                              '/artists/${Uri.encodeComponent(artist.name)}',
-                            ),
-                          ),
-                        const SizedBox(height: 20),
-                      ],
-                      if (lib.albums.isNotEmpty) ...[
-                        const SectionHeader(title: 'Albums'),
-                        const SizedBox(height: 8),
-                        for (final album in lib.albums)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: AlbumArt(
-                              artworkUrl: album.artworkUrl,
-                              size: 46,
-                              borderRadius: TacetRadius.sm,
-                            ),
-                            title: Text(
-                              album.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              album.artist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: TacetColors.mutedForeground,
-                              ),
-                            ),
-                            onTap: () => context.push(
-                              '/albums/${Uri.encodeComponent(album.id)}',
-                            ),
-                          ),
-                        const SizedBox(height: 20),
-                      ],
-                      if (lib.tracks.isNotEmpty) ...[
-                        const SectionHeader(title: 'Tracks'),
-                        const SizedBox(height: 8),
-                        for (final track in lib.tracks)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: AlbumArt(
-                              artworkUrl: track.artworkUrl,
-                              size: 42,
-                              borderRadius: TacetRadius.sm,
-                            ),
-                            title: Text(
-                              track.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              '${track.artist} · ${track.album}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: TacetColors.mutedForeground,
-                              ),
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  formatDuration(track.durationSec),
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: TacetColors.subtleForeground,
-                                  ),
-                                ),
-                                PopupMenuButton<String>(
-                                  icon: const Icon(
-                                    LucideIcons.ellipsisVertical,
-                                    size: 16,
-                                    color: TacetColors.mutedForeground,
-                                  ),
-                                  color: TacetColors.popover,
-                                  onSelected: (action) {
-                                    notifier.addSource(
-                                      TracksQueueSource([track.id]),
-                                      position: action == 'next'
-                                          ? QueuePosition.next
-                                          : QueuePosition.end,
-                                    );
-                                  },
-                                  itemBuilder: (_) => const [
-                                    PopupMenuItem(
-                                      value: 'next',
-                                      child: Text('Play Next'),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'end',
-                                      child: Text('Add to Queue'),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            onTap: () => notifier.playSource(
-                              TracksQueueSource([track.id]),
-                            ),
-                          ),
-                        const SizedBox(height: 24),
-                      ],
-                      if (qobuz != null && qobuz.albums.isNotEmpty) ...[
-                        const SectionHeader(
-                          title: 'On Qobuz',
-                          subtitle: 'Streaming catalog',
+                      // Tier 1: In Your Library
+                      const Text(
+                        'IN YOUR LIBRARY',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 1.1,
+                          color: TacetColors.subtleForeground,
                         ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          height: 214,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: qobuz.albums.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: 8),
+                      ),
+                      const SizedBox(height: 12),
+                      if (_loadingLibrary && lib == null)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 20),
+                          child: Center(
+                            child: SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                        )
+                      else if (_libraryError != null)
+                        Text(
+                          _libraryError!,
+                          style: const TextStyle(
+                            color: TacetColors.mutedForeground,
+                          ),
+                        )
+                      else if (!hasLibraryMatches)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            'No matches in your library for "$_query".',
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              color: TacetColors.mutedForeground,
+                            ),
+                          ),
+                        )
+                      else ...[
+                        if (lib.topResult != null) ...[
+                          const SectionHeader(title: 'Top Result'),
+                          const SizedBox(height: 10),
+                          _TopResultCard(result: lib.topResult!),
+                          const SizedBox(height: 24),
+                        ],
+                        if (lib.tracks.isNotEmpty) ...[
+                          const SectionHeader(title: 'Songs'),
+                          const SizedBox(height: 8),
+                          for (final track in lib.tracks.take(5))
+                            _SearchTrackRow(
+                              track: track,
+                              onPlay: () => notifier.playSource(
+                                TracksQueueSource([track.id]),
+                              ),
+                              onPlayNext: () => notifier.addSource(
+                                TracksQueueSource([track.id]),
+                                position: QueuePosition.next,
+                              ),
+                              onAddToQueue: () => notifier.addSource(
+                                TracksQueueSource([track.id]),
+                                position: QueuePosition.end,
+                              ),
+                            ),
+                          const SizedBox(height: 24),
+                        ],
+                        if (lib.albums.isNotEmpty) ...[
+                          const SectionHeader(title: 'Albums'),
+                          const SizedBox(height: 12),
+                          GridView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: lib.albums.take(6).length,
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: gridCols,
+                                  mainAxisSpacing: 16,
+                                  crossAxisSpacing: 14,
+                                  childAspectRatio: 0.74,
+                                ),
                             itemBuilder: (context, index) {
-                              final album = qobuz.albums[index];
-                              return SizedBox(
-                                width: 154,
-                                child: AlbumCard(
-                                  album: album,
-                                  onTap: () => context.push(
-                                    '/albums/${Uri.encodeComponent(album.id)}',
-                                  ),
+                              final album = lib.albums[index];
+                              return AlbumCard(
+                                album: album,
+                                onTap: () => context.push(
+                                  albumDetailPath(album.id, from: 'Search'),
                                 ),
                               );
                             },
                           ),
+                          const SizedBox(height: 24),
+                        ],
+                        if (lib.artists.isNotEmpty) ...[
+                          const SectionHeader(title: 'Artists'),
+                          const SizedBox(height: 8),
+                          for (final artist in lib.artists)
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: AlbumArt(
+                                artworkUrl: artist.artworkUrl,
+                                size: 44,
+                                borderRadius: 22,
+                                placeholderIcon: LucideIcons.user,
+                              ),
+                              title: Text(
+                                artist.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                '${artist.albumCount} ${artist.albumCount == 1 ? 'album' : 'albums'}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: TacetColors.mutedForeground,
+                                ),
+                              ),
+                              onTap: () => context.push(
+                                artistDetailPath(artist.name, from: 'Search'),
+                              ),
+                            ),
+                          const SizedBox(height: 20),
+                        ],
+                      ],
+                      // Tier 2: On Qobuz
+                      if (qobuzAuthed) ...[
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 12),
+                          child: Divider(height: 1),
                         ),
+                        Row(
+                          children: [
+                            const Text(
+                              'ON QOBUZ',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 1.1,
+                                color: TacetColors.sky,
+                              ),
+                            ),
+                            if (_loadingQobuz) ...[
+                              const SizedBox(width: 10),
+                              const SizedBox(
+                                width: 12,
+                                height: 12,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.5,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              const Text(
+                                'Searching Qobuz…',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: TacetColors.mutedForeground,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (!_loadingQobuz && !hasQobuzMatches)
+                          Text(
+                            'No additional matches on Qobuz for "$_query".',
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              color: TacetColors.mutedForeground,
+                            ),
+                          )
+                        else ...[
+                          if (qobuzArtists.isNotEmpty) ...[
+                            const SectionHeader(title: 'Artists'),
+                            const SizedBox(height: 8),
+                            for (final artist in qobuzArtists)
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: AlbumArt(
+                                  artworkUrl: artist.artworkUrl,
+                                  size: 44,
+                                  borderRadius: 22,
+                                  placeholderIcon: LucideIcons.user,
+                                ),
+                                title: Text(
+                                  artist.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: artist.albumsCount != null
+                                    ? Text(
+                                        '${artist.albumsCount} releases',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: TacetColors.mutedForeground,
+                                        ),
+                                      )
+                                    : null,
+                                onTap: () => context.push(
+                                  artistDetailPath(
+                                    artist.name,
+                                    qobuzId: artist.id,
+                                    from: 'Search',
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 20),
+                          ],
+                          if (qobuzAlbums.isNotEmpty) ...[
+                            const SectionHeader(title: 'Albums'),
+                            const SizedBox(height: 12),
+                            GridView.builder(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: qobuzAlbums.length,
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: gridCols,
+                                    mainAxisSpacing: 16,
+                                    crossAxisSpacing: 14,
+                                    childAspectRatio: 0.74,
+                                  ),
+                              itemBuilder: (context, index) {
+                                final album = qobuzAlbums[index];
+                                return AlbumCard(
+                                  album: album,
+                                  onTap: () => context.push(
+                                    albumDetailPath(album.id, from: 'Search'),
+                                  ),
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 24),
+                          ],
+                          if (qobuzTracks.isNotEmpty) ...[
+                            const SectionHeader(title: 'Songs'),
+                            const SizedBox(height: 8),
+                            for (final track in qobuzTracks)
+                              _SearchTrackRow(
+                                track: track,
+                                onPlay: () => notifier.playSource(
+                                  TracksQueueSource([track.id]),
+                                ),
+                                onPlayNext: () => notifier.addSource(
+                                  TracksQueueSource([track.id]),
+                                  position: QueuePosition.next,
+                                ),
+                                onAddToQueue: () => notifier.addSource(
+                                  TracksQueueSource([track.id]),
+                                  position: QueuePosition.end,
+                                ),
+                              ),
+                          ],
+                        ],
                       ],
                     ],
                   ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SearchTrackRow extends StatelessWidget {
+  const _SearchTrackRow({
+    required this.track,
+    required this.onPlay,
+    required this.onPlayNext,
+    required this.onAddToQueue,
+  });
+
+  final Track track;
+  final VoidCallback onPlay;
+  final VoidCallback onPlayNext;
+  final VoidCallback onAddToQueue;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: AlbumArt(
+        artworkUrl: track.artworkUrl,
+        size: 42,
+        borderRadius: TacetRadius.sm,
+      ),
+      title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        '${track.artist} · ${track.album}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontSize: 12,
+          color: TacetColors.mutedForeground,
+        ),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            formatDuration(track.durationSec),
+            style: TextStyle(
+              fontFamily: TacetTheme.monoFontFamily,
+              fontSize: 12,
+              color: TacetColors.subtleForeground,
+            ),
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(
+              LucideIcons.ellipsisVertical,
+              size: 16,
+              color: TacetColors.mutedForeground,
+            ),
+            color: TacetColors.popover,
+            onSelected: (action) {
+              if (action == 'next') onPlayNext();
+              if (action == 'end') onAddToQueue();
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'next', child: Text('Play Next')),
+              PopupMenuItem(value: 'end', child: Text('Append to Queue')),
+            ],
+          ),
+        ],
+      ),
+      onTap: onPlay,
     );
   }
 }
@@ -351,6 +634,8 @@ class _TopResultCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final notifier = ref.read(tacetSessionProvider.notifier);
+
     if (result.type == 'artist' && result.artist != null) {
       final artist = result.artist!;
       return _HeroCard(
@@ -358,21 +643,25 @@ class _TopResultCard extends ConsumerWidget {
         isCircular: true,
         badge: 'ARTIST',
         title: artist.name,
-        subtitle: '${artist.albumCount} albums · ${artist.trackCount} tracks',
+        subtitle:
+            '${artist.albumCount} ${artist.albumCount == 1 ? 'album' : 'albums'} · ${artist.trackCount} tracks',
         onTap: () =>
-            context.push('/artists/${Uri.encodeComponent(artist.name)}'),
+            context.push(artistDetailPath(artist.name, from: 'Search')),
       );
     }
     if (result.type == 'track' && result.track != null) {
       final track = result.track!;
       return _HeroCard(
         artworkUrl: track.artworkUrl,
-        badge: 'TRACK',
+        badge: 'SONG',
         title: track.title,
         subtitle: '${track.artist} · ${track.album}',
-        onTap: () => ref
-            .read(tacetSessionProvider.notifier)
-            .playSource(TracksQueueSource([track.id])),
+        onTap: () => notifier.playSource(TracksQueueSource([track.id])),
+        onPlay: () => notifier.playSource(TracksQueueSource([track.id])),
+        onQueue: () => notifier.addSource(
+          TracksQueueSource([track.id]),
+          position: QueuePosition.end,
+        ),
       );
     }
     final album = result.album;
@@ -382,7 +671,12 @@ class _TopResultCard extends ConsumerWidget {
       badge: 'ALBUM',
       title: album.title,
       subtitle: album.artist,
-      onTap: () => context.push('/albums/${Uri.encodeComponent(album.id)}'),
+      onTap: () => context.push(albumDetailPath(album.id, from: 'Search')),
+      onPlay: () => notifier.playSource(AlbumQueueSource(album.id)),
+      onQueue: () => notifier.addSource(
+        AlbumQueueSource(album.id),
+        position: QueuePosition.end,
+      ),
     );
   }
 }
@@ -394,6 +688,8 @@ class _HeroCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.onPlay,
+    this.onQueue,
     this.isCircular = false,
   });
 
@@ -402,6 +698,8 @@ class _HeroCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final VoidCallback? onPlay;
+  final VoidCallback? onQueue;
   final bool isCircular;
 
   @override
@@ -412,7 +710,7 @@ class _HeroCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: const Color(0x99111114),
+          color: Colors.white.withValues(alpha: 0.03),
           borderRadius: BorderRadius.circular(TacetRadius.lg),
           border: Border.all(color: TacetColors.border),
         ),
@@ -420,13 +718,13 @@ class _HeroCard extends StatelessWidget {
           children: [
             AlbumArt(
               artworkUrl: artworkUrl,
-              size: 68,
-              borderRadius: isCircular ? 34 : TacetRadius.md,
+              size: 72,
+              borderRadius: isCircular ? 36 : TacetRadius.md,
               placeholderIcon: isCircular
                   ? LucideIcons.user
                   : LucideIcons.disc3,
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -434,20 +732,20 @@ class _HeroCard extends StatelessWidget {
                   Text(
                     badge,
                     style: const TextStyle(
-                      fontSize: 10,
+                      fontSize: 10.5,
                       fontWeight: FontWeight.w600,
                       letterSpacing: 0.9,
                       color: TacetColors.subtleForeground,
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 4),
                   Text(
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
                       color: TacetColors.foreground,
                     ),
                   ),
@@ -464,6 +762,18 @@ class _HeroCard extends StatelessWidget {
                 ],
               ),
             ),
+            if (onPlay != null)
+              IconButton(
+                icon: const Icon(LucideIcons.play, size: 18),
+                tooltip: 'Play',
+                onPressed: onPlay,
+              ),
+            if (onQueue != null)
+              IconButton(
+                icon: const Icon(LucideIcons.listPlus, size: 18),
+                tooltip: 'Add to Queue',
+                onPressed: onQueue,
+              ),
           ],
         ),
       ),

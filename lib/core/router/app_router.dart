@@ -15,6 +15,27 @@ import '../../features/settings/settings_screen.dart';
 import '../../features/shell/tacet_shell.dart';
 import '../state/server_connection.dart';
 
+/// Builds a consistent album detail route with optional back-button label.
+String albumDetailPath(String albumId, {String? from}) {
+  final encoded = Uri.encodeComponent(albumId);
+  if (from != null && from.isNotEmpty) {
+    return '/albums/$encoded?from=${Uri.encodeQueryComponent(from)}';
+  }
+  return '/albums/$encoded';
+}
+
+/// Builds a consistent artist detail route with optional Qobuz ID and back label.
+String artistDetailPath(String artistName, {int? qobuzId, String? from}) {
+  final encoded = Uri.encodeComponent(artistName);
+  final params = <String, String>{
+    if (qobuzId != null && qobuzId > 0) 'qobuzId': '$qobuzId',
+    if (from != null && from.isNotEmpty) 'from': from,
+  };
+  if (params.isEmpty) return '/artists/$encoded';
+  final query = Uri(queryParameters: params).query;
+  return '/artists/$encoded?$query';
+}
+
 final appRouterProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = ValueNotifier<bool>(
     ref.read(serverConnectionProvider).isConfigured,
@@ -83,8 +104,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     path: ':albumId',
                     builder: (_, state) {
                       final raw = state.pathParameters['albumId'] ?? '';
+                      final backLabel = state.uri.queryParameters['from'];
                       return AlbumDetailScreen(
                         albumId: Uri.decodeComponent(raw),
+                        backLabel: backLabel,
                       );
                     },
                   ),
@@ -107,9 +130,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       final qobuzId = int.tryParse(
                         state.uri.queryParameters['qobuzId'] ?? '',
                       );
+                      final backLabel = state.uri.queryParameters['from'];
                       return ArtistDetailScreen(
                         artistName: name,
                         qobuzArtistId: qobuzId,
+                        backLabel: backLabel,
                       );
                     },
                   ),

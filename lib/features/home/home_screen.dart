@@ -5,10 +5,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
+import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../shared/widgets/album_card.dart';
-import '../../shared/widgets/section_header.dart';
+import '../../shared/widgets/page_header.dart';
+
+const _kHomeRowLimit = 6;
 
 class _HomeData {
   const _HomeData({
@@ -35,9 +39,11 @@ final _homeDataProvider = FutureProvider.family<_HomeData, String>((
       : genreKey.split(',').map(int.tryParse).whereType<int>().toList();
 
   final results = await Future.wait([
-    client.getHeavyRotation(limit: 12).catchError((_) => const <Album>[]),
     client
-        .listLibraryAlbums(sort: 'added', limit: 18)
+        .getHeavyRotation(days: 90, limit: _kHomeRowLimit + 1)
+        .catchError((_) => const <Album>[]),
+    client
+        .listLibraryAlbums(sort: 'added', limit: _kHomeRowLimit)
         .then((p) => p.items)
         .catchError((_) => const <Album>[]),
     client
@@ -52,193 +58,205 @@ final _homeDataProvider = FutureProvider.family<_HomeData, String>((
   );
 });
 
-class HomeScreen extends ConsumerStatefulWidget {
+bool _isWithinRecentWindow(String? iso) {
+  if (iso == null || iso.isEmpty) return false;
+  final parsed = DateTime.tryParse(iso);
+  if (parsed == null) return false;
+  return DateTime.now().toUtc().difference(parsed.toUtc()).inDays <= 7;
+}
+
+class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
-  ConsumerState<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends ConsumerState<HomeScreen> {
-  final Set<int> _selectedGenres = <int>{};
-
-  String get _genreKey {
-    final sorted = _selectedGenres.toList()..sort();
-    return sorted.join(',');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final asyncData = ref.watch(_homeDataProvider(_genreKey));
+  Widget build(BuildContext context, WidgetRef ref) {
+    final discoverGenreIds = ref.watch(discoverGenreIdsProvider);
+    final genreKey = discoverGenreIds.join(',');
+    final asyncData = ref.watch(_homeDataProvider(genreKey));
     final width = MediaQuery.sizeOf(context).width;
     final hPad = TacetBreakpoints.pageHorizontalPadding(width);
+    final isTablet = TacetBreakpoints.isTablet(context);
+    final contentWidth = isTablet
+        ? width - TacetBreakpoints.sidebarWidth
+        : width;
+    final gridCols = TacetBreakpoints.albumGridColumns(contentWidth);
 
     return SafeArea(
       bottom: false,
-      child: RefreshIndicator(
-        onRefresh: () => ref.refresh(_homeDataProvider(_genreKey).future),
-        child: asyncData.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (err, _) => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                'Could not load home feed: $err',
-                style: const TextStyle(color: TacetColors.mutedForeground),
-              ),
-            ),
-          ),
-          data: (data) => ListView(
-            padding: const EdgeInsets.only(top: 20, bottom: 32),
-            children: [
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: hPad),
-                child: const Text(
-                  'Home',
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.6,
-                    color: TacetColors.foreground,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              if (data.heavyRotation.isNotEmpty) ...[
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: hPad),
-                  child: SectionHeader(
-                    title: 'Heavy Rotation',
-                    subtitle: 'Most played over the last 30 days',
-                    trailing: _SeeAllButton(
-                      onTap: () => context.push('/heavy-rotation'),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _AlbumHorizontalShelf(
-                  albums: data.heavyRotation,
-                  horizontalPadding: hPad - 6,
-                ),
-                const SizedBox(height: 28),
-              ],
-              if (data.recentAlbums.isNotEmpty) ...[
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: hPad),
-                  child: SectionHeader(
-                    title: 'Recently Added',
-                    subtitle: 'Latest additions to your library',
-                    trailing: _SeeAllButton(onTap: () => context.go('/albums')),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _AlbumHorizontalShelf(
-                  albums: data.recentAlbums,
-                  horizontalPadding: hPad - 6,
-                ),
-                const SizedBox(height: 28),
-              ],
-              if (data.discover != null &&
-                  data.discover!.genres.isNotEmpty) ...[
-                SizedBox(
-                  height: 36,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: EdgeInsets.symmetric(horizontal: hPad),
-                    itemCount: data.discover!.genres.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) {
-                      final genre = data.discover!.genres[index];
-                      final selected = _selectedGenres.contains(genre.id);
-                      return FilterChip(
-                        label: Text(genre.name),
-                        selected: selected,
-                        onSelected: (on) {
-                          setState(() {
-                            if (on) {
-                              _selectedGenres.add(genre.id);
-                            } else {
-                              _selectedGenres.remove(genre.id);
-                            }
-                          });
-                        },
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 20),
-              ],
-              if (data.discover != null)
-                for (final shelf in data.discover!.shelves)
-                  if (shelf.items.isNotEmpty) ...[
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: hPad),
-                      child: SectionHeader(
-                        title: shelf.title,
-                        subtitle: shelf.subtitle,
-                        trailing: shelf.hasMore
-                            ? _SeeAllButton(
-                                onTap: () => context.push(
-                                  '/discover/${Uri.encodeComponent(shelf.slug)}',
-                                ),
-                              )
-                            : null,
+      child: Column(
+        children: [
+          const PageHeader(title: 'Home', showDivider: false),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () => ref.refresh(_homeDataProvider(genreKey).future),
+              child: asyncData.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (err, _) => Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      '$err',
+                      style: const TextStyle(
+                        color: TacetColors.mutedForeground,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    _AlbumHorizontalShelf(
-                      albums: shelf.items,
-                      horizontalPadding: hPad - 6,
-                    ),
-                    const SizedBox(height: 28),
-                  ],
-              if (data.heavyRotation.isEmpty && data.recentAlbums.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 48),
-                  child: Center(
-                    child: Text(
-                      'Your library is empty or still scanning.',
-                      style: TextStyle(color: TacetColors.mutedForeground),
-                    ),
                   ),
                 ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
+                data: (data) {
+                  final hasMoreHeavy =
+                      data.heavyRotation.length > _kHomeRowLimit;
+                  final heavyItems = data.heavyRotation
+                      .take(_kHomeRowLimit)
+                      .toList(growable: false);
+                  final showRecentlyAdded =
+                      data.recentAlbums.isNotEmpty &&
+                      _isWithinRecentWindow(data.recentAlbums.first.addedAt);
+                  final shelves =
+                      data.discover?.shelves
+                          .where((s) => s.items.isNotEmpty)
+                          .toList(growable: false) ??
+                      const <DiscoverShelf>[];
 
-class _SeeAllButton extends StatelessWidget {
-  const _SeeAllButton({required this.onTap});
+                  final isEmptyLibrary =
+                      heavyItems.isEmpty &&
+                      !showRecentlyAdded &&
+                      shelves.isEmpty;
 
-  final VoidCallback onTap;
+                  if (isEmptyLibrary) {
+                    return Center(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          32,
+                          0,
+                          32,
+                          isTablet ? 40 : 100,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 56,
+                              height: 56,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.04),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: TacetColors.border),
+                              ),
+                              child: const Icon(
+                                LucideIcons.disc3,
+                                size: 24,
+                                color: TacetColors.mutedForeground,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            const Text(
+                              'Your library is empty',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: TacetColors.foreground,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Point --music-dir at your music folder or connect Qobuz in Settings to start listening.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                height: 1.45,
+                                color: TacetColors.mutedForeground,
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            FilledButton(
+                              onPressed: () => context.go('/settings'),
+                              child: const Text('Open Settings'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
 
-  @override
-  Widget build(BuildContext context) {
-    return TextButton(
-      style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        minimumSize: Size.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-      onPressed: onTap,
-      child: const Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'See all',
-            style: TextStyle(
-              fontSize: 12.5,
-              color: TacetColors.mutedForeground,
+                  return ListView(
+                    padding: EdgeInsets.only(
+                      top: 6,
+                      bottom: isTablet ? 40 : 104,
+                    ),
+                    children: [
+                      if (heavyItems.isNotEmpty) ...[
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: hPad),
+                          child: _HomeSectionRow(
+                            icon: LucideIcons.flame,
+                            iconColor: TacetColors.amber,
+                            title: 'Heavy Rotation',
+                            actionLabel: 'More',
+                            onAction: hasMoreHeavy
+                                ? () => context.push('/heavy-rotation')
+                                : null,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: hPad),
+                          child: _AlbumGridSection(
+                            albums: heavyItems,
+                            crossAxisCount: gridCols,
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                      ],
+                      if (showRecentlyAdded) ...[
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: hPad),
+                          child: _HomeSectionRow(
+                            title: 'Recently Added',
+                            actionLabel: 'See all',
+                            onAction: () => context.go('/albums'),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: hPad),
+                          child: _AlbumGridSection(
+                            albums: data.recentAlbums
+                                .take(_kHomeRowLimit)
+                                .toList(growable: false),
+                            crossAxisCount: gridCols,
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                      ],
+                      for (final shelf in shelves) ...[
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: hPad),
+                          child: _HomeSectionRow(
+                            title: shelf.title,
+                            subtitle: shelf.subtitle,
+                            actionLabel: 'See all',
+                            onAction: () => context.push(
+                              '/discover/${Uri.encodeComponent(shelf.slug)}',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: hPad),
+                          child: _AlbumGridSection(
+                            albums: shelf.items
+                                .take(_kHomeRowLimit)
+                                .toList(growable: false),
+                            crossAxisCount: gridCols,
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                      ],
+                    ],
+                  );
+                },
+              ),
             ),
-          ),
-          SizedBox(width: 2),
-          Icon(
-            LucideIcons.chevronRight,
-            size: 14,
-            color: TacetColors.mutedForeground,
           ),
         ],
       ),
@@ -246,36 +264,115 @@ class _SeeAllButton extends StatelessWidget {
   }
 }
 
-class _AlbumHorizontalShelf extends StatelessWidget {
-  const _AlbumHorizontalShelf({
-    required this.albums,
-    required this.horizontalPadding,
+class _HomeSectionRow extends StatelessWidget {
+  const _HomeSectionRow({
+    required this.title,
+    this.subtitle,
+    this.icon,
+    this.iconColor,
+    this.actionLabel,
+    this.onAction,
   });
 
-  final List<Album> albums;
-  final double horizontalPadding;
+  final String title;
+  final String? subtitle;
+  final IconData? icon;
+  final Color? iconColor;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 214,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-        itemCount: albums.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final album = albums[index];
-          return SizedBox(
-            width: 154,
-            child: AlbumCard(
-              album: album,
-              onTap: () =>
-                  context.push('/albums/${Uri.encodeComponent(album.id)}'),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 17, color: iconColor ?? TacetColors.foreground),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                  color: TacetColors.foreground,
+                ),
+              ),
+              if (subtitle != null && subtitle!.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  subtitle!,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: TacetColors.mutedForeground,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (onAction != null && actionLabel != null)
+          InkWell(
+            onTap: onAction,
+            borderRadius: BorderRadius.circular(TacetRadius.sm),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    actionLabel!,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: TacetColors.mutedForeground,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(
+                    LucideIcons.arrowRight,
+                    size: 14,
+                    color: TacetColors.mutedForeground,
+                  ),
+                ],
+              ),
             ),
-          );
-        },
+          ),
+      ],
+    );
+  }
+}
+
+class _AlbumGridSection extends StatelessWidget {
+  const _AlbumGridSection({required this.albums, required this.crossAxisCount});
+
+  final List<Album> albums;
+  final int crossAxisCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: albums.length,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: crossAxisCount,
+        mainAxisSpacing: 18,
+        crossAxisSpacing: 14,
+        childAspectRatio: 0.74,
       ),
+      itemBuilder: (context, index) {
+        final album = albums[index];
+        return AlbumCard(
+          album: album,
+          onTap: () => context.push(albumDetailPath(album.id, from: 'Home')),
+        );
+      },
     );
   }
 }

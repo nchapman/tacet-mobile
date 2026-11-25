@@ -382,6 +382,7 @@ class Album {
     this.maxBitDepth,
     this.versionCount,
     this.playCount,
+    this.addedAt,
     this.available,
     this.inLibrary,
     this.tracks,
@@ -409,6 +410,7 @@ class Album {
   final int? maxBitDepth;
   final int? versionCount;
   final int? playCount;
+  final String? addedAt;
   final bool? available;
   final bool? inLibrary;
   final List<Track>? tracks;
@@ -437,6 +439,7 @@ class Album {
       maxBitDepth: (json['maxBitDepth'] as num?)?.toInt(),
       versionCount: (json['versionCount'] as num?)?.toInt(),
       playCount: (json['playCount'] as num?)?.toInt(),
+      addedAt: json['addedAt'] as String?,
       available: json['available'] as bool?,
       inLibrary: json['inLibrary'] as bool?,
       tracks: (json['tracks'] as List<dynamic>?)

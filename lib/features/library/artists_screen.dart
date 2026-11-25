@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../shared/widgets/album_art.dart';
+import '../../shared/widgets/page_header.dart';
 
 final _artistsProvider = FutureProvider<PagedResponse<ArtistSummary>>((
   ref,
@@ -16,7 +18,7 @@ final _artistsProvider = FutureProvider<PagedResponse<ArtistSummary>>((
   if (client == null) {
     return const PagedResponse(items: [], total: 0, limit: 0, offset: 0);
   }
-  return client.listLibraryArtists(limit: 200);
+  return client.listLibraryArtists(limit: 500);
 });
 
 class ArtistsScreen extends ConsumerWidget {
@@ -27,98 +29,123 @@ class ArtistsScreen extends ConsumerWidget {
     final asyncArtists = ref.watch(_artistsProvider);
     final width = MediaQuery.sizeOf(context).width;
     final hPad = TacetBreakpoints.pageHorizontalPadding(width);
+    final isTablet = TacetBreakpoints.isTablet(context);
+
+    final totalCount = asyncArtists.maybeWhen(
+      data: (page) => page.total > 0 ? '${page.total}' : null,
+      orElse: () => null,
+    );
 
     return SafeArea(
       bottom: false,
-      child: RefreshIndicator(
-        onRefresh: () => ref.refresh(_artistsProvider.future),
-        child: CustomScrollView(
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(hPad, 20, hPad, 16),
-              sliver: const SliverToBoxAdapter(
-                child: Text(
-                  'Artists',
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.6,
-                    color: TacetColors.foreground,
-                  ),
-                ),
-              ),
-            ),
-            asyncArtists.when(
-              loading: () => const SliverFillRemaining(
-                child: Center(child: CircularProgressIndicator()),
-              ),
-              error: (err, _) => SliverFillRemaining(
-                child: Center(
+      child: Column(
+        children: [
+          PageHeader(
+            title: 'Artists',
+            trailing: totalCount != null
+                ? Text(
+                    totalCount,
+                    style: TextStyle(
+                      fontFamily: TacetTheme.monoFontFamily,
+                      fontSize: 13,
+                      color: TacetColors.mutedForeground.withValues(alpha: 0.8),
+                    ),
+                  )
+                : null,
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () => ref.refresh(_artistsProvider.future),
+              child: asyncArtists.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (err, _) => Center(
                   child: Text(
                     'Failed to load artists: $err',
                     style: const TextStyle(color: TacetColors.mutedForeground),
                   ),
                 ),
-              ),
-              data: (page) {
-                if (page.items.isEmpty) {
-                  return const SliverFillRemaining(
-                    child: Center(
+                data: (page) {
+                  if (page.items.isEmpty) {
+                    return const Center(
                       child: Text(
                         'No artists in library',
                         style: TextStyle(color: TacetColors.mutedForeground),
                       ),
+                    );
+                  }
+                  return ListView.builder(
+                    padding: EdgeInsets.fromLTRB(
+                      hPad,
+                      8,
+                      hPad,
+                      isTablet ? 36 : 104,
                     ),
-                  );
-                }
-                return SliverPadding(
-                  padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 32),
-                  sliver: SliverList.separated(
                     itemCount: page.items.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
                     itemBuilder: (context, index) {
                       final artist = page.items[index];
-                      return ListTile(
-                        contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                        leading: AlbumArt(
-                          artworkUrl: artist.artworkUrl,
-                          size: 46,
-                          borderRadius: 23,
-                          placeholderIcon: LucideIcons.user,
-                        ),
-                        title: Text(
-                          artist.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w500,
-                            color: TacetColors.foreground,
-                          ),
-                        ),
-                        subtitle: Text(
-                          '${artist.albumCount} albums · ${artist.trackCount} tracks',
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            color: TacetColors.mutedForeground,
-                          ),
-                        ),
-                        trailing: const Icon(
-                          LucideIcons.chevronRight,
-                          size: 16,
-                          color: TacetColors.subtleForeground,
-                        ),
+                      final albumLabel = artist.albumCount == 1
+                          ? '1 album'
+                          : '${artist.albumCount} albums';
+                      final trackLabel = artist.trackCount == 1
+                          ? '1 track'
+                          : '${artist.trackCount} tracks';
+                      return InkWell(
                         onTap: () => context.push(
-                          '/artists/${Uri.encodeComponent(artist.name)}',
+                          artistDetailPath(artist.name, from: 'Artists'),
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Row(
+                            children: [
+                              AlbumArt(
+                                artworkUrl: artist.artworkUrl,
+                                size: 44,
+                                borderRadius: 22,
+                                placeholderIcon: LucideIcons.user,
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      artist.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w500,
+                                        color: TacetColors.foreground,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '$albumLabel · $trackLabel',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: TacetColors.mutedForeground,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(
+                                LucideIcons.chevronRight,
+                                size: 16,
+                                color: TacetColors.subtleForeground,
+                              ),
+                            ],
+                          ),
                         ),
                       );
                     },
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
