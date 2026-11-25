@@ -23,19 +23,19 @@ class MobileMiniPlayer extends ConsumerWidget {
     final livePos = ref.watch(playbackPositionProvider);
     final zone = session.activeZone;
     final track = zone?.currentTrack;
+    if (track == null) return const SizedBox.shrink();
+
     final isPlaying = zone?.state == PlaybackState.playing;
     final notifier = ref.read(tacetSessionProvider.notifier);
 
-    final duration = zone?.durationSec ?? track?.durationSec ?? 0;
+    final duration = zone?.durationSec ?? track.durationSec;
     final progress = duration > 0 ? (livePos / duration).clamp(0.0, 1.0) : 0.0;
-    final subtitle = track != null
-        ? (zone != null
-              ? '${track.artist} · ${zone.renderer.name}'
-              : track.artist)
-        : (zone?.renderer.name ?? 'No zone');
+    final subtitle = zone != null
+        ? '${track.artist} · ${zone.renderer.name}'
+        : track.artist;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 3),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: BackdropFilter(
@@ -72,7 +72,7 @@ class MobileMiniPlayer extends ConsumerWidget {
                         child: Row(
                           children: [
                             AlbumArt(
-                              artworkUrl: track?.artworkUrl,
+                              artworkUrl: track.artworkUrl,
                               size: 42,
                               borderRadius: TacetRadius.sm,
                             ),
@@ -83,7 +83,7 @@ class MobileMiniPlayer extends ConsumerWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    track?.title ?? 'Not Playing',
+                                    track.title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(

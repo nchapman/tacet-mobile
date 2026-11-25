@@ -59,6 +59,7 @@ class _TacetShellState extends ConsumerState<TacetShell> {
         : AmbientIntensity.subtle;
 
     if (!isTablet) {
+      final hasTrack = session.activeZone?.currentTrack != null;
       return Scaffold(
         backgroundColor: TacetColors.background,
         body: Stack(
@@ -69,12 +70,13 @@ class _TacetShellState extends ConsumerState<TacetShell> {
               intensity: ambientIntensity,
             ),
             widget.navigationShell,
-            const Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: MobileMiniPlayer(),
-            ),
+            if (hasTrack)
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: MobileMiniPlayer(),
+              ),
           ],
         ),
         bottomNavigationBar: MobileBottomNav(

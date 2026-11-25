@@ -44,6 +44,50 @@ class _FakeSessionNotifier extends TacetSessionNotifier {
   );
 }
 
+class _FakePlayingSessionNotifier extends TacetSessionNotifier {
+  @override
+  TacetSessionState build() => const TacetSessionState(
+    connected: true,
+    selectedZoneId: 'zone-1',
+    zones: [
+      ZoneSnapshot(
+        zoneId: 'zone-1',
+        renderer: RendererInfo(
+          id: 'r1',
+          name: "Julia's Room speaker with a long name",
+          location: 'http://192.168.1.20/desc.xml',
+          host: '192.168.1.20',
+          hasVolume: true,
+          supportsSetNext: true,
+          supportsSeek: true,
+          supportsEvents: true,
+        ),
+        revision: 1,
+        state: PlaybackState.playing,
+        positionSec: 7,
+        positionUpdatedAt: '',
+        durationSec: 228,
+        volume: 42,
+        muted: false,
+        queue: [],
+        currentIndex: 0,
+        currentTrack: Track(
+          id: 't1',
+          source: 'local',
+          title: 'Daydreaming',
+          artist: 'Radiohead',
+          album: 'A Moon Shaped Pool',
+          mime: 'audio/flac',
+          ext: 'flac',
+          durationSec: 384,
+        ),
+        gaplessArmed: false,
+        eventsActive: true,
+      ),
+    ],
+  );
+}
+
 void main() {
   testWidgets('unconfigured app routes to ServerPickerScreen', (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -61,7 +105,7 @@ void main() {
     expect(find.text('Connect'), findsOneWidget);
   });
 
-  testWidgets('phone viewport renders MobileBottomNav and MobileMiniPlayer', (
+  testWidgets('phone viewport hides MobileMiniPlayer when nothing is playing', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -86,10 +130,40 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MobileBottomNav), findsOneWidget);
-    expect(find.byType(MobileMiniPlayer), findsOneWidget);
+    expect(find.byType(MobileMiniPlayer), findsNothing);
     expect(find.byType(TacetSidebar), findsNothing);
     expect(find.byType(DesktopPlayerBar), findsNothing);
   });
+
+  testWidgets(
+    'phone viewport renders MobileMiniPlayer when a track is loaded',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      SharedPreferences.setMockInitialValues({
+        kServerUrlPrefKey: 'http://192.168.1.10:4320',
+      });
+      final prefs = await SharedPreferences.getInstance();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            tacetClientProvider.overrideWithValue(null),
+            tacetSessionProvider.overrideWith(_FakePlayingSessionNotifier.new),
+          ],
+          child: const TacetApp(useGoogleFonts: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MobileBottomNav), findsOneWidget);
+      expect(find.byType(MobileMiniPlayer), findsOneWidget);
+      expect(find.text('Daydreaming'), findsOneWidget);
+    },
+  );
 
   testWidgets('tablet viewport renders TacetSidebar and DesktopPlayerBar', (
     tester,
