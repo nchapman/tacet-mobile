@@ -91,6 +91,8 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
         forceRefresh: forceRefresh,
         onRevalidated: (fresh) {
           if (!mounted || reqId != _requestId) return;
+          // Avoid wiping out already-paginated pages and jumping scroll.
+          if (_items.length > _kAlbumsPageSize) return;
           setState(() {
             _items
               ..clear()
@@ -149,6 +151,19 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
         _loadInitial(groupVersionsOverride: next);
       }
     });
+    ref.listen(tacetClientProvider, (prev, next) {
+      if (prev != next && next != null) {
+        _loadInitial(forceRefresh: true);
+      }
+    });
+    ref.listen<String?>(
+      tacetSessionProvider.select((s) => s.libraryStatus?.etag),
+      (prev, next) {
+        if (prev != null && next != null && prev != next) {
+          _loadInitial(forceRefresh: true);
+        }
+      },
+    );
 
     final width = MediaQuery.sizeOf(context).width;
     final hPad = TacetBreakpoints.pageHorizontalPadding(width);
@@ -247,6 +262,7 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
                         delegate: SliverChildBuilderDelegate((context, index) {
                           final album = _items[index];
                           return AlbumCard(
+                            key: ValueKey(album.id),
                             album: album,
                             onTap: () => context.push(
                               albumDetailPath(album.id, from: 'Albums'),

@@ -28,6 +28,10 @@ abstract class LocalAudioBackend {
   Stream<void> get onBecomingNoisy;
   Stream<bool> get onPlayingChanged;
 
+  /// Emits `true` when an OS audio interruption pauses playback (e.g. phone
+  /// call) and `false` when the interruption ends and playback may resume.
+  Stream<bool> get onInterruptionPaused => const Stream<bool>.empty();
+
   Future<void> dispose();
 }
 
@@ -44,35 +48,41 @@ class JustAudioBackend implements LocalAudioBackend {
   String? _preloadedNextUrl;
   bool _sessionConfigured = false;
   bool _pausedByInterruption = false;
+  bool _completedEmitted = false;
+  bool _disposed = false;
 
   final _completedCtrl = StreamController<void>.broadcast();
   final _noisyCtrl = StreamController<void>.broadcast();
   final _playingCtrl = StreamController<bool>.broadcast();
+  final _interruptionCtrl = StreamController<bool>.broadcast();
 
   StreamSubscription<PlayerState>? _activeStateSub;
   StreamSubscription<void>? _noisySub;
   StreamSubscription<AudioInterruptionEvent>? _interruptionSub;
 
   Future<void> _ensureAudioSession() async {
-    if (_sessionConfigured) return;
+    if (_sessionConfigured || _disposed) return;
     _sessionConfigured = true;
     try {
       final session = await AudioSession.instance;
+      if (_disposed) return;
       await session.configure(const AudioSessionConfiguration.music());
+      if (_disposed) return;
       _noisySub = session.becomingNoisyEventStream.listen((_) {
-        _noisyCtrl.add(null);
+        if (!_disposed) _noisyCtrl.add(null);
       });
       _interruptionSub = session.interruptionEventStream.listen((event) {
+        if (_disposed) return;
         if (event.begin) {
           if (_active.playing) {
             _pausedByInterruption = true;
-            unawaited(_active.pause());
+            _interruptionCtrl.add(true);
           }
         } else if (_pausedByInterruption) {
           _pausedByInterruption = false;
           if (event.type == AudioInterruptionType.pause ||
               event.type == AudioInterruptionType.duck) {
-            unawaited(_active.play());
+            _interruptionCtrl.add(false);
           }
         }
       });
@@ -84,8 +94,12 @@ class JustAudioBackend implements LocalAudioBackend {
   void _attachActiveListeners() {
     unawaited(_activeStateSub?.cancel());
     _activeStateSub = _active.playerStateStream.listen((state) {
+      if (_disposed) return;
       if (state.processingState == ProcessingState.completed) {
-        _completedCtrl.add(null);
+        if (!_completedEmitted) {
+          _completedEmitted = true;
+          _completedCtrl.add(null);
+        }
       } else {
         _playingCtrl.add(state.playing);
       }
@@ -96,6 +110,7 @@ class JustAudioBackend implements LocalAudioBackend {
   Future<void> setUrl(String url) async {
     await _ensureAudioSession();
     _preloadedNextUrl = null;
+    _completedEmitted = false;
     await _active.setUrl(url);
   }
 
@@ -108,6 +123,7 @@ class JustAudioBackend implements LocalAudioBackend {
       _preloadedNextUrl = url;
     } catch (_) {
       _preloadedNextUrl = null;
+      rethrow;
     }
   }
 
@@ -126,6 +142,7 @@ class JustAudioBackend implements LocalAudioBackend {
     _active = _standby;
     _standby = oldActive;
     _preloadedNextUrl = null;
+    _completedEmitted = false;
 
     await _active.setVolume(oldActive.volume);
     _attachActiveListeners();
@@ -187,7 +204,11 @@ class JustAudioBackend implements LocalAudioBackend {
   Stream<bool> get onPlayingChanged => _playingCtrl.stream;
 
   @override
+  Stream<bool> get onInterruptionPaused => _interruptionCtrl.stream;
+
+  @override
   Future<void> dispose() async {
+    _disposed = true;
     await _activeStateSub?.cancel();
     await _noisySub?.cancel();
     await _interruptionSub?.cancel();
@@ -196,6 +217,7 @@ class JustAudioBackend implements LocalAudioBackend {
     await _completedCtrl.close();
     await _noisyCtrl.close();
     await _playingCtrl.close();
+    await _interruptionCtrl.close();
   }
 }
 
@@ -213,6 +235,9 @@ class LocalAudioEngine {
     });
     _noisySub = _backend.onBecomingNoisy.listen((_) {
       _enqueue(_handleBecomingNoisy);
+    });
+    _interruptionSub = _backend.onInterruptionPaused.listen((paused) {
+      _enqueue(() => _handleInterruption(paused));
     });
     _playingSub = _backend.onPlayingChanged.listen((isPlaying) {
       if (_disposed || _currentMedia == null) return;
@@ -240,6 +265,7 @@ class LocalAudioEngine {
   Timer? _progressTimer;
   StreamSubscription<void>? _completedSub;
   StreamSubscription<void>? _noisySub;
+  StreamSubscription<bool>? _interruptionSub;
   StreamSubscription<bool>? _playingSub;
 
   /// Enqueues an incoming server command so rapid commands (e.g. `set_uri`
@@ -483,6 +509,53 @@ class LocalAudioEngine {
     return nativeSec > 0 ? nativeSec : media.durationSec;
   }
 
+  Future<void> _handleInterruption(bool paused) async {
+    if (_disposed || _currentMedia == null) return;
+    if (paused) {
+      await _backend.pause();
+      _stopProgressTimer();
+      audioHandler?.updateTransportState(
+        playing: false,
+        processingState: AudioProcessingState.ready,
+        position: _backend.position,
+        seekable:
+            (_currentMedia?.seekable ?? true) &&
+            !(_currentMedia?.transcoded ?? false),
+      );
+      await _safeReport(
+        PlayerStateReport(
+          state: 'PAUSED_PLAYBACK',
+          positionSec: _backend.position.inMilliseconds / 1000.0,
+          durationSec: _effectiveDuration(_currentMedia),
+          trackUri: _currentMedia?.url,
+          volume: _volume,
+          muted: _muted,
+        ),
+      );
+    } else {
+      await _backend.play();
+      _startProgressTimer();
+      audioHandler?.updateTransportState(
+        playing: true,
+        processingState: AudioProcessingState.ready,
+        position: _backend.position,
+        seekable:
+            (_currentMedia?.seekable ?? true) &&
+            !(_currentMedia?.transcoded ?? false),
+      );
+      await _safeReport(
+        PlayerStateReport(
+          state: 'PLAYING',
+          positionSec: _backend.position.inMilliseconds / 1000.0,
+          durationSec: _effectiveDuration(_currentMedia),
+          trackUri: _currentMedia?.url,
+          volume: _volume,
+          muted: _muted,
+        ),
+      );
+    }
+  }
+
   void _maybePreloadNext() {
     final next = _nextMedia;
     if (next == null || next.url.isEmpty || _preloadingNext) return;
@@ -490,7 +563,14 @@ class LocalAudioEngine {
     final pos = _backend.position.inMilliseconds / 1000.0;
     if (dur <= 0 || (dur - pos) <= 20.0) {
       _preloadingNext = true;
-      unawaited(_backend.preloadNextUrl(resolveUrl(next.url)));
+      unawaited(
+        _backend.preloadNextUrl(resolveUrl(next.url)).catchError((Object _) {
+          // Allow a subsequent progress tick to retry if preload failed.
+          if (_nextMedia?.url == next.url) {
+            _preloadingNext = false;
+          }
+        }),
+      );
     }
   }
 
@@ -566,6 +646,7 @@ class LocalAudioEngine {
     audioHandler?.clearNowPlaying();
     await _completedSub?.cancel();
     await _noisySub?.cancel();
+    await _interruptionSub?.cancel();
     await _playingSub?.cancel();
     await _backend.dispose();
   }

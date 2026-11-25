@@ -13,14 +13,15 @@ class TacetApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
+    final darkTheme = TacetTheme.dark(useGoogleFonts: useGoogleFonts);
     return TacetMixScope(
       useGoogleFonts: useGoogleFonts,
       child: MaterialApp.router(
         title: 'Tacet',
         debugShowCheckedModeBanner: false,
         themeMode: ThemeMode.dark,
-        darkTheme: TacetTheme.dark(useGoogleFonts: useGoogleFonts),
-        theme: TacetTheme.dark(useGoogleFonts: useGoogleFonts),
+        darkTheme: darkTheme,
+        theme: darkTheme,
         routerConfig: router,
       ),
     );

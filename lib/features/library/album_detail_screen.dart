@@ -23,36 +23,38 @@ class _AlbumDetailData {
   final List<Album> similar;
 }
 
-final _albumDetailProvider = FutureProvider.family<_AlbumDetailData, String>((
-  ref,
-  albumId,
-) async {
-  final client = ref.watch(tacetClientProvider);
-  if (client == null) return const _AlbumDetailData(album: null, similar: []);
-
-  Future<Album?> fetchAlbum() async {
-    try {
-      return await client.getLibraryAlbum(albumId);
-    } on TacetApiException catch (e) {
-      if (e.status == 404 && albumId.startsWith('qobuz:')) {
-        return client.qobuzAlbum(albumId.substring('qobuz:'.length));
+final _albumDetailProvider = FutureProvider.autoDispose
+    .family<_AlbumDetailData, String>((ref, albumId) async {
+      final client = ref.watch(tacetClientProvider);
+      // Re-fetch when a library scan changes the server library ETag.
+      ref.watch(tacetSessionProvider.select((s) => s.libraryStatus?.etag));
+      if (client == null) {
+        return const _AlbumDetailData(album: null, similar: []);
       }
-      rethrow;
-    }
-  }
 
-  final results = await Future.wait([
-    fetchAlbum(),
-    client
-        .getSimilarAlbums(albumId, limit: 10)
-        .catchError((_) => const <Album>[]),
-  ]);
+      Future<Album?> fetchAlbum() async {
+        try {
+          return await client.getLibraryAlbum(albumId);
+        } on TacetApiException catch (e) {
+          if (e.status == 404 && albumId.startsWith('qobuz:')) {
+            return client.qobuzAlbum(albumId.substring('qobuz:'.length));
+          }
+          rethrow;
+        }
+      }
 
-  return _AlbumDetailData(
-    album: results[0] as Album?,
-    similar: results[1] as List<Album>,
-  );
-});
+      final results = await Future.wait([
+        fetchAlbum(),
+        client
+            .getSimilarAlbums(albumId, limit: 10)
+            .catchError((_) => const <Album>[]),
+      ]);
+
+      return _AlbumDetailData(
+        album: results[0] as Album?,
+        similar: results[1] as List<Album>,
+      );
+    });
 
 class AlbumDetailScreen extends ConsumerStatefulWidget {
   const AlbumDetailScreen({super.key, required this.albumId, this.backLabel});
@@ -132,11 +134,16 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final asyncData = ref.watch(_albumDetailProvider(widget.albumId));
-    final activeZone = ref.watch(
-      tacetSessionProvider.select((s) => s.activeZone),
+    final playback = ref.watch(
+      tacetSessionProvider.select(
+        (s) => (
+          trackId: s.activeZone?.currentTrack?.id,
+          isPlaying: s.activeZone?.state == PlaybackState.playing,
+        ),
+      ),
     );
-    final currentTrackId = activeZone?.currentTrack?.id;
-    final isPlayingNow = activeZone?.state == PlaybackState.playing;
+    final currentTrackId = playback.trackId;
+    final isPlayingNow = playback.isPlaying;
     final width = MediaQuery.sizeOf(context).width;
     final hPad = TacetBreakpoints.pageHorizontalPadding(width);
     final isTablet = TacetBreakpoints.isTablet(context);

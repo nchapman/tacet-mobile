@@ -20,30 +20,38 @@ class TacetChip extends StatelessWidget {
   final VoidCallback onTap;
   final IconData? icon;
 
+  static final _selectedContainer = BoxStyler()
+      .padding(.symmetric(horizontal: 13, vertical: 7))
+      .borderRadius(.all(TacetTokens.radiusPill()))
+      .color(TacetTokens.primary())
+      .border(.color(TacetTokens.primary()).width(1))
+      .onHovered(.color(const Color(0xEBFFFFFF)))
+      .onPressed(.scale(0.96))
+      .animate(.easeOut(const Duration(milliseconds: 140)));
+
+  static final _unselectedContainer = BoxStyler()
+      .padding(.symmetric(horizontal: 13, vertical: 7))
+      .borderRadius(.all(TacetTokens.radiusPill()))
+      .color(const Color(0x0DFFFFFF))
+      .border(.color(TacetTokens.border()).width(1))
+      .onHovered(.color(TacetTokens.secondary()))
+      .onPressed(.scale(0.96))
+      .animate(.easeOut(const Duration(milliseconds: 140)));
+
+  static final _selectedText = TextStyler()
+      .fontSize(12.5)
+      .fontWeight(.w600)
+      .color(TacetTokens.primaryForeground());
+
+  static final _unselectedText = TextStyler()
+      .fontSize(12.5)
+      .fontWeight(.w500)
+      .color(TacetTokens.secondaryForeground());
+
   @override
   Widget build(BuildContext context) {
-    final container = BoxStyler()
-        .padding(.symmetric(horizontal: 13, vertical: 7))
-        .borderRadius(.all(TacetTokens.radiusPill()))
-        .color(selected ? TacetTokens.primary() : const Color(0x0DFFFFFF))
-        .border(
-          .color(selected ? TacetTokens.primary() : TacetTokens.border())
-              .width(1),
-        )
-        .onHovered(
-          .color(selected ? const Color(0xEBFFFFFF) : TacetTokens.secondary()),
-        )
-        .onPressed(.scale(0.96))
-        .animate(.easeOut(const Duration(milliseconds: 140)));
-
-    final text = TextStyler()
-        .fontSize(12.5)
-        .fontWeight(selected ? .w600 : .w500)
-        .color(
-          selected
-              ? TacetTokens.primaryForeground()
-              : TacetTokens.secondaryForeground(),
-        );
+    final container = selected ? _selectedContainer : _unselectedContainer;
+    final text = selected ? _selectedText : _unselectedText;
 
     return PressableBox(
       style: container,

@@ -24,9 +24,10 @@ class _ArtistDetailData {
 
 typedef _ArtistQuery = ({String name, int? qobuzId});
 
-final _artistDetailProvider =
-    FutureProvider.family<_ArtistDetailData, _ArtistQuery>((ref, query) async {
+final _artistDetailProvider = FutureProvider.autoDispose
+    .family<_ArtistDetailData, _ArtistQuery>((ref, query) async {
       final client = ref.watch(tacetClientProvider);
+      ref.watch(tacetSessionProvider.select((s) => s.libraryStatus?.etag));
       if (client == null) {
         return const _ArtistDetailData(libraryAlbums: []);
       }

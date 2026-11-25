@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/layout/breakpoints.dart';
 import '../../core/player/local_player_controller.dart';
+import '../../core/state/playback_clock.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../shared/widgets/ambient_backdrop.dart';
@@ -23,6 +24,47 @@ class TacetShell extends ConsumerStatefulWidget {
 
 class _TacetShellState extends ConsumerState<TacetShell> {
   bool _queueOpen = false;
+  late final AppLifecycleListener _lifecycleListener;
+  DateTime? _backgroundedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycleListener = AppLifecycleListener(
+      onHide: _handleBackgrounded,
+      onPause: _handleBackgrounded,
+      onResume: _handleResumed,
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener.dispose();
+    super.dispose();
+  }
+
+  void _handleBackgrounded() {
+    _backgroundedAt ??= DateTime.now();
+    ref.read(playbackPositionProvider.notifier).pauseTicking();
+    // Release decoded artwork bitmaps while backgrounded to minimize iOS/Android
+    // memory pressure during background audio playback; disk cache repopulates
+    // instantaneously on resume.
+    PaintingBinding.instance.imageCache.clear();
+  }
+
+  void _handleResumed() {
+    final bgAt = _backgroundedAt;
+    _backgroundedAt = null;
+    ref.read(playbackPositionProvider.notifier).resumeTicking();
+
+    final session = ref.read(tacetSessionProvider);
+    final awayLong =
+        bgAt != null &&
+        DateTime.now().difference(bgAt) >= const Duration(seconds: 5);
+    if (!session.connected || awayLong) {
+      ref.read(tacetSessionProvider.notifier).resync();
+    }
+  }
 
   static const _branchOrder = <AppSection>[
     AppSection.home,
@@ -51,18 +93,25 @@ class _TacetShellState extends ConsumerState<TacetShell> {
   @override
   Widget build(BuildContext context) {
     final isTablet = TacetBreakpoints.isTablet(context);
-    final session = ref.watch(tacetSessionProvider);
-    // Keep the on-device player registered while the app shell is active.
-    ref.watch(localPlayerProvider);
+    // Keep the on-device player registered while the app shell is active
+    // without rebuilding the shell on local player status updates.
+    ref.listen(localPlayerProvider, (_, _) {});
+    final shellState = ref.watch(
+      tacetSessionProvider.select(
+        (s) => (
+          artworkUrl: s.activeZone?.currentTrack?.artworkUrl,
+          hasTrack: s.activeZone?.currentTrack != null,
+          libraryStatus: s.libraryStatus,
+        ),
+      ),
+    );
     final albumAmbientArt = ref.watch(ambientArtworkOverrideProvider);
-    final ambientArt =
-        albumAmbientArt ?? session.activeZone?.currentTrack?.artworkUrl;
+    final ambientArt = albumAmbientArt ?? shellState.artworkUrl;
     final ambientIntensity = albumAmbientArt != null
         ? AmbientIntensity.hero
         : AmbientIntensity.subtle;
 
     if (!isTablet) {
-      final hasTrack = session.activeZone?.currentTrack != null;
       return Scaffold(
         backgroundColor: TacetColors.background,
         body: Stack(
@@ -73,7 +122,7 @@ class _TacetShellState extends ConsumerState<TacetShell> {
               intensity: ambientIntensity,
             ),
             widget.navigationShell,
-            if (hasTrack)
+            if (shellState.hasTrack)
               const Positioned(
                 left: 0,
                 right: 0,
@@ -103,7 +152,7 @@ class _TacetShellState extends ConsumerState<TacetShell> {
                     TacetSidebar(
                       activeSection: _activeSection,
                       onSelectSection: _selectSection,
-                      libraryStatus: session.libraryStatus,
+                      libraryStatus: shellState.libraryStatus,
                     ),
                     Expanded(child: widget.navigationShell),
                     if (_queueOpen)

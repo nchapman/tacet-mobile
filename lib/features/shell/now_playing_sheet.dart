@@ -41,24 +41,17 @@ class NowPlayingSheet extends ConsumerStatefulWidget {
 }
 
 class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
-  double? _draggingSeek;
   double? _draggingVolume;
 
   @override
   Widget build(BuildContext context) {
-    final session = ref.watch(tacetSessionProvider);
-    final livePos = ref.watch(playbackPositionProvider);
-    final zone = session.activeZone;
+    final zone = ref.watch(tacetSessionProvider.select((s) => s.activeZone));
     final track = zone?.currentTrack;
     final notifier = ref.read(tacetSessionProvider.notifier);
 
     final duration = (zone?.durationSec ?? track?.durationSec ?? 0).clamp(
       0.0,
       double.infinity,
-    );
-    final effectivePos = (_draggingSeek ?? livePos).clamp(
-      0.0,
-      duration > 0 ? duration : 1.0,
     );
     final isPlaying = zone?.state == PlaybackState.playing;
     final qualityBadge = track != null
@@ -266,39 +259,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                     ),
                   ],
                   const SizedBox(height: 18),
-                  TacetSlider(
-                    value: duration > 0 ? effectivePos : 0,
-                    max: duration > 0 ? duration : 1,
-                    semanticLabel: 'Playback position',
-                    onChanged: duration > 0
-                        ? (v) => setState(() => _draggingSeek = v)
-                        : null,
-                    onChangeEnd: duration > 0
-                        ? (v) {
-                            setState(() => _draggingSeek = null);
-                            notifier.seek(v);
-                          }
-                        : null,
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        formatDuration(effectivePos),
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: TacetColors.subtleForeground,
-                        ),
-                      ),
-                      Text(
-                        formatDuration(duration),
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: TacetColors.subtleForeground,
-                        ),
-                      ),
-                    ],
+                  _NowPlayingScrubber(
+                    duration: duration,
+                    onSeek: notifier.seek,
                   ),
                   const SizedBox(height: 16),
                   Row(
@@ -578,6 +541,75 @@ class _ZonePickerSheet extends ConsumerWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Isolated 4Hz leaf widget so [NowPlayingSheet] (including [AmbientBackdrop]
+/// and high-res [AlbumArt]) does not rebuild on every playback tick.
+class _NowPlayingScrubber extends ConsumerStatefulWidget {
+  const _NowPlayingScrubber({required this.duration, required this.onSeek});
+
+  final double duration;
+  final Future<void> Function(double seconds) onSeek;
+
+  @override
+  ConsumerState<_NowPlayingScrubber> createState() =>
+      _NowPlayingScrubberState();
+}
+
+class _NowPlayingScrubberState extends ConsumerState<_NowPlayingScrubber> {
+  double? _draggingSeek;
+
+  @override
+  Widget build(BuildContext context) {
+    final livePos = ref.watch(playbackPositionProvider);
+    final duration = widget.duration;
+    final effectivePos = (_draggingSeek ?? livePos).clamp(
+      0.0,
+      duration > 0 ? duration : 1.0,
+    );
+
+    return RepaintBoundary(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TacetSlider(
+            value: duration > 0 ? effectivePos : 0,
+            max: duration > 0 ? duration : 1,
+            semanticLabel: 'Playback position',
+            onChanged: duration > 0
+                ? (v) => setState(() => _draggingSeek = v)
+                : null,
+            onChangeEnd: duration > 0
+                ? (v) {
+                    setState(() => _draggingSeek = null);
+                    widget.onSeek(v);
+                  }
+                : null,
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                formatDuration(effectivePos),
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: TacetColors.subtleForeground,
+                ),
+              ),
+              Text(
+                formatDuration(duration),
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: TacetColors.subtleForeground,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

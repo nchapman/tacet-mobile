@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -276,11 +277,17 @@ UltraBlurPalette extractPaletteFromRgba(Uint8List rgba, int width, int height) {
   );
 }
 
-UltraBlurPalette? getCachedUltraBlurPalette(String url) => _paletteCache[url];
+UltraBlurPalette? getCachedUltraBlurPalette(String url) {
+  if (!_paletteCache.containsKey(url)) return null;
+  // Refresh LRU recency on hit.
+  final value = _paletteCache.remove(url);
+  _paletteCache[url] = value;
+  return value;
+}
 
 void _cachePalette(String url, UltraBlurPalette? palette) {
-  if (_paletteCache.length >= _maxCacheEntries &&
-      !_paletteCache.containsKey(url)) {
+  _paletteCache.remove(url);
+  if (_paletteCache.length >= _maxCacheEntries) {
     _paletteCache.remove(_paletteCache.keys.first);
   }
   _paletteCache[url] = palette;
@@ -291,7 +298,7 @@ void _cachePalette(String url, UltraBlurPalette? palette) {
 Future<UltraBlurPalette?> extractUltraBlurPalette(String imageUrl) {
   if (imageUrl.isEmpty) return Future.value(null);
   if (_paletteCache.containsKey(imageUrl)) {
-    return Future.value(_paletteCache[imageUrl]);
+    return Future.value(getCachedUltraBlurPalette(imageUrl));
   }
   final existing = _inflightCache[imageUrl];
   if (existing != null) return existing;
@@ -321,13 +328,13 @@ Future<UltraBlurPalette?> _decodeAndExtract(String imageUrl) async {
         format: ui.ImageByteFormat.rawRgba,
       );
       if (byteData == null) {
-        _cachePalette(imageUrl, null);
         return null;
       }
-      final palette = extractPaletteFromRgba(
-        byteData.buffer.asUint8List(),
-        image.width,
-        image.height,
+      final rgba = Uint8List.fromList(byteData.buffer.asUint8List());
+      final w = image.width;
+      final h = image.height;
+      final palette = await Isolate.run(
+        () => extractPaletteFromRgba(rgba, w, h),
       );
       _cachePalette(imageUrl, palette);
       return palette;
@@ -338,7 +345,7 @@ Future<UltraBlurPalette?> _decodeAndExtract(String imageUrl) async {
   } on TimeoutException {
     return null;
   } catch (_) {
-    _cachePalette(imageUrl, null);
+    // Do not permanently cache null on transient network/decode errors.
     return null;
   }
 }

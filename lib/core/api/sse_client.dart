@@ -65,6 +65,7 @@ class SseConnection {
     this.onError,
     this.onDone,
     this.autoReconnect = true,
+    this.inactivityTimeout = const Duration(seconds: 75),
     http.Client? httpClient,
   }) : _httpClient = httpClient ?? http.Client(),
        _ownsClient = httpClient == null;
@@ -76,30 +77,63 @@ class SseConnection {
   final void Function(Object error)? onError;
   final void Function()? onDone;
   final bool autoReconnect;
+  final Duration? inactivityTimeout;
 
   final http.Client _httpClient;
   final bool _ownsClient;
   bool _closed = false;
+  int _generation = 0;
+  String? _lastEventId;
   StreamSubscription<SseFrame>? _sub;
+  Completer<void>? _activeCompleter;
   Timer? _retryTimer;
+  Timer? _inactivityTimer;
+
+  void _completeActive() {
+    final c = _activeCompleter;
+    _activeCompleter = null;
+    if (c != null && !c.isCompleted) {
+      c.complete();
+    }
+  }
 
   void start() {
     if (_closed) return;
-    unawaited(_connect(attempt: 0));
+    final gen = ++_generation;
+    unawaited(_connect(attempt: 0, generation: gen));
   }
 
-  Future<void> _connect({required int attempt}) async {
+  /// Drops any current or pending connection and immediately reconnects.
+  void reconnect() {
     if (_closed) return;
+    final gen = ++_generation;
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _inactivityTimer?.cancel();
+    _inactivityTimer = null;
+    _completeActive();
+    final sub = _sub;
+    _sub = null;
+    if (sub != null) unawaited(sub.cancel());
+    unawaited(_connect(attempt: 0, generation: gen));
+  }
+
+  Future<void> _connect({required int attempt, required int generation}) async {
+    if (_closed || generation != _generation) return;
+    final connectedAt = DateTime.now();
+    var receivedAnyData = false;
     try {
       final request = http.Request('GET', uri);
       request.headers.addAll({
         'Accept': 'text/event-stream',
         'Cache-Control': 'no-cache',
+        if (_lastEventId != null && _lastEventId!.isNotEmpty)
+          'Last-Event-ID': _lastEventId!,
         ...headers,
       });
 
       final response = await _httpClient.send(request);
-      if (_closed) return;
+      if (_closed || generation != _generation) return;
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw http.ClientException(
           'SSE connection failed with HTTP ${response.statusCode}',
@@ -109,14 +143,44 @@ class SseConnection {
 
       onOpen?.call();
 
+      final completer = Completer<void>();
+      _activeCompleter = completer;
+
+      void resetInactivityTimer() {
+        final timeout = inactivityTimeout;
+        if (timeout == null) return;
+        _inactivityTimer?.cancel();
+        _inactivityTimer = Timer(timeout, () {
+          if (_closed || generation != _generation) return;
+          if (!completer.isCompleted) {
+            completer.completeError(
+              TimeoutException('SSE stream inactive', timeout),
+            );
+          }
+        });
+      }
+
+      resetInactivityTimer();
+
       final lines = response.stream
+          .map((chunk) {
+            receivedAnyData = true;
+            resetInactivityTimer();
+            return chunk;
+          })
           .transform(utf8.decoder)
           .transform(const LineSplitter());
-      final completer = Completer<void>();
 
       _sub = parseSseLines(lines).listen(
-        onFrame,
+        (frame) {
+          if (_closed || generation != _generation) return;
+          if (frame.id != null && frame.id!.isNotEmpty) {
+            _lastEventId = frame.id;
+          }
+          onFrame(frame);
+        },
         onError: (Object err) {
+          if (generation != _generation) return;
           onError?.call(err);
           if (!completer.isCompleted) completer.complete();
         },
@@ -127,40 +191,64 @@ class SseConnection {
       );
 
       await completer.future;
+      if (identical(_activeCompleter, completer)) {
+        _activeCompleter = null;
+      }
+      _inactivityTimer?.cancel();
+      _inactivityTimer = null;
       await _sub?.cancel();
       _sub = null;
 
-      if (!_closed) {
+      if (!_closed && generation == _generation) {
         if (autoReconnect) {
-          _scheduleReconnect(attempt: 0);
+          // If the stream closed immediately without delivering frames, back off
+          // instead of hammering the server every second.
+          final quickClose =
+              !receivedAnyData &&
+              DateTime.now().difference(connectedAt) <
+                  const Duration(seconds: 3);
+          _scheduleReconnect(
+            attempt: quickClose ? attempt + 1 : 0,
+            generation: generation,
+          );
         } else {
           onDone?.call();
         }
       }
     } catch (err) {
-      if (_closed) return;
+      _inactivityTimer?.cancel();
+      _inactivityTimer = null;
+      await _sub?.cancel();
+      _sub = null;
+      if (_closed || generation != _generation) return;
       onError?.call(err);
       if (autoReconnect) {
-        _scheduleReconnect(attempt: attempt + 1);
+        _scheduleReconnect(attempt: attempt + 1, generation: generation);
       } else {
         onDone?.call();
       }
     }
   }
 
-  void _scheduleReconnect({required int attempt}) {
-    if (_closed) return;
+  void _scheduleReconnect({required int attempt, required int generation}) {
+    if (_closed || generation != _generation) return;
     final delaySec = (1 << attempt.clamp(0, 4)).clamp(1, 15);
     _retryTimer?.cancel();
     _retryTimer = Timer(Duration(seconds: delaySec), () {
-      if (!_closed) unawaited(_connect(attempt: attempt));
+      if (!_closed && generation == _generation) {
+        unawaited(_connect(attempt: attempt, generation: generation));
+      }
     });
   }
 
   Future<void> close() async {
     _closed = true;
+    _generation++;
     _retryTimer?.cancel();
     _retryTimer = null;
+    _inactivityTimer?.cancel();
+    _inactivityTimer = null;
+    _completeActive();
     await _sub?.cancel();
     _sub = null;
     if (_ownsClient) {

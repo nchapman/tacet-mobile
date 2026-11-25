@@ -26,22 +26,33 @@ class TacetListRow extends StatelessWidget {
   final double horizontalPadding;
   final double verticalPadding;
 
+  static final _defaultSelected = BoxStyler()
+      .padding(.symmetric(horizontal: 12, vertical: 9))
+      .borderRadius(.all(TacetTokens.radiusMd()))
+      .color(TacetTokens.navActive())
+      .onHovered(.color(TacetTokens.navActive()))
+      .onPressed(.color(TacetTokens.secondary()))
+      .animate(.easeOut(const Duration(milliseconds: 120)));
+
+  static final _defaultUnselected = BoxStyler()
+      .padding(.symmetric(horizontal: 12, vertical: 9))
+      .borderRadius(.all(TacetTokens.radiusMd()))
+      .color(const Color(0x00000000))
+      .onHovered(.color(TacetTokens.muted()))
+      .onPressed(.color(TacetTokens.secondary()))
+      .animate(.easeOut(const Duration(milliseconds: 120)));
+
   @override
   Widget build(BuildContext context) {
-    final boxStyle = BoxStyler()
-        .padding(
-          .symmetric(
-            horizontal: horizontalPadding,
-            vertical: verticalPadding,
-          ),
-        )
-        .borderRadius(.all(TacetTokens.radiusMd()))
-        .color(selected ? TacetTokens.navActive() : const Color(0x00000000))
-        .onHovered(
-          .color(selected ? TacetTokens.navActive() : TacetTokens.muted()),
-        )
-        .onPressed(.color(TacetTokens.secondary()))
-        .animate(.easeOut(const Duration(milliseconds: 120)));
+    final base = selected ? _defaultSelected : _defaultUnselected;
+    final boxStyle = (horizontalPadding == 12 && verticalPadding == 9)
+        ? base
+        : base.padding(
+            .symmetric(
+              horizontal: horizontalPadding,
+              vertical: verticalPadding,
+            ),
+          );
 
     final row = Row(
       children: [

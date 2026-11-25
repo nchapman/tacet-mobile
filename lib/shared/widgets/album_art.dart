@@ -50,16 +50,15 @@ class AlbumArt extends ConsumerWidget {
           )
         : _Placeholder(icon: placeholderIcon);
 
-    final clipped = ClipRRect(
-      borderRadius: BorderRadius.circular(borderRadius),
-      child: Container(
-        decoration: BoxDecoration(
-          color: TacetColors.card,
-          border: Border.all(color: TacetColors.border),
-          borderRadius: BorderRadius.circular(borderRadius),
-        ),
-        child: child,
+    final radius = BorderRadius.circular(borderRadius);
+    final clipped = Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: TacetColors.card, borderRadius: radius),
+      foregroundDecoration: BoxDecoration(
+        border: Border.all(color: TacetColors.border),
+        borderRadius: radius,
       ),
+      child: child,
     );
 
     if (size != null) {

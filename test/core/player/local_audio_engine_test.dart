@@ -16,6 +16,7 @@ class _FakeBackend implements LocalAudioBackend {
   final completedCtrl = StreamController<void>.broadcast();
   final noisyCtrl = StreamController<void>.broadcast();
   final playingCtrl = StreamController<bool>.broadcast();
+  final interruptionCtrl = StreamController<bool>.broadcast();
 
   @override
   Future<void> setUrl(String url) async {
@@ -102,10 +103,14 @@ class _FakeBackend implements LocalAudioBackend {
   Stream<bool> get onPlayingChanged => playingCtrl.stream;
 
   @override
+  Stream<bool> get onInterruptionPaused => interruptionCtrl.stream;
+
+  @override
   Future<void> dispose() async {
     await completedCtrl.close();
     await noisyCtrl.close();
     await playingCtrl.close();
+    await interruptionCtrl.close();
   }
 }
 
@@ -260,6 +265,54 @@ void main() {
 
       expect(reports.last.state, 'STOPPED');
       expect(reports.last.trackUri, '/media/local/t2.flac');
+
+      await engine.dispose();
+    },
+  );
+
+  test(
+    'syncs OS audio interruption pause and resume with server state reports',
+    () async {
+      final backend = _FakeBackend();
+      final reports = <PlayerStateReport>[];
+      final engine = LocalAudioEngine(
+        resolveUrl: (u) => 'http://192.168.1.10:4320$u',
+        onReportState: (r) async => reports.add(r),
+        backend: backend,
+      );
+
+      await engine.handleCommand(
+        PlayerCommand.fromJson({
+          'id': 'c1',
+          'type': 'set_uri',
+          'media': {
+            'id': 't1',
+            'url': '/media/local/t1.flac',
+            'title': 'Track 1',
+            'artist': 'Artist',
+            'album': 'Album',
+            'mime': 'audio/flac',
+            'durationSec': 180,
+            'seekable': true,
+            'transcoded': false,
+          },
+        }),
+      );
+      await engine.handleCommand(
+        PlayerCommand.fromJson({'id': 'c2', 'type': 'play'}),
+      );
+
+      backend.interruptionCtrl.add(true);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(backend.isPlaying, isFalse);
+      expect(reports.last.state, 'PAUSED_PLAYBACK');
+
+      backend.interruptionCtrl.add(false);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(backend.isPlaying, isTrue);
+      expect(reports.last.state, 'PLAYING');
 
       await engine.dispose();
     },

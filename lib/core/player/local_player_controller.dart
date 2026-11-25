@@ -158,7 +158,10 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
     ref.onDispose(_teardown);
 
     if (client != null && enabled) {
-      Future.microtask(() => _connect(client));
+      Future.microtask(() {
+        if (!ref.mounted) return;
+        _connect(client);
+      });
       return LocalPlayerState(
         enabled: true,
         status: LocalPlayerStatus.connecting,
@@ -245,6 +248,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
   }
 
   Future<void> _connect(TacetClient client) async {
+    if (!ref.mounted) return;
     final gen = ++_generation;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
@@ -365,7 +369,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
       zoneId: zoneId,
       token: token,
       onConnected: () {
-        if (gen != _generation) return;
+        if (!ref.mounted || gen != _generation) return;
         _reconnectAttempt = 0;
         state = state.copyWith(
           zoneId: zoneId,
@@ -378,11 +382,11 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
         }
       },
       onCommand: (cmd) {
-        if (gen != _generation) return;
+        if (!ref.mounted || gen != _generation) return;
         unawaited(_engine?.handleCommand(cmd));
       },
       onReplaced: () {
-        if (gen != _generation) return;
+        if (!ref.mounted || gen != _generation) return;
         _generation++;
         unawaited(_stopConnectionAndAudio());
         state = state.copyWith(
@@ -392,21 +396,21 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
         );
       },
       onError: (err) {
-        if (gen != _generation) return;
+        if (!ref.mounted || gen != _generation) return;
         state = state.copyWith(
           status: LocalPlayerStatus.reconnecting,
           error: err.toString(),
         );
       },
       onDone: () {
-        if (gen != _generation) return;
+        if (!ref.mounted || gen != _generation) return;
         _scheduleReconnect(client, state.error);
       },
     );
   }
 
   void _scheduleReconnect(TacetClient client, String? error) {
-    if (!state.enabled) return;
+    if (!ref.mounted || !state.enabled) return;
     final idx = _reconnectAttempt.clamp(0, _backoffMs.length - 1);
     final delayMs = _backoffMs[idx];
     _reconnectAttempt++;
@@ -416,7 +420,9 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
     );
     _reconnectTimer?.cancel();
     _reconnectTimer = Timer(Duration(milliseconds: delayMs), () {
-      if (state.enabled && ref.read(tacetClientProvider) == client) {
+      if (ref.mounted &&
+          state.enabled &&
+          ref.read(tacetClientProvider) == client) {
         unawaited(_connect(client));
       }
     });

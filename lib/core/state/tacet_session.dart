@@ -94,6 +94,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
         onError: (err) {
           state = state.copyWith(connected: false, lastError: err.toString());
         },
+        onResync: () => resync(),
         onSnapshot: (snap) {
           state = state.copyWith(
             connected: true,
@@ -184,6 +185,20 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     );
   }
 
+  /// Forces a fresh SSE connection to recover from background suspension or
+  /// server `resync` events.
+  void resync() {
+    final sse = _sse;
+    if (sse != null) {
+      sse.reconnect();
+      return;
+    }
+    final client = ref.read(tacetClientProvider);
+    if (client != null) {
+      _startSse(client);
+    }
+  }
+
   String? _resolveSelectedZone(List<ZoneSnapshot> zones, String? current) {
     if (zones.isEmpty) return current;
     if (current != null && zones.any((z) => z.zoneId == current)) {
@@ -198,8 +213,11 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
   ) {
     final idx = state.zones.indexWhere((z) => z.zoneId == zoneId);
     if (idx == -1) return;
+    final existing = state.zones[idx];
+    final updated = transform(existing);
+    if (updated.revision > 0 && updated.revision < existing.revision) return;
     final next = List<ZoneSnapshot>.of(state.zones);
-    next[idx] = transform(next[idx]);
+    next[idx] = updated;
     state = state.copyWith(zones: next);
   }
 
@@ -209,6 +227,8 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     if (idx == -1) {
       next.add(updated);
     } else {
+      final existing = next[idx];
+      if (updated.revision > 0 && updated.revision < existing.revision) return;
       next[idx] = updated;
     }
     state = state.copyWith(zones: next);

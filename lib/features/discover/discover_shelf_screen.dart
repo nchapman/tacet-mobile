@@ -13,8 +13,11 @@ import '../../shared/widgets/album_card.dart';
 
 const _kDiscoverPageSize = 24;
 
-final _heavyRotationFullProvider = FutureProvider<List<Album>>((ref) async {
+final _heavyRotationFullProvider = FutureProvider.autoDispose<List<Album>>((
+  ref,
+) async {
   final client = ref.watch(tacetClientProvider);
+  ref.watch(tacetSessionProvider.select((s) => s.libraryStatus?.etag));
   if (client == null) return const [];
   return client.getHeavyRotation(days: 90, limit: 48);
 });

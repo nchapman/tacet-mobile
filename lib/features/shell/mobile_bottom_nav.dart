@@ -70,17 +70,18 @@ class _BottomNavButton extends StatelessWidget {
   final bool active;
   final VoidCallback onTap;
 
+  static final _style = BoxStyler()
+      .alignment(.center)
+      .borderRadius(.all(TacetTokens.radiusMd()))
+      .onPressed(.scale(0.94))
+      .animate(.easeOut(const Duration(milliseconds: 110)));
+
   @override
   Widget build(BuildContext context) {
     final color = active ? TacetColors.foreground : TacetColors.mutedForeground;
-    final style = BoxStyler()
-        .alignment(.center)
-        .borderRadius(.all(TacetTokens.radiusMd()))
-        .onPressed(.scale(0.94))
-        .animate(.easeOut(const Duration(milliseconds: 110)));
 
     return PressableBox(
-      style: style,
+      style: _style,
       onPress: onTap,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,

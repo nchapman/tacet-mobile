@@ -7,19 +7,20 @@ import '../../core/api/models.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
+import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../shared/widgets/album_art.dart';
 import '../../shared/widgets/page_header.dart';
 
-final _artistsProvider = FutureProvider<PagedResponse<ArtistSummary>>((
-  ref,
-) async {
-  final client = ref.watch(tacetClientProvider);
-  if (client == null) {
-    return const PagedResponse(items: [], total: 0, limit: 0, offset: 0);
-  }
-  return client.listLibraryArtists(limit: 500);
-});
+final _artistsProvider =
+    FutureProvider.autoDispose<PagedResponse<ArtistSummary>>((ref) async {
+      final client = ref.watch(tacetClientProvider);
+      ref.watch(tacetSessionProvider.select((s) => s.libraryStatus?.etag));
+      if (client == null) {
+        return const PagedResponse(items: [], total: 0, limit: 0, offset: 0);
+      }
+      return client.listLibraryArtists(limit: 500);
+    });
 
 class ArtistsScreen extends ConsumerWidget {
   const ArtistsScreen({super.key});

@@ -75,17 +75,26 @@ class TacetSlider extends StatelessWidget {
   final bool compact;
   final String? semanticLabel;
 
+  static final _regularStyle = SliderStyler()
+      .trackThickness(4)
+      .rangeThickness(4)
+      .thumbSize(const Size(14, 14))
+      .thumbColor(TacetTokens.primary())
+      .trackColor(const Color(0x24FFFFFF)) // white/[0.14]
+      .rangeColor(const Color(0xD9FFFFFF)); // white/85
+
+  static final _compactStyle = SliderStyler()
+      .trackThickness(3)
+      .rangeThickness(3)
+      .thumbSize(const Size(11, 11))
+      .thumbColor(TacetTokens.primary())
+      .trackColor(const Color(0x24FFFFFF))
+      .rangeColor(const Color(0xD9FFFFFF));
+
   @override
   Widget build(BuildContext context) {
     final safeMax = max > min ? max : min + 1;
     final clamped = value.clamp(min, safeMax);
-    final style = SliderStyler()
-        .trackThickness(compact ? 3 : 4)
-        .rangeThickness(compact ? 3 : 4)
-        .thumbSize(compact ? const Size(11, 11) : const Size(14, 14))
-        .thumbColor(TacetTokens.primary())
-        .trackColor(const Color(0x24FFFFFF)) // white/[0.14]
-        .rangeColor(const Color(0xD9FFFFFF)); // white/85
 
     return RemixSlider(
       value: clamped,
@@ -96,7 +105,7 @@ class TacetSlider extends StatelessWidget {
       onChanged: onChanged,
       onChangeStart: onChangeStart,
       onChangeEnd: onChangeEnd,
-      style: style,
+      style: compact ? _compactStyle : _regularStyle,
     );
   }
 }
@@ -114,14 +123,22 @@ class TacetProgress extends StatelessWidget {
   final double height;
   final Color? indicatorColor;
 
+  static final _defaultStyle = ProgressStyler()
+      .height(2)
+      .trackColor(const Color(0x00000000))
+      .indicatorColor(TacetTokens.emerald());
+
   @override
   Widget build(BuildContext context) {
+    final style = (height == 2 && indicatorColor == null)
+        ? _defaultStyle
+        : ProgressStyler()
+              .height(height)
+              .trackColor(const Color(0x00000000))
+              .indicatorColor(indicatorColor ?? TacetTokens.emerald());
     return RemixProgress(
       value: value.clamp(0.0, 1.0),
-      style: ProgressStyler()
-          .height(height)
-          .trackColor(const Color(0x00000000))
-          .indicatorColor(indicatorColor ?? TacetTokens.emerald()),
+      style: style,
     );
   }
 }
@@ -132,14 +149,15 @@ class TacetDivider extends StatelessWidget {
 
   final double verticalMargin;
 
+  static final _baseStyle = DividerStyler()
+      .thickness(1)
+      .color(TacetTokens.border());
+
   @override
   Widget build(BuildContext context) {
-    var style = DividerStyler()
-        .thickness(1)
-        .color(TacetTokens.border());
-    if (verticalMargin > 0) {
-      style = style.margin(.symmetric(vertical: verticalMargin));
-    }
+    final style = verticalMargin > 0
+        ? _baseStyle.margin(.symmetric(vertical: verticalMargin))
+        : _baseStyle;
     return RemixDivider(style: style);
   }
 }

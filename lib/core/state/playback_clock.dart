@@ -153,17 +153,75 @@ int _parseIsoMs(String iso) {
 class PlaybackClockNotifier extends Notifier<double> {
   PlaybackClockState? _clock;
   Timer? _timer;
+  bool _backgroundPaused = false;
+
+  void _ensureTimer() {
+    final current = _clock;
+    if (_backgroundPaused || current == null || !current.playing) {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    _timer ??= Timer.periodic(const Duration(milliseconds: 250), (_) {
+      final c = _clock;
+      if (c == null || !c.playing) return;
+      final next = tickPlaybackClock(c, DateTime.now().millisecondsSinceEpoch);
+      _clock = next;
+      state = next.displayPos;
+    });
+  }
+
+  /// Pauses the 250ms UI ticker while the app is backgrounded.
+  void pauseTicking() {
+    _backgroundPaused = true;
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  /// Resumes ticking on foreground resume and catches up monotonically.
+  void resumeTicking() {
+    if (!_backgroundPaused) return;
+    _backgroundPaused = false;
+    final current = _clock;
+    if (current != null && current.playing) {
+      final next = tickPlaybackClock(
+        current,
+        DateTime.now().millisecondsSinceEpoch,
+      );
+      _clock = next;
+      state = next.displayPos;
+    }
+    _ensureTimer();
+  }
 
   @override
   double build() {
-    final zone = ref.watch(tacetSessionProvider.select((s) => s.activeZone));
+    // Select only the timing-relevant fields as a value-equal Record so
+    // volume, mute, shuffle, repeat, or queue edits never rebuild the clock.
+    final snap = ref.watch(
+      tacetSessionProvider.select((s) {
+        final z = s.activeZone;
+        if (z == null) return null;
+        return (
+          zoneId: z.zoneId,
+          playing: z.state == PlaybackState.playing,
+          positionSec: z.positionSec,
+          positionUpdatedAt: z.positionUpdatedAt,
+          durationSec: z.durationSec > 0
+              ? z.durationSec
+              : (z.currentTrack?.durationSec ?? 0),
+          trackKey:
+              z.currentItemId ?? z.currentTrack?.id ?? 'idx:${z.currentIndex}',
+        );
+      }),
+    );
 
     ref.onDispose(() {
       _timer?.cancel();
       _timer = null;
     });
 
-    if (zone == null) {
+    if (snap == null) {
       _clock = null;
       _timer?.cancel();
       _timer = null;
@@ -171,42 +229,18 @@ class PlaybackClockNotifier extends Notifier<double> {
     }
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final playing = zone.state == PlaybackState.playing;
-    final trackKey =
-        zone.currentItemId ??
-        zone.currentTrack?.id ??
-        'idx:${zone.currentIndex}';
-    final duration = zone.durationSec > 0
-        ? zone.durationSec
-        : (zone.currentTrack?.durationSec ?? 0);
-
     _clock = syncPlaybackClock(
       _clock,
-      zoneId: zone.zoneId,
-      trackKey: trackKey,
-      playing: playing,
-      serverPosSec: zone.positionSec,
-      positionUpdatedAtMs: _parseIsoMs(zone.positionUpdatedAt),
-      durationSec: duration,
+      zoneId: snap.zoneId,
+      trackKey: snap.trackKey,
+      playing: snap.playing,
+      serverPosSec: snap.positionSec,
+      positionUpdatedAtMs: _parseIsoMs(snap.positionUpdatedAt),
+      durationSec: snap.durationSec,
       nowMs: nowMs,
     );
 
-    if (playing) {
-      _timer ??= Timer.periodic(const Duration(milliseconds: 250), (_) {
-        final current = _clock;
-        if (current == null || !current.playing) return;
-        final next = tickPlaybackClock(
-          current,
-          DateTime.now().millisecondsSinceEpoch,
-        );
-        _clock = next;
-        state = next.displayPos;
-      });
-    } else {
-      _timer?.cancel();
-      _timer = null;
-    }
-
+    _ensureTimer();
     return _clock!.displayPos;
   }
 }

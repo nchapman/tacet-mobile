@@ -693,7 +693,8 @@ class TacetClient {
       method: 'POST',
       body: {'provider': provider, 'externalId': externalId},
     );
-    cache.markStaleByPrefix('/api/v1/library');
+    cache.invalidateByPrefix('/api/v1/library');
+    cache.invalidateByPrefix('/api/v1/qobuz/album');
     return Album.fromJson(json);
   }
 
@@ -702,7 +703,8 @@ class TacetClient {
       '/api/v1/library/remote/albums/${Uri.encodeComponent(id)}',
       method: 'DELETE',
     );
-    cache.markStaleByPrefix('/api/v1/library');
+    cache.invalidateByPrefix('/api/v1/library');
+    cache.invalidateByPrefix('/api/v1/qobuz/album');
   }
 
   Future<Track> addRemoteTrack(String provider, String externalId) async {
@@ -711,7 +713,7 @@ class TacetClient {
       method: 'POST',
       body: {'provider': provider, 'externalId': externalId},
     );
-    cache.markStaleByPrefix('/api/v1/library');
+    cache.invalidateByPrefix('/api/v1/library');
     return Track.fromJson(json);
   }
 
@@ -720,7 +722,7 @@ class TacetClient {
       '/api/v1/library/albums/${Uri.encodeComponent(albumId)}/primary',
       method: 'POST',
     );
-    cache.markStaleByPrefix('/api/v1/library');
+    cache.invalidateByPrefix('/api/v1/library');
     return Album.fromJson(json);
   }
 

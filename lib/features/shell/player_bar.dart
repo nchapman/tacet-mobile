@@ -20,20 +20,28 @@ class MobileMiniPlayer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final session = ref.watch(tacetSessionProvider);
-    final livePos = ref.watch(playbackPositionProvider);
-    final zone = session.activeZone;
-    final track = zone?.currentTrack;
-    if (track == null) return const SizedBox.shrink();
+    final snap = ref.watch(
+      tacetSessionProvider.select((s) {
+        final zone = s.activeZone;
+        final track = zone?.currentTrack;
+        if (track == null) return null;
+        return (
+          hasZone: zone != null,
+          rendererName: zone?.renderer.name,
+          isPlaying: zone?.state == PlaybackState.playing,
+          title: track.title,
+          artist: track.artist,
+          artworkUrl: track.artworkUrl,
+          duration: zone?.durationSec ?? track.durationSec,
+        );
+      }),
+    );
+    if (snap == null) return const SizedBox.shrink();
 
-    final isPlaying = zone?.state == PlaybackState.playing;
     final notifier = ref.read(tacetSessionProvider.notifier);
-
-    final duration = zone?.durationSec ?? track.durationSec;
-    final progress = duration > 0 ? (livePos / duration).clamp(0.0, 1.0) : 0.0;
-    final subtitle = zone != null
-        ? '${track.artist} · ${zone.renderer.name}'
-        : track.artist;
+    final subtitle = snap.rendererName != null
+        ? '${snap.artist} · ${snap.rendererName}'
+        : snap.artist;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 3),
@@ -55,7 +63,7 @@ class MobileMiniPlayer extends ConsumerWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (progress > 0) TacetProgress(value: progress, height: 2),
+                    _MiniPlayerProgressBar(duration: snap.duration),
                     SizedBox(
                       height: 60,
                       child: Padding(
@@ -63,7 +71,7 @@ class MobileMiniPlayer extends ConsumerWidget {
                         child: Row(
                           children: [
                             AlbumArt(
-                              artworkUrl: track.artworkUrl,
+                              artworkUrl: snap.artworkUrl,
                               size: 42,
                               borderRadius: TacetRadius.sm,
                             ),
@@ -74,7 +82,7 @@ class MobileMiniPlayer extends ConsumerWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    track.title,
+                                    snap.title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -100,25 +108,25 @@ class MobileMiniPlayer extends ConsumerWidget {
                               icon: LucideIcons.speaker,
                               semanticLabel: 'Zones',
                               iconSize: 18,
-                              iconColor: zone != null
+                              iconColor: snap.hasZone
                                   ? TacetColors.emerald
                                   : TacetColors.mutedForeground,
                               onPressed: () => showZonePickerSheet(context),
                             ),
                             const SizedBox(width: 2),
                             TacetIconButton.ghost(
-                              icon: isPlaying
+                              icon: snap.isPlaying
                                   ? LucideIcons.pause
                                   : LucideIcons.play,
-                              semanticLabel: isPlaying ? 'Pause' : 'Play',
+                              semanticLabel: snap.isPlaying ? 'Pause' : 'Play',
                               iconSize: 20,
-                              iconColor: zone != null
+                              iconColor: snap.hasZone
                                   ? TacetColors.foreground
                                   : TacetColors.mutedForeground,
-                              onPressed: zone == null
+                              onPressed: !snap.hasZone
                                   ? null
                                   : () => notifier.transport(
-                                      isPlaying
+                                      snap.isPlaying
                                           ? TransportAction.pause
                                           : TransportAction.play,
                                     ),
@@ -138,6 +146,23 @@ class MobileMiniPlayer extends ConsumerWidget {
   }
 }
 
+/// Isolated 4Hz leaf widget so [MobileMiniPlayer] and its [BackdropFilter]
+/// do not rebuild on every playback tick.
+class _MiniPlayerProgressBar extends ConsumerWidget {
+  const _MiniPlayerProgressBar({required this.duration});
+
+  final double duration;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (duration <= 0) return const SizedBox.shrink();
+    final livePos = ref.watch(playbackPositionProvider);
+    final progress = (livePos / duration).clamp(0.0, 1.0);
+    if (progress <= 0) return const SizedBox.shrink();
+    return RepaintBoundary(child: TacetProgress(value: progress, height: 2));
+  }
+}
+
 /// Full-width tablet/desktop bottom player bar mirroring `web/src/components/PlayerBar.tsx`.
 class DesktopPlayerBar extends ConsumerStatefulWidget {
   const DesktopPlayerBar({
@@ -154,26 +179,34 @@ class DesktopPlayerBar extends ConsumerStatefulWidget {
 }
 
 class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
-  double? _draggingSeek;
   double? _draggingVolume;
 
   @override
   Widget build(BuildContext context) {
-    final session = ref.watch(tacetSessionProvider);
-    final livePos = ref.watch(playbackPositionProvider);
-    final zone = session.activeZone;
-    final track = zone?.currentTrack;
-    final isPlaying = zone?.state == PlaybackState.playing;
+    final snap = ref.watch(
+      tacetSessionProvider.select((s) {
+        final z = s.activeZone;
+        final t = z?.currentTrack;
+        return (
+          hasZone: z != null,
+          rendererName: z?.renderer.name,
+          hasVolume: z?.renderer.hasVolume ?? false,
+          muted: z?.muted ?? false,
+          volume: z?.volume ?? 0,
+          shuffle: z?.shuffle ?? false,
+          repeat: z?.repeat ?? PlaybackRepeatMode.off,
+          isPlaying: z?.state == PlaybackState.playing,
+          artworkUrl: t?.artworkUrl,
+          title: t?.title,
+          artist: t?.artist,
+          duration: (z?.durationSec ?? t?.durationSec ?? 0).clamp(
+            0.0,
+            double.infinity,
+          ),
+        );
+      }),
+    );
     final notifier = ref.read(tacetSessionProvider.notifier);
-
-    final duration = (zone?.durationSec ?? track?.durationSec ?? 0).clamp(
-      0.0,
-      double.infinity,
-    );
-    final effectivePos = (_draggingSeek ?? livePos).clamp(
-      0.0,
-      duration > 0 ? duration : 1.0,
-    );
 
     final width = MediaQuery.sizeOf(context).width;
     final showInlineVolumeSlider = width >= 980;
@@ -199,7 +232,7 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                   child: Row(
                     children: [
                       AlbumArt(
-                        artworkUrl: track?.artworkUrl,
+                        artworkUrl: snap.artworkUrl,
                         size: 48,
                         borderRadius: TacetRadius.sm,
                       ),
@@ -210,7 +243,7 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              track?.title ?? 'Nothing Playing',
+                              snap.title ?? 'Nothing Playing',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -221,7 +254,7 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              track?.artist ?? zone?.renderer.name ?? 'No zone',
+                              snap.artist ?? snap.rendererName ?? 'No zone',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -251,13 +284,13 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                           icon: Icon(
                             LucideIcons.shuffle,
                             size: 16,
-                            color: (zone?.shuffle ?? false)
+                            color: snap.shuffle
                                 ? TacetColors.primary
                                 : TacetColors.mutedForeground,
                           ),
-                          onPressed: zone == null
+                          onPressed: !snap.hasZone
                               ? null
-                              : () => notifier.setShuffle(!zone.shuffle),
+                              : () => notifier.setShuffle(!snap.shuffle),
                         ),
                         IconButton(
                           visualDensity: VisualDensity.compact,
@@ -266,7 +299,7 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                             size: 18,
                             color: TacetColors.foreground,
                           ),
-                          onPressed: zone == null
+                          onPressed: !snap.hasZone
                               ? null
                               : () => notifier.transport(TransportAction.prev),
                         ),
@@ -275,10 +308,10 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                           width: 34,
                           height: 34,
                           child: FilledButton(
-                            onPressed: zone == null
+                            onPressed: !snap.hasZone
                                 ? null
                                 : () => notifier.transport(
-                                    isPlaying
+                                    snap.isPlaying
                                         ? TransportAction.pause
                                         : TransportAction.play,
                                   ),
@@ -287,7 +320,9 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                               padding: EdgeInsets.zero,
                             ),
                             child: Icon(
-                              isPlaying ? LucideIcons.pause : LucideIcons.play,
+                              snap.isPlaying
+                                  ? LucideIcons.pause
+                                  : LucideIcons.play,
                               size: 16,
                             ),
                           ),
@@ -300,25 +335,25 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                             size: 18,
                             color: TacetColors.foreground,
                           ),
-                          onPressed: zone == null
+                          onPressed: !snap.hasZone
                               ? null
                               : () => notifier.transport(TransportAction.next),
                         ),
                         IconButton(
                           visualDensity: VisualDensity.compact,
                           icon: Icon(
-                            zone?.repeat == PlaybackRepeatMode.one
+                            snap.repeat == PlaybackRepeatMode.one
                                 ? LucideIcons.repeat1
                                 : LucideIcons.repeat,
                             size: 16,
-                            color: zone?.repeat != PlaybackRepeatMode.off
+                            color: snap.repeat != PlaybackRepeatMode.off
                                 ? TacetColors.primary
                                 : TacetColors.mutedForeground,
                           ),
-                          onPressed: zone == null
+                          onPressed: !snap.hasZone
                               ? null
                               : () {
-                                  final next = switch (zone.repeat) {
+                                  final next = switch (snap.repeat) {
                                     PlaybackRepeatMode.off =>
                                       PlaybackRepeatMode.all,
                                     PlaybackRepeatMode.all =>
@@ -331,41 +366,9 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                         ),
                       ],
                     ),
-                    SizedBox(
-                      height: 22,
-                      child: Row(
-                        children: [
-                          Text(
-                            formatDuration(effectivePos),
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              color: TacetColors.subtleForeground,
-                            ),
-                          ),
-                          Expanded(
-                            child: Slider(
-                              value: duration > 0 ? effectivePos : 0,
-                              max: duration > 0 ? duration : 1,
-                              onChanged: duration > 0
-                                  ? (v) => setState(() => _draggingSeek = v)
-                                  : null,
-                              onChangeEnd: duration > 0
-                                  ? (v) {
-                                      setState(() => _draggingSeek = null);
-                                      notifier.seek(v);
-                                    }
-                                  : null,
-                            ),
-                          ),
-                          Text(
-                            formatDuration(duration),
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              color: TacetColors.subtleForeground,
-                            ),
-                          ),
-                        ],
-                      ),
+                    _DesktopPlaybackScrubber(
+                      duration: snap.duration,
+                      onSeek: notifier.seek,
                     ),
                   ],
                 ),
@@ -387,29 +390,29 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                         onPressed: () => showZonePickerSheet(context),
                         icon: const Icon(LucideIcons.speaker, size: 15),
                         label: Text(
-                          zone?.renderer.name ?? 'Zones',
+                          snap.rendererName ?? 'Zones',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 12),
                         ),
                       ),
                     ),
-                    if (zone != null && zone.renderer.hasVolume) ...[
+                    if (snap.hasZone && snap.hasVolume) ...[
                       IconButton(
                         visualDensity: VisualDensity.compact,
                         icon: Icon(
-                          zone.muted
+                          snap.muted
                               ? LucideIcons.volumeX
                               : LucideIcons.volume2,
                           size: 16,
                         ),
-                        onPressed: () => notifier.setMute(!zone.muted),
+                        onPressed: () => notifier.setMute(!snap.muted),
                       ),
                       if (showInlineVolumeSlider)
                         SizedBox(
                           width: 80,
                           child: Slider(
-                            value: (_draggingVolume ?? zone.volume.toDouble())
+                            value: (_draggingVolume ?? snap.volume.toDouble())
                                 .clamp(0, 100),
                             max: 100,
                             onChanged: (v) =>
@@ -438,6 +441,74 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DesktopPlaybackScrubber extends ConsumerStatefulWidget {
+  const _DesktopPlaybackScrubber({
+    required this.duration,
+    required this.onSeek,
+  });
+
+  final double duration;
+  final Future<void> Function(double seconds) onSeek;
+
+  @override
+  ConsumerState<_DesktopPlaybackScrubber> createState() =>
+      _DesktopPlaybackScrubberState();
+}
+
+class _DesktopPlaybackScrubberState
+    extends ConsumerState<_DesktopPlaybackScrubber> {
+  double? _draggingSeek;
+
+  @override
+  Widget build(BuildContext context) {
+    final livePos = ref.watch(playbackPositionProvider);
+    final duration = widget.duration;
+    final effectivePos = (_draggingSeek ?? livePos).clamp(
+      0.0,
+      duration > 0 ? duration : 1.0,
+    );
+
+    return RepaintBoundary(
+      child: SizedBox(
+        height: 22,
+        child: Row(
+          children: [
+            Text(
+              formatDuration(effectivePos),
+              style: const TextStyle(
+                fontSize: 10.5,
+                color: TacetColors.subtleForeground,
+              ),
+            ),
+            Expanded(
+              child: Slider(
+                value: duration > 0 ? effectivePos : 0,
+                max: duration > 0 ? duration : 1,
+                onChanged: duration > 0
+                    ? (v) => setState(() => _draggingSeek = v)
+                    : null,
+                onChangeEnd: duration > 0
+                    ? (v) {
+                        setState(() => _draggingSeek = null);
+                        widget.onSeek(v);
+                      }
+                    : null,
+              ),
+            ),
+            Text(
+              formatDuration(duration),
+              style: const TextStyle(
+                fontSize: 10.5,
+                color: TacetColors.subtleForeground,
+              ),
+            ),
+          ],
         ),
       ),
     );

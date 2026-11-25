@@ -70,47 +70,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _showConnectRendererDialog(BuildContext context) async {
-    final controller = TextEditingController();
     final url = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: TacetColors.popover,
-        title: const Text('Connect UPnP Renderer'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Enter the device description XML URL when SSDP multicast discovery cannot cross VLANs or Docker networks.',
-              style: TextStyle(
-                fontSize: 13,
-                color: TacetColors.mutedForeground,
-              ),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                hintText: 'http://192.168.1.50:49152/description.xml',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: const Text('Connect'),
-          ),
-        ],
-      ),
+      builder: (_) => const _ConnectRendererDialog(),
     );
-    controller.dispose();
     if (url == null || url.isEmpty || !mounted) return;
     await _runAction(
       () => ref.read(tacetSessionProvider.notifier).connectRenderer(url),
@@ -914,6 +877,60 @@ class _StreamModeOptionCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ConnectRendererDialog extends StatefulWidget {
+  const _ConnectRendererDialog();
+
+  @override
+  State<_ConnectRendererDialog> createState() => _ConnectRendererDialogState();
+}
+
+class _ConnectRendererDialogState extends State<_ConnectRendererDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: TacetColors.popover,
+      title: const Text('Connect UPnP Renderer'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Enter the device description XML URL when SSDP multicast discovery cannot cross VLANs or Docker networks.',
+            style: TextStyle(fontSize: 13, color: TacetColors.mutedForeground),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            keyboardType: TextInputType.url,
+            decoration: const InputDecoration(
+              hintText: 'http://192.168.1.50:49152/description.xml',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('Connect'),
+        ),
+      ],
     );
   }
 }

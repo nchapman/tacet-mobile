@@ -252,30 +252,49 @@ class TacetIconButton extends StatelessWidget {
   final IconButtonStyler? style;
   final _TacetIconButtonVariant _variant;
 
+  static final _baseGhost = IconButtonStyler()
+      .size(36, 36)
+      .iconSize(18)
+      .borderRadius(.all(TacetTokens.radiusPill()))
+      .color(const Color(0x00000000))
+      .iconColor(TacetTokens.foreground())
+      .onHovered(.color(const Color(0x12FFFFFF)))
+      .onPressed(.scale(0.94))
+      .animate(.easeOut(const Duration(milliseconds: 120)));
+
+  static final _baseSubtle = IconButtonStyler()
+      .size(36, 36)
+      .iconSize(16)
+      .borderRadius(.all(TacetTokens.radiusPill()))
+      .color(const Color(0x12FFFFFF))
+      .border(.color(TacetTokens.border()).width(1))
+      .iconColor(TacetTokens.foreground())
+      .onHovered(.color(const Color(0x1FFFFFFF)))
+      .onPressed(.scale(0.94))
+      .animate(.easeOut(const Duration(milliseconds: 120)));
+
+  static final _basePrimary = IconButtonStyler()
+      .size(44, 44)
+      .iconSize(20)
+      .borderRadius(.all(TacetTokens.radiusPill()))
+      .color(TacetTokens.primary())
+      .iconColor(TacetTokens.primaryForeground())
+      .onHovered(.color(const Color(0xE6FFFFFF)))
+      .onPressed(.scale(0.94))
+      .animate(.easeOut(const Duration(milliseconds: 120)));
+
   @override
   Widget build(BuildContext context) {
-    final base = IconButtonStyler()
-        .size(size, size)
-        .iconSize(iconSize)
-        .borderRadius(.all(TacetTokens.radiusPill()))
-        .onPressed(.scale(0.94))
-        .animate(.easeOut(const Duration(milliseconds: 120)));
-
-    var resolved = switch (_variant) {
-      _TacetIconButtonVariant.ghost => base
-          .color(const Color(0x00000000))
-          .iconColor(iconColor ?? TacetTokens.foreground())
-          .onHovered(.color(const Color(0x12FFFFFF))),
-      _TacetIconButtonVariant.subtle => base
-          .color(const Color(0x12FFFFFF))
-          .border(.color(TacetTokens.border()).width(1))
-          .iconColor(iconColor ?? TacetTokens.foreground())
-          .onHovered(.color(const Color(0x1FFFFFFF))),
-      _TacetIconButtonVariant.primary => base
-          .color(TacetTokens.primary())
-          .iconColor(iconColor ?? TacetTokens.primaryForeground())
-          .onHovered(.color(const Color(0xE6FFFFFF))),
+    final (base, defaultSize, defaultIconSize) = switch (_variant) {
+      _TacetIconButtonVariant.ghost => (_baseGhost, 36.0, 18.0),
+      _TacetIconButtonVariant.subtle => (_baseSubtle, 36.0, 16.0),
+      _TacetIconButtonVariant.primary => (_basePrimary, 44.0, 20.0),
     };
+
+    var resolved = base;
+    if (size != defaultSize) resolved = resolved.size(size, size);
+    if (iconSize != defaultIconSize) resolved = resolved.iconSize(iconSize);
+    if (iconColor != null) resolved = resolved.iconColor(iconColor!);
 
     if (style != null) {
       resolved = resolved.merge(style!);

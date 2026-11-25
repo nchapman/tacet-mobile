@@ -118,6 +118,54 @@ class TacetSignalBadge extends StatelessWidget {
   final String? format;
   final bool compact;
 
+  static final _pillRegular = FlexBoxStyler()
+      .row()
+      .mainAxisSize(.min)
+      .crossAxisAlignment(.center)
+      .spacing(8)
+      .padding(.symmetric(horizontal: 10, vertical: 4.5))
+      .color(const Color(0x0DFFFFFF)) // white/[0.05]
+      .borderRadius(.all(TacetTokens.radiusPill()))
+      .border(.color(TacetTokens.border()).width(1));
+
+  static final _pillCompact = FlexBoxStyler()
+      .row()
+      .mainAxisSize(.min)
+      .crossAxisAlignment(.center)
+      .spacing(6)
+      .padding(.symmetric(horizontal: 8, vertical: 3))
+      .color(const Color(0x0DFFFFFF))
+      .borderRadius(.all(TacetTokens.radiusPill()))
+      .border(.color(TacetTokens.border()).width(1));
+
+  static final _srcLocal = TextStyler()
+      .fontSize(11)
+      .fontWeight(.w500)
+      .color(const Color(0xE66EE7B7));
+  static final _srcLocalCompact = _srcLocal.fontSize(10);
+
+  static final _srcQobuz = TextStyler()
+      .fontSize(11)
+      .fontWeight(.w500)
+      .color(const Color(0xE67DD3FC));
+  static final _srcQobuzCompact = _srcQobuz.fontSize(10);
+
+  static final _srcOther = TextStyler()
+      .fontSize(11)
+      .fontWeight(.w500)
+      .color(const Color(0xCCFFFFFF));
+  static final _srcOtherCompact = _srcOther.fontSize(10);
+
+  static final _fmtRegular = TextStyler()
+      .style(TacetTokens.mono.mix())
+      .fontSize(11)
+      .color(const Color(0xBFFFFFFF));
+  static final _fmtCompact = _fmtRegular.fontSize(10);
+
+  static final _divider = BoxStyler()
+      .size(1, 10)
+      .color(const Color(0x26FFFFFF));
+
   @override
   Widget build(BuildContext context) {
     final p = (provider ?? '').trim().toLowerCase();
@@ -132,44 +180,18 @@ class TacetSignalBadge extends StatelessWidget {
 
     if (srcLabel.isEmpty && fmt.isEmpty) return const SizedBox.shrink();
 
-    final pill = FlexBoxStyler()
-        .row()
-        .mainAxisSize(.min)
-        .crossAxisAlignment(.center)
-        .spacing(compact ? 6 : 8)
-        .padding(
-          compact
-              ? .symmetric(horizontal: 8, vertical: 3)
-              : .symmetric(horizontal: 10, vertical: 4.5),
-        )
-        .color(const Color(0x0DFFFFFF)) // white/[0.05]
-        .borderRadius(.all(TacetTokens.radiusPill()))
-        .border(.color(TacetTokens.border()).width(1));
-
-    final srcText = TextStyler()
-        .fontSize(compact ? 10 : 11)
-        .fontWeight(.w500)
-        .color(
-          isLocal
-              ? const Color(0xE66EE7B7)
-              : isQobuz
-              ? const Color(0xE67DD3FC)
-              : const Color(0xCCFFFFFF),
-        );
-
-    final fmtText = TextStyler()
-        .style(TacetTokens.mono.mix())
-        .fontSize(compact ? 10 : 11)
-        .color(const Color(0xBFFFFFFF));
-
-    final divider = BoxStyler()
-        .size(1, 10)
-        .color(const Color(0x26FFFFFF));
+    final pill = compact ? _pillCompact : _pillRegular;
+    final srcText = isLocal
+        ? (compact ? _srcLocalCompact : _srcLocal)
+        : isQobuz
+        ? (compact ? _srcQobuzCompact : _srcQobuz)
+        : (compact ? _srcOtherCompact : _srcOther);
+    final fmtText = compact ? _fmtCompact : _fmtRegular;
 
     return pill(
       children: [
         if (srcLabel.isNotEmpty) srcText(srcLabel),
-        if (srcLabel.isNotEmpty && fmt.isNotEmpty) divider(),
+        if (srcLabel.isNotEmpty && fmt.isNotEmpty) _divider(),
         if (fmt.isNotEmpty) fmtText(fmt),
       ],
     );

@@ -26,11 +26,12 @@ class _HomeData {
   final DiscoverFeed? discover;
 }
 
-final _homeDataProvider = FutureProvider.family<_HomeData, String>((
+final _homeDataProvider = FutureProvider.autoDispose.family<_HomeData, String>((
   ref,
   genreKey,
 ) async {
   final client = ref.watch(tacetClientProvider);
+  ref.watch(tacetSessionProvider.select((s) => s.libraryStatus?.etag));
   if (client == null) {
     return const _HomeData(heavyRotation: [], recentAlbums: []);
   }

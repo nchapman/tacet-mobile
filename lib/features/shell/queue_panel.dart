@@ -14,10 +14,20 @@ class QueuePanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final session = ref.watch(tacetSessionProvider);
+    final snap = ref.watch(
+      tacetSessionProvider.select(
+        (s) => (
+          items: s.activeZone?.queue ?? const [],
+          currentItemId: s.activeZone?.currentItemId,
+        ),
+      ),
+    );
     final notifier = ref.read(tacetSessionProvider.notifier);
-    final zone = session.activeZone;
-    final items = zone?.queue ?? const [];
+    final items = snap.items;
+    final currentItemId = snap.currentItemId;
+    final currentIdx = currentItemId == null
+        ? -1
+        : items.indexWhere((q) => q.itemId == currentItemId);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -94,10 +104,7 @@ class QueuePanel extends ConsumerWidget {
                   },
                   itemBuilder: (context, index) {
                     final item = items[index];
-                    final currentIdx = items.indexWhere(
-                      (q) => q.itemId == zone?.currentItemId,
-                    );
-                    final isCurrent = item.itemId == zone?.currentItemId;
+                    final isCurrent = item.itemId == currentItemId;
                     final isPlayed = currentIdx > 0 && index < currentIdx;
                     final sectionHeader = index == 0 && isPlayed
                         ? 'PLAYED EARLIER'

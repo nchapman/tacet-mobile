@@ -12,12 +12,11 @@ import 'core/state/server_connection.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Size Flutter's decoded-image RAM cache generously for artwork grids.
-  // Combined with bounded memCacheWidth on AlbumArt, this keeps hundreds of
-  // covers hot in memory without flashing placeholders when scrolling back.
+  // Size Flutter's decoded-image RAM cache for smooth artwork grids while
+  // staying well clear of iOS background Jetsam limits during audio playback.
   final imageCache = PaintingBinding.instance.imageCache;
-  imageCache.maximumSize = 1500;
-  imageCache.maximumSizeBytes = 200 << 20; // 200 MiB
+  imageCache.maximumSize = 1000;
+  imageCache.maximumSizeBytes = 100 << 20; // 100 MiB
 
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(

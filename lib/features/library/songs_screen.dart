@@ -157,6 +157,19 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(tacetClientProvider, (prev, next) {
+      if (prev != next && next != null) {
+        _loadInitial(forceRefresh: true);
+      }
+    });
+    ref.listen<String?>(
+      tacetSessionProvider.select((s) => s.libraryStatus?.etag),
+      (prev, next) {
+        if (prev != null && next != null && prev != next) {
+          _loadInitial(forceRefresh: true);
+        }
+      },
+    );
     final genres = ref.watch(_libraryGenresProvider).value ?? const <String>[];
     final currentTrackId = ref.watch(
       tacetSessionProvider.select((s) => s.activeZone?.currentTrack?.id),
