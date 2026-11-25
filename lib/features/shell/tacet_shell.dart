@@ -1,0 +1,112 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/layout/breakpoints.dart';
+import '../../core/state/tacet_session.dart';
+import '../../core/theme/tacet_theme.dart';
+import 'mobile_bottom_nav.dart';
+import 'player_bar.dart';
+import 'queue_panel.dart';
+import 'tacet_sidebar.dart';
+
+class TacetShell extends ConsumerStatefulWidget {
+  const TacetShell({super.key, required this.navigationShell});
+
+  final StatefulNavigationShell navigationShell;
+
+  @override
+  ConsumerState<TacetShell> createState() => _TacetShellState();
+}
+
+class _TacetShellState extends ConsumerState<TacetShell> {
+  bool _queueOpen = false;
+
+  static const _branchOrder = <AppSection>[
+    AppSection.home,
+    AppSection.search,
+    AppSection.albums,
+    AppSection.artists,
+    AppSection.songs,
+    AppSection.settings,
+  ];
+
+  AppSection get _activeSection =>
+      _branchOrder[widget.navigationShell.currentIndex.clamp(
+        0,
+        _branchOrder.length - 1,
+      )];
+
+  void _selectSection(AppSection section) {
+    final index = _branchOrder.indexOf(section);
+    if (index == -1) return;
+    widget.navigationShell.goBranch(
+      index,
+      initialLocation: index == widget.navigationShell.currentIndex,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isTablet = TacetBreakpoints.isTablet(context);
+    final session = ref.watch(tacetSessionProvider);
+
+    if (!isTablet) {
+      return Scaffold(
+        backgroundColor: TacetColors.background,
+        body: widget.navigationShell,
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const MobileMiniPlayer(),
+            MobileBottomNav(
+              activeSection: _activeSection,
+              onSelectSection: _selectSection,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: TacetColors.background,
+      body: Column(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                TacetSidebar(
+                  activeSection: _activeSection,
+                  onSelectSection: _selectSection,
+                  libraryStatus: session.libraryStatus,
+                ),
+                Expanded(child: widget.navigationShell),
+                if (_queueOpen)
+                  Container(
+                    width: TacetBreakpoints.queueDrawerWidth,
+                    decoration: const BoxDecoration(
+                      color: TacetColors.card,
+                      border: Border(
+                        left: BorderSide(color: TacetColors.border),
+                      ),
+                    ),
+                    child: SafeArea(
+                      left: false,
+                      bottom: false,
+                      child: QueuePanel(
+                        onClose: () => setState(() => _queueOpen = false),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          DesktopPlayerBar(
+            queueOpen: _queueOpen,
+            onToggleQueue: () => setState(() => _queueOpen = !_queueOpen),
+          ),
+        ],
+      ),
+    );
+  }
+}

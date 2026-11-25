@@ -1,0 +1,71 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../core/state/server_connection.dart';
+import '../../core/theme/tacet_theme.dart';
+
+class AlbumArt extends ConsumerWidget {
+  const AlbumArt({
+    super.key,
+    required this.artworkUrl,
+    this.size,
+    this.borderRadius = TacetRadius.md,
+    this.placeholderIcon = LucideIcons.disc3,
+  });
+
+  final String? artworkUrl;
+  final double? size;
+  final double borderRadius;
+  final IconData placeholderIcon;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final client = ref.watch(tacetClientProvider);
+    final resolved = client != null
+        ? client.resolveUrl(artworkUrl)
+        : (artworkUrl ?? '');
+
+    final child = resolved.isNotEmpty
+        ? CachedNetworkImage(
+            imageUrl: resolved,
+            fit: BoxFit.cover,
+            placeholder: (_, _) => _Placeholder(icon: placeholderIcon),
+            errorWidget: (_, _, _) => _Placeholder(icon: placeholderIcon),
+          )
+        : _Placeholder(icon: placeholderIcon);
+
+    final clipped = ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: Container(
+        decoration: BoxDecoration(
+          color: TacetColors.card,
+          border: Border.all(color: TacetColors.border),
+          borderRadius: BorderRadius.circular(borderRadius),
+        ),
+        child: child,
+      ),
+    );
+
+    if (size != null) {
+      return SizedBox.square(dimension: size, child: clipped);
+    }
+    return AspectRatio(aspectRatio: 1, child: clipped);
+  }
+}
+
+class _Placeholder extends StatelessWidget {
+  const _Placeholder({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: TacetColors.card,
+      alignment: Alignment.center,
+      child: Icon(icon, color: TacetColors.subtleForeground, size: 28),
+    );
+  }
+}

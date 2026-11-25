@@ -1,0 +1,93 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tacet_mobile/app.dart';
+import 'package:tacet_mobile/core/state/server_connection.dart';
+import 'package:tacet_mobile/core/state/tacet_session.dart';
+import 'package:tacet_mobile/features/shell/mobile_bottom_nav.dart';
+import 'package:tacet_mobile/features/shell/player_bar.dart';
+import 'package:tacet_mobile/features/shell/tacet_sidebar.dart';
+
+class _FakeSessionNotifier extends TacetSessionNotifier {
+  @override
+  TacetSessionState build() => const TacetSessionState(connected: true);
+}
+
+void main() {
+  testWidgets('unconfigured app routes to ServerPickerScreen', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        child: const TacetApp(useGoogleFonts: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Connect to your Tacet server'), findsOneWidget);
+    expect(find.text('Connect'), findsOneWidget);
+  });
+
+  testWidgets('phone viewport renders MobileBottomNav and MobileMiniPlayer', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues({
+      kServerUrlPrefKey: 'http://192.168.1.10:4320',
+    });
+    final prefs = await SharedPreferences.getInstance();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          tacetClientProvider.overrideWithValue(null),
+          tacetSessionProvider.overrideWith(_FakeSessionNotifier.new),
+        ],
+        child: const TacetApp(useGoogleFonts: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MobileBottomNav), findsOneWidget);
+    expect(find.byType(MobileMiniPlayer), findsOneWidget);
+    expect(find.byType(TacetSidebar), findsNothing);
+    expect(find.byType(DesktopPlayerBar), findsNothing);
+  });
+
+  testWidgets('tablet viewport renders TacetSidebar and DesktopPlayerBar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1180, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues({
+      kServerUrlPrefKey: 'http://192.168.1.10:4320',
+    });
+    final prefs = await SharedPreferences.getInstance();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          tacetClientProvider.overrideWithValue(null),
+          tacetSessionProvider.overrideWith(_FakeSessionNotifier.new),
+        ],
+        child: const TacetApp(useGoogleFonts: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TacetSidebar), findsOneWidget);
+    expect(find.byType(DesktopPlayerBar), findsOneWidget);
+    expect(find.byType(MobileBottomNav), findsNothing);
+    expect(find.byType(MobileMiniPlayer), findsNothing);
+  });
+}

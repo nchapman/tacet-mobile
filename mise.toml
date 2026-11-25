@@ -1,0 +1,26 @@
+[tools]
+flutter = "3.50.1"
+
+[tasks.get]
+description = "Install Flutter dependencies"
+run = "flutter pub get"
+
+[tasks.format]
+description = "Format Dart source files"
+run = "dart format ."
+
+[tasks.format-check]
+description = "Check Dart formatting"
+run = "dart format --output=none --set-exit-if-changed lib test"
+
+[tasks.analyze]
+description = "Run Flutter static analysis"
+run = "flutter analyze"
+
+[tasks.test]
+description = "Run Flutter unit and widget tests"
+run = "flutter test"
+
+[tasks.check]
+description = "Run formatting check, static analysis, and tests"
+depends = ["format-check", "analyze", "test"]

@@ -1,0 +1,328 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../api/models.dart';
+import '../api/sse_client.dart';
+import '../api/tacet_client.dart';
+import 'server_connection.dart';
+
+class TacetSessionState {
+  const TacetSessionState({
+    this.connected = false,
+    this.zones = const [],
+    this.selectedZoneId,
+    this.settings,
+    this.qobuzStatus,
+    this.libraryStatus,
+    this.lastError,
+  });
+
+  final bool connected;
+  final List<ZoneSnapshot> zones;
+  final String? selectedZoneId;
+  final TacetSettings? settings;
+  final QobuzStatus? qobuzStatus;
+  final LibraryStatus? libraryStatus;
+  final String? lastError;
+
+  ZoneSnapshot? get activeZone {
+    if (zones.isEmpty) return null;
+    if (selectedZoneId != null) {
+      for (final z in zones) {
+        if (z.zoneId == selectedZoneId) return z;
+      }
+    }
+    return zones.first;
+  }
+
+  TacetSessionState copyWith({
+    bool? connected,
+    List<ZoneSnapshot>? zones,
+    String? selectedZoneId,
+    TacetSettings? settings,
+    QobuzStatus? qobuzStatus,
+    LibraryStatus? libraryStatus,
+    String? lastError,
+    bool clearError = false,
+  }) {
+    return TacetSessionState(
+      connected: connected ?? this.connected,
+      zones: zones ?? this.zones,
+      selectedZoneId: selectedZoneId ?? this.selectedZoneId,
+      settings: settings ?? this.settings,
+      qobuzStatus: qobuzStatus ?? this.qobuzStatus,
+      libraryStatus: libraryStatus ?? this.libraryStatus,
+      lastError: clearError ? null : (lastError ?? this.lastError),
+    );
+  }
+}
+
+class TacetSessionNotifier extends Notifier<TacetSessionState> {
+  SseConnection? _sse;
+
+  @override
+  TacetSessionState build() {
+    final client = ref.watch(tacetClientProvider);
+    final prefs = ref.read(sharedPreferencesProvider);
+    final savedZoneId = prefs.getString(kSelectedZonePrefKey);
+
+    ref.onDispose(() {
+      final conn = _sse;
+      _sse = null;
+      if (conn != null) unawaited(conn.close());
+    });
+
+    if (client == null) {
+      return const TacetSessionState();
+    }
+
+    _startSse(client);
+    return TacetSessionState(selectedZoneId: savedZoneId);
+  }
+
+  void _startSse(TacetClient client) {
+    final existing = _sse;
+    if (existing != null) {
+      unawaited(existing.close());
+    }
+    _sse = client.subscribeEvents(
+      TacetEventHandlers(
+        onOpen: () {
+          state = state.copyWith(connected: true, clearError: true);
+        },
+        onError: (err) {
+          state = state.copyWith(connected: false, lastError: err.toString());
+        },
+        onSnapshot: (snap) {
+          state = state.copyWith(
+            connected: true,
+            zones: snap.zones,
+            settings: snap.settings,
+            qobuzStatus: snap.qobuz,
+            libraryStatus: snap.library,
+            selectedZoneId: _resolveSelectedZone(
+              snap.zones,
+              state.selectedZoneId,
+            ),
+            clearError: true,
+          );
+        },
+        onPlayback: (ev) {
+          _updateZone(
+            ev.zoneId,
+            (z) => z.copyWith(
+              revision: ev.revision,
+              state: ev.state,
+              positionSec: ev.positionSec,
+              positionUpdatedAt: ev.positionUpdatedAt,
+              durationSec: ev.durationSec,
+              currentIndex: ev.currentIndex,
+              currentItemId: ev.currentItemId,
+              currentTrack: ev.currentTrack,
+              clearCurrentTrack: ev.currentTrack == null,
+              audioQuality: ev.audioQuality,
+              activeQuality: ev.activeQuality,
+              shuffle: ev.shuffle,
+              repeat: ev.repeat,
+              gaplessArmed: ev.gaplessArmed,
+              eventsActive: ev.eventsActive,
+            ),
+          );
+        },
+        onVolume: (ev) {
+          _updateZone(
+            ev.zoneId,
+            (z) => z.copyWith(
+              revision: ev.revision,
+              volume: ev.volume,
+              muted: ev.muted,
+            ),
+          );
+        },
+        onQueue: (ev) {
+          _updateZone(
+            ev.zoneId,
+            (z) => z.copyWith(
+              revision: ev.revision,
+              currentIndex: ev.currentIndex,
+              currentItemId: ev.currentItemId,
+              currentTrack: ev.currentTrack,
+              clearCurrentTrack: ev.currentTrack == null,
+              queue: ev.items,
+            ),
+          );
+        },
+        onZonesUpdated: (zones) {
+          state = state.copyWith(
+            zones: zones,
+            selectedZoneId: _resolveSelectedZone(zones, state.selectedZoneId),
+          );
+        },
+        onSettingsUpdated: (settings) {
+          state = state.copyWith(settings: settings);
+        },
+        onQobuzStatus: (qobuz) {
+          state = state.copyWith(qobuzStatus: qobuz);
+        },
+        onLibraryUpdated: (library) {
+          state = state.copyWith(libraryStatus: library);
+        },
+      ),
+    );
+  }
+
+  String? _resolveSelectedZone(List<ZoneSnapshot> zones, String? current) {
+    if (zones.isEmpty) return current;
+    if (current != null && zones.any((z) => z.zoneId == current)) {
+      return current;
+    }
+    return zones.first.zoneId;
+  }
+
+  void _updateZone(
+    String zoneId,
+    ZoneSnapshot Function(ZoneSnapshot) transform,
+  ) {
+    final idx = state.zones.indexWhere((z) => z.zoneId == zoneId);
+    if (idx == -1) return;
+    final next = List<ZoneSnapshot>.of(state.zones);
+    next[idx] = transform(next[idx]);
+    state = state.copyWith(zones: next);
+  }
+
+  void _replaceZone(ZoneSnapshot updated) {
+    final idx = state.zones.indexWhere((z) => z.zoneId == updated.zoneId);
+    final next = List<ZoneSnapshot>.of(state.zones);
+    if (idx == -1) {
+      next.add(updated);
+    } else {
+      next[idx] = updated;
+    }
+    state = state.copyWith(zones: next);
+  }
+
+  Future<void> selectZone(String zoneId) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setString(kSelectedZonePrefKey, zoneId);
+    state = state.copyWith(selectedZoneId: zoneId);
+  }
+
+  Future<void> playSource(QueueSource source, {int startIndex = 0}) async {
+    final client = ref.read(tacetClientProvider);
+    final zone = state.activeZone;
+    if (client == null || zone == null) return;
+    final updated = await client
+        .zone(zone.zoneId)
+        .play(source, startIndex: startIndex);
+    _replaceZone(updated);
+  }
+
+  Future<void> addSource(
+    QueueSource source, {
+    QueuePosition position = QueuePosition.end,
+    bool autoplay = true,
+  }) async {
+    final client = ref.read(tacetClientProvider);
+    final zone = state.activeZone;
+    if (client == null || zone == null) return;
+    final updated = await client
+        .zone(zone.zoneId)
+        .addItems(source, position: position, autoplay: autoplay);
+    _replaceZone(updated);
+  }
+
+  Future<void> transport(TransportAction action) async {
+    final client = ref.read(tacetClientProvider);
+    final zone = state.activeZone;
+    if (client == null || zone == null) return;
+    final updated = await client.zone(zone.zoneId).transport(action);
+    _replaceZone(updated);
+  }
+
+  Future<void> seek(double positionSec) async {
+    final client = ref.read(tacetClientProvider);
+    final zone = state.activeZone;
+    if (client == null || zone == null) return;
+    final updated = await client.zone(zone.zoneId).seek(positionSec);
+    _replaceZone(updated);
+  }
+
+  Future<void> setVolume(int volume) async {
+    final client = ref.read(tacetClientProvider);
+    final zone = state.activeZone;
+    if (client == null || zone == null) return;
+    final updated = await client.zone(zone.zoneId).setVolume(volume);
+    _replaceZone(updated);
+  }
+
+  Future<void> setMute(bool muted) async {
+    final client = ref.read(tacetClientProvider);
+    final zone = state.activeZone;
+    if (client == null || zone == null) return;
+    final updated = await client.zone(zone.zoneId).setMute(muted);
+    _replaceZone(updated);
+  }
+
+  Future<void> setShuffle(bool enabled) async {
+    final client = ref.read(tacetClientProvider);
+    final zone = state.activeZone;
+    if (client == null || zone == null) return;
+    final updated = await client.zone(zone.zoneId).setShuffle(enabled);
+    _replaceZone(updated);
+  }
+
+  Future<void> setRepeat(PlaybackRepeatMode mode) async {
+    final client = ref.read(tacetClientProvider);
+    final zone = state.activeZone;
+    if (client == null || zone == null) return;
+    final updated = await client.zone(zone.zoneId).setRepeat(mode);
+    _replaceZone(updated);
+  }
+
+  Future<void> jumpItem(String itemId) async {
+    final client = ref.read(tacetClientProvider);
+    final zone = state.activeZone;
+    if (client == null || zone == null) return;
+    final updated = await client.zone(zone.zoneId).jump(itemId);
+    _replaceZone(updated);
+  }
+
+  Future<void> removeItem(String itemId) async {
+    final client = ref.read(tacetClientProvider);
+    final zone = state.activeZone;
+    if (client == null || zone == null) return;
+    final updated = await client.zone(zone.zoneId).removeItem(itemId);
+    _replaceZone(updated);
+  }
+
+  Future<void> clearQueue() async {
+    final client = ref.read(tacetClientProvider);
+    final zone = state.activeZone;
+    if (client == null || zone == null) return;
+    final updated = await client.zone(zone.zoneId).clearQueue();
+    _replaceZone(updated);
+  }
+
+  Future<void> discoverZones() async {
+    final client = ref.read(tacetClientProvider);
+    if (client == null) return;
+    final zones = await client.discoverZones();
+    state = state.copyWith(
+      zones: zones,
+      selectedZoneId: _resolveSelectedZone(zones, state.selectedZoneId),
+    );
+  }
+
+  Future<void> rescanLibrary() async {
+    final client = ref.read(tacetClientProvider);
+    if (client == null) return;
+    final status = await client.rescanLibrary();
+    state = state.copyWith(libraryStatus: status);
+  }
+}
+
+final tacetSessionProvider =
+    NotifierProvider<TacetSessionNotifier, TacetSessionState>(
+      TacetSessionNotifier.new,
+    );

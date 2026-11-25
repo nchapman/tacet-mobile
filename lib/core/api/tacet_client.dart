@@ -1,0 +1,558 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+import 'sse_client.dart';
+
+/// Normalizes and validates a Tacet server URL, mirroring
+/// `web/src/lib/serverConnection.ts#normalizeServerUrl`.
+///
+/// Accepts `http://` or `https://` URLs with no userinfo, query, or fragment
+/// and strips trailing slashes. Prepends `http://` if the user omits a scheme
+/// for a LAN host/IP (e.g. `192.168.1.10:4320`).
+String normalizeServerUrl(String raw) {
+  var trimmed = raw.trim();
+  if (trimmed.isEmpty) {
+    throw const FormatException('Enter a server URL.');
+  }
+  if (!trimmed.contains('://')) {
+    trimmed = 'http://$trimmed';
+  }
+  final uri = Uri.tryParse(trimmed);
+  if (uri == null ||
+      (uri.scheme != 'http' && uri.scheme != 'https') ||
+      uri.host.isEmpty) {
+    throw const FormatException(
+      'Enter a valid http:// or https:// server address.',
+    );
+  }
+  if (uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
+    throw const FormatException(
+      'Server URL must not include credentials, query parameters, or fragments.',
+    );
+  }
+
+  final cleanedPath = uri.path.replaceFirst(RegExp(r'/+$'), '');
+  final portSegment = uri.hasPort ? ':${uri.port}' : '';
+  return '${uri.scheme}://${uri.host}$portSegment$cleanedPath';
+}
+
+class TacetEventHandlers {
+  const TacetEventHandlers({
+    this.onSnapshot,
+    this.onPlayback,
+    this.onVolume,
+    this.onQueue,
+    this.onZonesUpdated,
+    this.onSettingsUpdated,
+    this.onQobuzStatus,
+    this.onLibraryUpdated,
+    this.onResync,
+    this.onOpen,
+    this.onError,
+  });
+
+  final void Function(SnapshotEvent event)? onSnapshot;
+  final void Function(PlaybackEvent event)? onPlayback;
+  final void Function(VolumeEvent event)? onVolume;
+  final void Function(QueueEvent event)? onQueue;
+  final void Function(List<ZoneSnapshot> zones)? onZonesUpdated;
+  final void Function(TacetSettings settings)? onSettingsUpdated;
+  final void Function(QobuzStatus status)? onQobuzStatus;
+  final void Function(LibraryStatus status)? onLibraryUpdated;
+  final void Function()? onResync;
+  final void Function()? onOpen;
+  final void Function(Object error)? onError;
+}
+
+class ZoneClient {
+  ZoneClient(this._client, this.zoneId);
+
+  final TacetClient _client;
+  final String zoneId;
+
+  String _zonePath([String suffix = '']) =>
+      '/api/v1/zones/${Uri.encodeComponent(zoneId)}$suffix';
+
+  Future<ZoneSnapshot> get() async {
+    final json = await _client.requestJson(_zonePath());
+    return ZoneSnapshot.fromJson(json);
+  }
+
+  Future<ZoneSnapshot> play(QueueSource source, {int startIndex = 0}) async {
+    final json = await _client.requestJson(
+      _zonePath('/queue'),
+      method: 'PUT',
+      body: {'source': source.toJson(), 'startIndex': startIndex},
+    );
+    return ZoneSnapshot.fromJson(json);
+  }
+
+  Future<ZoneSnapshot> addItems(
+    QueueSource source, {
+    QueuePosition position = QueuePosition.end,
+    bool autoplay = true,
+  }) async {
+    final json = await _client.requestJson(
+      _zonePath('/queue/items'),
+      method: 'POST',
+      body: {
+        'source': source.toJson(),
+        'position': position.name,
+        'autoplay': autoplay,
+      },
+    );
+    return ZoneSnapshot.fromJson(json);
+  }
+
+  Future<ZoneSnapshot> jump(String itemId) async {
+    final json = await _client.requestJson(
+      _zonePath('/queue/jump'),
+      method: 'POST',
+      body: {'itemId': itemId},
+    );
+    return ZoneSnapshot.fromJson(json);
+  }
+
+  Future<ZoneSnapshot> removeItem(String itemId) async {
+    final json = await _client.requestJson(
+      _zonePath('/queue/items/${Uri.encodeComponent(itemId)}'),
+      method: 'DELETE',
+    );
+    return ZoneSnapshot.fromJson(json);
+  }
+
+  Future<ZoneSnapshot> clearQueue() async {
+    final json = await _client.requestJson(
+      _zonePath('/queue'),
+      method: 'DELETE',
+    );
+    return ZoneSnapshot.fromJson(json);
+  }
+
+  Future<ZoneSnapshot> transport(TransportAction action) async {
+    final json = await _client.requestJson(
+      _zonePath('/transport/${action.name}'),
+      method: 'POST',
+    );
+    return ZoneSnapshot.fromJson(json);
+  }
+
+  Future<ZoneSnapshot> seek(double positionSec) async {
+    final clamped = positionSec < 0 ? 0 : positionSec.round();
+    final json = await _client.requestJson(
+      _zonePath('/transport/seek'),
+      method: 'POST',
+      body: {'positionSec': clamped},
+    );
+    return ZoneSnapshot.fromJson(json);
+  }
+
+  Future<ZoneSnapshot> setVolume(int volume) async {
+    final clamped = volume.clamp(0, 100);
+    final json = await _client.requestJson(
+      _zonePath('/volume'),
+      method: 'PUT',
+      body: {'volume': clamped},
+    );
+    return ZoneSnapshot.fromJson(json);
+  }
+
+  Future<ZoneSnapshot> setMute(bool muted) async {
+    final json = await _client.requestJson(
+      _zonePath('/mute'),
+      method: 'PUT',
+      body: {'muted': muted},
+    );
+    return ZoneSnapshot.fromJson(json);
+  }
+
+  Future<ZoneSnapshot> setShuffle(bool enabled) async {
+    final json = await _client.requestJson(
+      _zonePath('/shuffle'),
+      method: 'PUT',
+      body: {'enabled': enabled},
+    );
+    return ZoneSnapshot.fromJson(json);
+  }
+
+  Future<ZoneSnapshot> setRepeat(PlaybackRepeatMode mode) async {
+    final json = await _client.requestJson(
+      _zonePath('/repeat'),
+      method: 'PUT',
+      body: {'mode': mode.name},
+    );
+    return ZoneSnapshot.fromJson(json);
+  }
+}
+
+class TacetClient {
+  TacetClient({
+    required String baseUrl,
+    http.Client? httpClient,
+    this.defaultTimeout = const Duration(seconds: 15),
+  }) : baseUrl = baseUrl.replaceFirst(RegExp(r'/+$'), ''),
+       _httpClient = httpClient ?? http.Client(),
+       _ownsClient = httpClient == null;
+
+  final String baseUrl;
+  final Duration defaultTimeout;
+  final http.Client _httpClient;
+  final bool _ownsClient;
+
+  ZoneClient zone(String zoneId) => ZoneClient(this, zoneId);
+
+  /// Resolves a server-relative path (e.g. `/media/art/local:...`) against
+  /// [baseUrl], leaving absolute `http(s)` URLs untouched.
+  String resolveUrl(String? pathOrUrl) {
+    if (pathOrUrl == null || pathOrUrl.isEmpty) return '';
+    if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) {
+      return pathOrUrl;
+    }
+    if (baseUrl.isEmpty) return pathOrUrl;
+    final normalizedPath = pathOrUrl.startsWith('/')
+        ? pathOrUrl
+        : '/$pathOrUrl';
+    return '$baseUrl$normalizedPath';
+  }
+
+  Uri _buildUri(String path, [Map<String, dynamic>? query]) {
+    final base = Uri.parse('$baseUrl$path');
+    if (query == null || query.isEmpty) return base;
+    final params = <String, String>{};
+    for (final entry in query.entries) {
+      final value = entry.value;
+      if (value == null) continue;
+      final str = value.toString();
+      if (str.isEmpty) continue;
+      params[entry.key] = str;
+    }
+    return params.isEmpty ? base : base.replace(queryParameters: params);
+  }
+
+  Future<Map<String, dynamic>> requestJson(
+    String path, {
+    String method = 'GET',
+    Map<String, dynamic>? query,
+    Object? body,
+    Map<String, String>? headers,
+    Duration? timeout,
+  }) async {
+    final uri = _buildUri(path, query);
+    final req = http.Request(method, uri);
+    if (headers != null) req.headers.addAll(headers);
+    if (body != null) {
+      req.headers.putIfAbsent('Content-Type', () => 'application/json');
+      req.body = jsonEncode(body);
+    }
+
+    final streamed = await _httpClient
+        .send(req)
+        .timeout(timeout ?? defaultTimeout);
+    final response = await http.Response.fromStream(streamed);
+    final text = response.body;
+
+    Object? decoded;
+    Object? decodeErr;
+    if (text.isNotEmpty) {
+      try {
+        decoded = jsonDecode(text);
+      } catch (err) {
+        decodeErr = err;
+      }
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _parseApiError(response.statusCode, decoded, text);
+    }
+
+    if (response.statusCode == 204) {
+      return const {};
+    }
+
+    if (decodeErr != null || decoded is! Map<String, dynamic>) {
+      throw TacetApiException(
+        status: response.statusCode,
+        code: 'INVALID_RESPONSE',
+        message: 'Invalid JSON response from $path',
+        retryable: true,
+      );
+    }
+    return decoded;
+  }
+
+  // System & Settings
+  Future<ServerInfo> info({Duration? timeout}) async {
+    final json = await requestJson('/api/v1/info', timeout: timeout);
+    return ServerInfo.fromJson(json);
+  }
+
+  Future<TacetSettings> getSettings() async {
+    final json = await requestJson('/api/v1/settings');
+    return TacetSettings.fromJson(json);
+  }
+
+  Future<TacetSettings> patchSettings({
+    StreamMode? streamMode,
+    String? qobuzMaxQuality,
+    bool? libraryWatchEnabled,
+    int? libraryScanIntervalMin,
+  }) async {
+    final patch = <String, dynamic>{
+      if (streamMode != null) 'streamMode': streamMode.name,
+      'qobuzMaxQuality': ?qobuzMaxQuality,
+      'libraryWatchEnabled': ?libraryWatchEnabled,
+      'libraryScanIntervalMin': ?libraryScanIntervalMin,
+    };
+    final json = await requestJson(
+      '/api/v1/settings',
+      method: 'PATCH',
+      body: patch,
+    );
+    return TacetSettings.fromJson(json);
+  }
+
+  // Zones
+  Future<List<ZoneSnapshot>> listZones() async {
+    final json = await requestJson('/api/v1/zones');
+    return ((json['zones'] as List<dynamic>?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(ZoneSnapshot.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<List<ZoneSnapshot>> discoverZones() async {
+    final json = await requestJson('/api/v1/zones/discover', method: 'POST');
+    return ((json['zones'] as List<dynamic>?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(ZoneSnapshot.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<ZoneSnapshot> connectZone(String url) async {
+    final json = await requestJson(
+      '/api/v1/zones/connect',
+      method: 'POST',
+      body: {'url': url},
+    );
+    return ZoneSnapshot.fromJson(
+      (json['zone'] as Map<String, dynamic>?) ?? const {},
+    );
+  }
+
+  // Library
+  Future<LibraryStatus> libraryStatus() async {
+    final json = await requestJson('/api/v1/library/status');
+    return LibraryStatus.fromJson(json);
+  }
+
+  Future<PagedResponse<Album>> listLibraryAlbums({
+    String? q,
+    String? source,
+    String? provider,
+    String? artist,
+    String? genre,
+    String? sort,
+    bool? groupVersions,
+    int? limit,
+    int? offset,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/library/albums',
+      query: {
+        'q': q,
+        if (source != null && source != 'all') 'source': source,
+        'provider': provider,
+        'artist': artist,
+        'genre': genre,
+        'sort': sort,
+        if (groupVersions == true) 'groupVersions': 'true',
+        'limit': limit,
+        'offset': offset,
+      },
+    );
+    return PagedResponse.fromJson(json, Album.fromJson);
+  }
+
+  Future<Album> getLibraryAlbum(String id) async {
+    final json = await requestJson(
+      '/api/v1/library/albums/${Uri.encodeComponent(id)}',
+    );
+    return Album.fromJson(json);
+  }
+
+  Future<PagedResponse<Track>> listLibraryTracks({
+    String? q,
+    String? artist,
+    String? albumId,
+    String? sort,
+    String? dir,
+    int? limit,
+    int? offset,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/library/tracks',
+      query: {
+        'q': q,
+        'artist': artist,
+        'albumId': albumId,
+        'sort': sort,
+        'dir': dir,
+        'limit': limit,
+        'offset': offset,
+      },
+    );
+    return PagedResponse.fromJson(json, Track.fromJson);
+  }
+
+  Future<PagedResponse<ArtistSummary>> listLibraryArtists({
+    String? q,
+    int? limit,
+    int? offset,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/library/artists',
+      query: {'q': q, 'limit': limit, 'offset': offset},
+    );
+    return PagedResponse.fromJson(json, ArtistSummary.fromJson);
+  }
+
+  Future<List<Album>> getHeavyRotation({int days = 30, int limit = 20}) async {
+    final json = await requestJson(
+      '/api/v1/library/heavy-rotation',
+      query: {'days': days, 'limit': limit},
+    );
+    return ((json['items'] as List<dynamic>?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(Album.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<LibrarySearchResult> searchLibrary(
+    String query, {
+    int limit = 12,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/library/search',
+      query: {'q': query, 'limit': limit},
+    );
+    return LibrarySearchResult.fromJson(json);
+  }
+
+  Future<LibraryStatus> rescanLibrary({bool wait = false}) async {
+    final json = await requestJson(
+      '/api/v1/library/rescan',
+      method: 'POST',
+      query: wait ? {'wait': 'true'} : null,
+    );
+    return LibraryStatus.fromJson(json);
+  }
+
+  // Discover
+  Future<DiscoverFeed> getDiscover({List<int>? genreIds}) async {
+    final json = await requestJson(
+      '/api/v1/discover',
+      query: {
+        if (genreIds != null && genreIds.isNotEmpty)
+          'genreIds': genreIds.join(','),
+      },
+    );
+    return DiscoverFeed.fromJson(json);
+  }
+
+  // Qobuz
+  Uri qobuzOAuthStartUri() => _buildUri('/api/v1/qobuz/oauth/start');
+
+  Future<QobuzStatus> qobuzStatus() async {
+    final json = await requestJson('/api/v1/qobuz/status');
+    return QobuzStatus.fromJson(json);
+  }
+
+  // Live SSE events
+  SseConnection subscribeEvents(TacetEventHandlers handlers) {
+    final connection = SseConnection(
+      uri: _buildUri('/api/v1/events'),
+      onOpen: handlers.onOpen,
+      onError: handlers.onError,
+      onFrame: (frame) {
+        if (frame.event == 'resync') {
+          handlers.onResync?.call();
+          return;
+        }
+        Map<String, dynamic> data;
+        try {
+          final parsed = jsonDecode(frame.data);
+          if (parsed is! Map<String, dynamic>) {
+            handlers.onResync?.call();
+            return;
+          }
+          data = parsed;
+        } catch (_) {
+          handlers.onResync?.call();
+          return;
+        }
+
+        switch (frame.event) {
+          case 'snapshot':
+            handlers.onSnapshot?.call(SnapshotEvent.fromJson(data));
+          case 'zone.playback':
+            handlers.onPlayback?.call(PlaybackEvent.fromJson(data));
+          case 'zone.volume':
+            handlers.onVolume?.call(VolumeEvent.fromJson(data));
+          case 'zone.queue':
+            handlers.onQueue?.call(QueueEvent.fromJson(data));
+          case 'zones.updated':
+            final zones = ((data['zones'] as List<dynamic>?) ?? const [])
+                .whereType<Map<String, dynamic>>()
+                .map(ZoneSnapshot.fromJson)
+                .toList(growable: false);
+            handlers.onZonesUpdated?.call(zones);
+          case 'settings.updated':
+            handlers.onSettingsUpdated?.call(TacetSettings.fromJson(data));
+          case 'qobuz.status':
+            handlers.onQobuzStatus?.call(QobuzStatus.fromJson(data));
+          case 'library.updated':
+            handlers.onLibraryUpdated?.call(LibraryStatus.fromJson(data));
+        }
+      },
+    );
+    connection.start();
+    return connection;
+  }
+
+  void close() {
+    if (_ownsClient) {
+      _httpClient.close();
+    }
+  }
+}
+
+TacetApiException _parseApiError(int status, Object? decoded, String rawText) {
+  if (decoded is Map<String, dynamic> && decoded.containsKey('error')) {
+    final err = decoded['error'];
+    if (err is Map<String, dynamic>) {
+      return TacetApiException(
+        status: status,
+        code: err['code'] as String? ?? 'HTTP_$status',
+        message: err['message'] as String? ?? 'HTTP $status',
+        retryable: err['retryable'] as bool? ?? false,
+        details: err['details'] as Map<String, dynamic>?,
+      );
+    }
+    if (err is String) {
+      return TacetApiException(
+        status: status,
+        code: 'HTTP_$status',
+        message: err,
+        retryable: status >= 500,
+      );
+    }
+  }
+  return TacetApiException(
+    status: status,
+    code: 'HTTP_$status',
+    message: rawText.trim().isNotEmpty ? rawText.trim() : 'HTTP $status',
+    retryable: status >= 500,
+  );
+}

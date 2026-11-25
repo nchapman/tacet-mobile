@@ -1,0 +1,93 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../core/theme/tacet_theme.dart';
+import 'tacet_sidebar.dart';
+
+class MobileBottomNav extends StatelessWidget {
+  const MobileBottomNav({
+    super.key,
+    required this.activeSection,
+    required this.onSelectSection,
+  });
+
+  final AppSection activeSection;
+  final ValueChanged<AppSection> onSelectSection;
+
+  static const _items = <(AppSection, String, IconData)>[
+    (AppSection.home, 'Home', LucideIcons.house),
+    (AppSection.search, 'Search', LucideIcons.search),
+    (AppSection.albums, 'Albums', LucideIcons.disc3),
+    (AppSection.artists, 'Artists', LucideIcons.users),
+    (AppSection.settings, 'Settings', LucideIcons.settings),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Color(0xD909090B),
+        border: Border(top: BorderSide(color: TacetColors.border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 60,
+          child: Row(
+            children: [
+              for (final (section, label, icon) in _items)
+                Expanded(
+                  child: _BottomNavButton(
+                    icon: icon,
+                    label: label,
+                    active:
+                        activeSection == section ||
+                        (section == AppSection.albums &&
+                            activeSection == AppSection.songs),
+                    onTap: () => onSelectSection(section),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomNavButton extends StatelessWidget {
+  const _BottomNavButton({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = active ? TacetColors.foreground : TacetColors.mutedForeground;
+    return InkWell(
+      onTap: onTap,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 20, color: active ? TacetColors.primary : color),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w500,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
