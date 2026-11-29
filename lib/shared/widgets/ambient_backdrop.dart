@@ -126,15 +126,11 @@ class _AmbientBackdropState extends ConsumerState<AmbientBackdrop>
     }
   }
 
-  bool get _isRouteTransitioning =>
-      _routeAnimation != null &&
-      _routeAnimation!.status != AnimationStatus.completed;
-
   void _handleRouteStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed && _deferredUrl != null) {
       final url = _deferredUrl!;
       _deferredUrl = null;
-      _applyArtwork(url);
+      _startExtraction(url);
     }
   }
 
@@ -165,34 +161,10 @@ class _AmbientBackdropState extends ConsumerState<AmbientBackdrop>
     });
   }
 
-  void _applyArtwork(String resolvedUrl) {
-    _hasInitialPalette = true;
-    if (resolvedUrl.isEmpty) {
-      _transitionTo(UltraBlurPalette.defaultPalette);
-      return;
-    }
-
-    final cached = getCachedUltraBlurPalette(resolvedUrl);
-    if (cached != null) {
-      _transitionTo(cached);
-      return;
-    }
-
-    _startExtraction(resolvedUrl);
-  }
-
   void _syncArtwork(String resolvedUrl) {
     if (resolvedUrl == _lastResolvedUrl) return;
     _lastResolvedUrl = resolvedUrl;
     _deferredUrl = null;
-
-    if (_isRouteTransitioning) {
-      // Wait until the route transition finishes before extracting or fading
-      // the UltraBlur background so the slide animation stays at full frame
-      // rate and the ambient color blooms in smoothly once the screen lands.
-      _deferredUrl = resolvedUrl;
-      return;
-    }
 
     if (resolvedUrl.isEmpty) {
       if (!_hasInitialPalette) {
@@ -202,7 +174,6 @@ class _AmbientBackdropState extends ConsumerState<AmbientBackdrop>
         return;
       }
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _lastResolvedUrl != resolvedUrl) return;
         _transitionTo(UltraBlurPalette.defaultPalette);
       });
       return;
@@ -211,6 +182,8 @@ class _AmbientBackdropState extends ConsumerState<AmbientBackdrop>
     final cached = getCachedUltraBlurPalette(resolvedUrl);
     if (cached != null) {
       if (!_hasInitialPalette) {
+        // Snap immediately on frame 0 when palette is already cached, avoiding
+        // a 700ms 4-gradient repaint animation during route transitions.
         _hasInitialPalette = true;
         _fromPalette = cached;
         _toPalette = cached;
@@ -218,13 +191,18 @@ class _AmbientBackdropState extends ConsumerState<AmbientBackdrop>
         return;
       }
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _lastResolvedUrl != resolvedUrl) return;
         _transitionTo(cached);
       });
       return;
     }
 
     _hasInitialPalette = true;
+    // Defer uncached image decode + Isolate extraction until any active push
+    // transition finishes so route animations stay locked at 60/120fps.
+    if (_routeAnimation?.status == AnimationStatus.forward) {
+      _deferredUrl = resolvedUrl;
+      return;
+    }
     _startExtraction(resolvedUrl);
   }
 
