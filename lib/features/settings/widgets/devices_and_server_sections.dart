@@ -1,0 +1,226 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/player/local_player_controller.dart';
+import '../../../core/state/server_connection.dart';
+import '../../../core/state/tacet_session.dart';
+import '../../../core/theme/tacet_theme.dart';
+import '../../../shared/ui/ui.dart';
+import 'settings_primitives.dart';
+
+/// Playback Devices card (on-device player toggle + network zone discovery &
+/// manual UPnP URL connect).
+class PlaybackDevicesSection extends ConsumerWidget {
+  const PlaybackDevicesSection({super.key, required this.runAction});
+
+  final SettingsActionRunner runAction;
+
+  Future<void> _showConnectRendererDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final url = await showDialog<String>(
+      context: context,
+      builder: (_) => const ConnectRendererDialog(),
+    );
+    if (url == null || url.isEmpty || !context.mounted) return;
+    await runAction(
+      () => ref.read(tacetSessionProvider.notifier).connectRenderer(url),
+      successMessage: 'Connected renderer.',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(tacetSessionProvider);
+    final localPlayer = ref.watch(localPlayerProvider);
+    final notifier = ref.read(tacetSessionProvider.notifier);
+
+    return TacetCard.glass(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const TacetIconBadge(
+                icon: LucideIcons.speaker,
+                color: TacetColors.violet,
+                size: 40,
+                iconSize: 19,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Playback Devices',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: TacetColors.foreground,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${session.zones.length} ${session.zones.length == 1 ? 'zone' : 'zones'} available · monitored automatically',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: TacetColors.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SettingsToggleRow(
+            title: localPlayer.name,
+            subtitle: switch (localPlayer.status) {
+              LocalPlayerStatus.connected => 'On-device player · Connected',
+              LocalPlayerStatus.connecting => 'On-device player · Connecting…',
+              LocalPlayerStatus.reconnecting =>
+                'On-device player · Reconnecting…',
+              LocalPlayerStatus.error =>
+                localPlayer.error ?? 'Connection error',
+              LocalPlayerStatus.disabled =>
+                'Enable to play music directly on this device',
+            },
+            value: localPlayer.enabled,
+            onChanged: (v) {
+              final lp = ref.read(localPlayerProvider.notifier);
+              if (v) {
+                lp.enable(selectAfter: true);
+              } else {
+                lp.disable();
+              }
+            },
+          ),
+          const TacetDivider(verticalMargin: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              TacetButton.subtle(
+                leadingIcon: LucideIcons.radar,
+                label: 'Scan Network',
+                compact: true,
+                onPressed: notifier.discoverZones,
+              ),
+              TacetButton.subtle(
+                leadingIcon: LucideIcons.plus,
+                label: 'Connect URL',
+                compact: true,
+                onPressed: () => _showConnectRendererDialog(context, ref),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (session.zones.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'No playback devices found on the network yet. Tap Scan Network or Connect URL to add one.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: TacetColors.mutedForeground,
+                ),
+              ),
+            )
+          else
+            for (final zone in session.zones)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: Icon(
+                  zone.zoneId == localPlayer.zoneId
+                      ? LucideIcons.smartphone
+                      : LucideIcons.speaker,
+                  size: 17,
+                  color: zone.zoneId == session.activeZone?.zoneId
+                      ? TacetColors.emerald
+                      : TacetColors.mutedForeground,
+                ),
+                title: Text(zone.renderer.name),
+                subtitle: Text(
+                  zone.renderer.model ?? zone.renderer.host,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: TacetColors.mutedForeground,
+                  ),
+                ),
+                trailing: zone.zoneId == session.activeZone?.zoneId
+                    ? const Icon(
+                        LucideIcons.check,
+                        size: 16,
+                        color: TacetColors.emerald,
+                      )
+                    : null,
+                onTap: () => notifier.selectZone(zone.zoneId),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Mobile-specific Server Connection card with Switch action.
+class ServerConnectionSection extends ConsumerWidget {
+  const ServerConnectionSection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final conn = ref.watch(serverConnectionProvider);
+    final connected = ref.watch(
+      tacetSessionProvider.select((s) => s.connected),
+    );
+
+    return TacetCard.glass(
+      child: Row(
+        children: [
+          TacetIconBadge(
+            icon: LucideIcons.server,
+            color: connected ? TacetColors.emerald : TacetColors.amber,
+            size: 40,
+            iconSize: 19,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  conn.serverUrl ?? 'Not connected',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: TacetColors.foreground,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  connected ? 'Live SSE connected' : 'Reconnecting to server…',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: TacetColors.mutedForeground,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          TacetButton.subtle(
+            label: 'Switch',
+            compact: true,
+            onPressed: () =>
+                ref.read(serverConnectionProvider.notifier).disconnect(),
+          ),
+        ],
+      ),
+    );
+  }
+}
