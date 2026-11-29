@@ -38,7 +38,7 @@ class HeavyRotationScreen extends ConsumerWidget {
     final cols = TacetBreakpoints.albumGridColumns(contentWidth);
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: TacetColors.background,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -266,7 +266,7 @@ class _DiscoverShelfScreenState extends ConsumerState<DiscoverShelfScreen> {
     final title = _title ?? widget.slug;
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: TacetColors.background,
       body: SafeArea(
         bottom: false,
         child: Column(
