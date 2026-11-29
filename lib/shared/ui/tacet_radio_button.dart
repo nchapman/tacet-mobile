@@ -16,38 +16,34 @@ Future<void> triggerRadioStation(
   required String id,
   String? fallbackLabel,
 }) async {
+  // Capture notifiers before awaiting so navigating away mid-request never
+  // uses a disposed WidgetRef.
+  final session = ref.read(tacetSessionProvider.notifier);
+  final toast = ref.read(tacetToastProvider.notifier);
   try {
-    final station = await ref
-        .read(tacetSessionProvider.notifier)
-        .startRadio(kind: kind, id: id);
+    final station = await session.startRadio(kind: kind, id: id);
     if (station == null) {
-      ref
-          .read(tacetToastProvider.notifier)
-          .show(
-            'No active speaker selected',
-            detail: 'Select a playback device to start Radio.',
-            tone: TacetToastTone.error,
-          );
+      toast.show(
+        'No active speaker selected',
+        detail: 'Select a playback device to start Radio.',
+        tone: TacetToastTone.error,
+      );
       return;
     }
     final label = station.seedLabel.isNotEmpty
         ? station.seedLabel
         : (fallbackLabel ?? '');
-    ref
-        .read(tacetToastProvider.notifier)
-        .show(
-          label.isNotEmpty ? 'Radio Started — $label' : 'Radio Started',
-          detail: '${station.trackCount} tracks queued',
-          tone: TacetToastTone.radio,
-        );
+    toast.show(
+      label.isNotEmpty ? 'Radio Started — $label' : 'Radio Started',
+      detail: '${station.trackCount} tracks queued',
+      tone: TacetToastTone.radio,
+    );
   } catch (err) {
-    ref
-        .read(tacetToastProvider.notifier)
-        .show(
-          'Could not start Radio',
-          detail: err.toString(),
-          tone: TacetToastTone.error,
-        );
+    toast.show(
+      'Could not start Radio',
+      detail: err.toString(),
+      tone: TacetToastTone.error,
+    );
   }
 }
 

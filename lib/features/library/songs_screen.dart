@@ -107,6 +107,7 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
         forceRefresh: forceRefresh,
         onRevalidated: (fresh) {
           if (!mounted || reqId != _requestId) return;
+          if (_items.length > _kSongsPageSize) return;
           setState(() {
             _items
               ..clear()

@@ -94,45 +94,25 @@ class SignalPathTrigger extends StatelessWidget {
         ) ??
         '';
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => showSignalPathSheet(
-        context,
-        track: track,
-        zone: zone,
-        streamMode: streamMode,
-      ),
-      child: compact
-          ? Padding(
-              padding: const EdgeInsets.all(4),
-              child: Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: dotColor,
-                  boxShadow: [
-                    BoxShadow(
-                      color: dotColor.withValues(alpha: 0.65),
-                      blurRadius: 6,
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 7,
-                    height: 7,
+    return Semantics(
+      button: true,
+      label: 'Signal path',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => showSignalPathSheet(
+          context,
+          track: track,
+          zone: zone,
+          streamMode: streamMode,
+        ),
+        child: compact
+            ? SizedBox(
+                width: 28,
+                height: 28,
+                child: Center(
+                  child: Container(
+                    width: 8,
+                    height: 8,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: dotColor,
@@ -144,19 +124,51 @@ class SignalPathTrigger extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 7),
-                  Text(
-                    label.isNotEmpty ? label : 'Signal Path',
-                    style: const TextStyle(
-                      fontFamily: TacetTheme.monoFontFamily,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      color: TacetColors.foreground,
-                    ),
+                ),
+              )
+            : Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
                   ),
-                ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: dotColor,
+                        boxShadow: [
+                          BoxShadow(
+                            color: dotColor.withValues(alpha: 0.65),
+                            blurRadius: 6,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      label.isNotEmpty ? label : 'Signal Path',
+                      style: const TextStyle(
+                        fontFamily: TacetTheme.monoFontFamily,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: TacetColors.foreground,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+      ),
     );
   }
 }

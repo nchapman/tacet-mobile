@@ -282,7 +282,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
   }
 
   void _replaceZone(ZoneSnapshot updated) {
-    if (updated.zoneId.isEmpty) return;
+    if (!ref.mounted || updated.zoneId.isEmpty) return;
     final idx = state.zones.indexWhere((z) => z.zoneId == updated.zoneId);
     final next = List<ZoneSnapshot>.of(state.zones);
     if (idx == -1) {
@@ -384,6 +384,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     final client = ref.read(tacetClientProvider);
     if (client == null) return;
     await client.removeZone(zoneId);
+    if (!ref.mounted) return;
     final next = state.zones.where((z) => z.zoneId != zoneId).toList();
     state = state.copyWith(
       zones: next,
@@ -411,7 +412,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
       _replaceZone(res.zone);
       return res.station;
     } finally {
-      if (state.startingRadioKey == seedKey) {
+      if (ref.mounted && state.startingRadioKey == seedKey) {
         state = state.copyWith(clearStartingRadio: true);
       }
     }
@@ -421,6 +422,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     final client = ref.read(tacetClientProvider);
     if (client == null) return;
     final status = await client.runSonic(enable: enable);
+    if (!ref.mounted) return;
     state = state.copyWith(sonicStatus: status);
   }
 
@@ -428,6 +430,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     final client = ref.read(tacetClientProvider);
     if (client == null) return;
     final status = await client.runEnrichment(retryFailed: retryFailed);
+    if (!ref.mounted) return;
     state = state.copyWith(enrichmentStatus: status);
   }
 
@@ -441,6 +444,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
       enabled: enabled,
       variant: variant,
     );
+    if (!ref.mounted) return;
     state = state.copyWith(recommendStatus: status);
   }
 
@@ -480,6 +484,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     final client = ref.read(tacetClientProvider);
     if (client == null) return;
     final zones = await client.discoverZones();
+    if (!ref.mounted) return;
     state = state.copyWith(
       zones: zones,
       selectedZoneId: _resolveSelectedZone(zones, state.selectedZoneId),
@@ -490,6 +495,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     final client = ref.read(tacetClientProvider);
     if (client == null) return;
     final zone = await client.connectRenderer(location);
+    if (!ref.mounted) return;
     _replaceZone(zone);
     selectZone(zone.zoneId);
   }
@@ -498,6 +504,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     final client = ref.read(tacetClientProvider);
     if (client == null) return;
     final status = await client.rescanLibrary();
+    if (!ref.mounted) return;
     state = state.copyWith(libraryStatus: status);
   }
 
@@ -505,6 +512,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     final client = ref.read(tacetClientProvider);
     if (client == null) return;
     final status = await client.syncLibrary(provider: provider);
+    if (!ref.mounted) return;
     state = state.copyWith(libraryStatus: status);
   }
 
@@ -522,6 +530,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
       libraryWatchEnabled: libraryWatchEnabled,
       libraryScanIntervalMin: libraryScanIntervalMin,
     );
+    if (!ref.mounted) return;
     state = state.copyWith(settings: updated);
   }
 
@@ -529,6 +538,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     final client = ref.read(tacetClientProvider);
     if (client == null) return;
     final updated = await client.qobuzLogout();
+    if (!ref.mounted) return;
     state = state.copyWith(qobuzStatus: updated);
   }
 }

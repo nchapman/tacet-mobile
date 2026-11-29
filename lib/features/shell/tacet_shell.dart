@@ -64,6 +64,7 @@ class _TacetShellState extends ConsumerState<TacetShell> {
         DateTime.now().difference(bgAt) >= const Duration(seconds: 5);
     if (!session.connected || awayLong) {
       ref.read(tacetSessionProvider.notifier).resync();
+      ref.read(localPlayerProvider.notifier).resync();
     }
   }
 

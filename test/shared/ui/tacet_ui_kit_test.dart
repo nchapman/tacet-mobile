@@ -7,6 +7,7 @@ import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/shared/ui/ui.dart';
 import 'package:tacet_mobile/shared/widgets/album_card.dart';
+import 'package:tacet_mobile/shared/widgets/ambient_backdrop.dart';
 
 void main() {
   testWidgets('Tacet Mix/Remix UI kit renders and handles interactions', (
@@ -326,4 +327,48 @@ void main() {
     expect(find.text('Library'), findsOneWidget);
     expect(find.text('3 versions'), findsOneWidget);
   });
+
+  test(
+    'AmbientArtworkOverrideNotifier restores previous route artwork on pop',
+    () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final notifier = container.read(ambientArtworkOverrideProvider.notifier);
+      final albumToken = Object();
+      final artistToken = Object();
+
+      expect(container.read(ambientArtworkOverrideProvider), isNull);
+
+      notifier.setForToken(albumToken, '/media/art/album1');
+      expect(
+        container.read(ambientArtworkOverrideProvider),
+        '/media/art/album1',
+      );
+
+      notifier.setForToken(artistToken, '/media/art/artist1');
+      expect(
+        container.read(ambientArtworkOverrideProvider),
+        '/media/art/artist1',
+      );
+
+      // A loading or art-less route pushing null should not mask lower artwork.
+      final loadingToken = Object();
+      notifier.setForToken(loadingToken, null);
+      expect(
+        container.read(ambientArtworkOverrideProvider),
+        '/media/art/artist1',
+      );
+      notifier.clearForToken(loadingToken);
+
+      notifier.clearForToken(artistToken);
+      expect(
+        container.read(ambientArtworkOverrideProvider),
+        '/media/art/album1',
+      );
+
+      notifier.clearForToken(albumToken);
+      expect(container.read(ambientArtworkOverrideProvider), isNull);
+    },
+  );
 }

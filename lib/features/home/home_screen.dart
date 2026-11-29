@@ -115,16 +115,24 @@ class HomeScreen extends ConsumerWidget {
               },
               child: asyncData.when(
                 loading: () => const HomeScreenSkeleton(),
-                error: (err, _) => Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      '$err',
-                      style: const TextStyle(
-                        color: TacetColors.mutedForeground,
+                error: (err, _) => ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: [
+                    SizedBox(
+                      height: MediaQuery.sizeOf(context).height * 0.6,
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            '$err',
+                            style: const TextStyle(
+                              color: TacetColors.mutedForeground,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
                 data: (data) {
                   final hasMoreHeavy =
@@ -148,15 +156,16 @@ class HomeScreen extends ConsumerWidget {
                       data.discover?.connected != true;
 
                   if (isEmptyLibrary) {
-                    return Center(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          32,
-                          0,
-                          32,
-                          isTablet ? 40 : 100,
-                        ),
-                        child: Column(
+                    return ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(
+                        32,
+                        MediaQuery.sizeOf(context).height * 0.16,
+                        32,
+                        isTablet ? 40 : 100,
+                      ),
+                      children: [
+                        Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
@@ -199,7 +208,7 @@ class HomeScreen extends ConsumerWidget {
                             ),
                           ],
                         ),
-                      ),
+                      ],
                     );
                   }
 

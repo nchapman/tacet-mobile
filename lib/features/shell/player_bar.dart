@@ -223,8 +223,9 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
           isPlaying: z?.state == PlaybackState.playing,
           isBuffering: z?.state == PlaybackState.buffering,
           artworkUrl: t?.artworkUrl,
-          track: t,
-          zone: z,
+          trackId: t?.id,
+          activeQuality: z?.activeQuality,
+          audioQuality: z?.audioQuality,
           streamMode: s.settings?.streamMode,
           title: t?.title,
           artist: t?.artist,
@@ -284,15 +285,56 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                             const SizedBox(height: 2),
                             Row(
                               children: [
-                                if (snap.track != null) ...[
-                                  SignalPathTrigger(
-                                    track: snap.track!,
-                                    zone: snap.zone,
-                                    streamMode: snap.streamMode,
-                                    compact: true,
+                                if (snap.trackId != null)
+                                  Consumer(
+                                    builder: (context, ref, _) {
+                                      // Subscribe to track/zone audio fields so
+                                      // SignalPathTrigger stays fresh without
+                                      // rebuilding DesktopPlayerBar on ticks.
+                                      ref.watch(
+                                        tacetSessionProvider.select(
+                                          (s) => (
+                                            s.activeZone?.zoneId,
+                                            s.activeZone?.renderer.name,
+                                            s.activeZone?.renderer.kind,
+                                            s.activeZone?.audioQuality,
+                                            s.activeZone?.activeQuality,
+                                            s.activeZone?.currentTrack?.id,
+                                            s.activeZone?.currentTrack?.mime,
+                                            s.activeZone?.currentTrack?.ext,
+                                            s
+                                                .activeZone
+                                                ?.currentTrack
+                                                ?.sampleRate,
+                                            s
+                                                .activeZone
+                                                ?.currentTrack
+                                                ?.bitDepth,
+                                            s.activeZone?.currentTrack?.source,
+                                          ),
+                                        ),
+                                      );
+                                      final activeZone = ref
+                                          .read(tacetSessionProvider)
+                                          .activeZone;
+                                      final currentTrack =
+                                          activeZone?.currentTrack;
+                                      if (currentTrack == null) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: 4,
+                                        ),
+                                        child: SignalPathTrigger(
+                                          track: currentTrack,
+                                          zone: activeZone,
+                                          streamMode: snap.streamMode,
+                                          compact: true,
+                                        ),
+                                      );
+                                    },
                                   ),
-                                  const SizedBox(width: 4),
-                                ],
                                 Expanded(
                                   child: Text(
                                     snap.artist ??
@@ -479,11 +521,11 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                           ),
                         ),
                     ],
-                    if (snap.track != null)
+                    if (snap.trackId != null)
                       TacetRadioIconButton(
                         kind: RadioSeedKind.track,
-                        seedId: snap.track!.id,
-                        fallbackLabel: snap.track!.title,
+                        seedId: snap.trackId!,
+                        fallbackLabel: snap.title,
                         size: 16,
                         tooltip: 'Start Track Radio',
                       ),

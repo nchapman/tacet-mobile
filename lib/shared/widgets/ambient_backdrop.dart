@@ -9,14 +9,51 @@ import '../../core/theme/ultrablur.dart';
 
 enum AmbientIntensity { subtle, hero, full }
 
-/// Optional artwork URL override (e.g. while viewing an Album Detail screen)
-/// mirroring `albumAmbientArt` in `web/src/App.tsx`.
+/// Optional artwork URL override stack (e.g. while viewing Album/Artist Detail
+/// screens) mirroring `albumAmbientArt` in `web/src/App.tsx`.
+///
+/// Supports nested detail routes via opaque caller tokens so popping a screen
+/// restores the previous route's artwork or falls back to the active track.
 class AmbientArtworkOverrideNotifier extends Notifier<String?> {
+  final List<({Object token, String? url})> _stack = [];
+
   @override
   String? build() => null;
 
   void setArtwork(String? url) => state = url;
-  void clear() => state = null;
+  void clear() {
+    _stack.clear();
+    state = null;
+  }
+
+  void setForToken(Object token, String? url) {
+    final idx = _stack.indexWhere((e) => identical(e.token, token));
+    if (idx == -1) {
+      _stack.add((token: token, url: url));
+    } else {
+      _stack[idx] = (token: token, url: url);
+    }
+    _syncTop();
+  }
+
+  void clearForToken(Object token) {
+    _stack.removeWhere((e) => identical(e.token, token));
+    _syncTop();
+  }
+
+  void _syncTop() {
+    String? next;
+    for (var i = _stack.length - 1; i >= 0; i--) {
+      final url = _stack[i].url;
+      if (url != null && url.isNotEmpty) {
+        next = url;
+        break;
+      }
+    }
+    if (state != next) {
+      state = next;
+    }
+  }
 }
 
 final ambientArtworkOverrideProvider =

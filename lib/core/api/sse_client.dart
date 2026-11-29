@@ -122,6 +122,25 @@ class SseConnection {
     if (_closed || generation != _generation) return;
     final connectedAt = DateTime.now();
     var receivedAnyData = false;
+    StreamSubscription<SseFrame>? localSub;
+    Timer? localInactivityTimer;
+
+    void cleanupLocal() {
+      localInactivityTimer?.cancel();
+      if (identical(_inactivityTimer, localInactivityTimer)) {
+        _inactivityTimer = null;
+      }
+      localInactivityTimer = null;
+      final sub = localSub;
+      localSub = null;
+      if (identical(_sub, sub)) {
+        _sub = null;
+      }
+      if (sub != null) {
+        unawaited(sub.cancel());
+      }
+    }
+
     try {
       final request = http.Request('GET', uri);
       request.headers.addAll({
@@ -133,8 +152,12 @@ class SseConnection {
       });
 
       final response = await _httpClient.send(request);
-      if (_closed || generation != _generation) return;
+      if (_closed || generation != _generation) {
+        unawaited(response.stream.listen((_) {}).cancel());
+        return;
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
+        unawaited(response.stream.listen((_) {}).cancel());
         throw http.ClientException(
           'SSE connection failed with HTTP ${response.statusCode}',
           uri,
@@ -149,8 +172,8 @@ class SseConnection {
       void resetInactivityTimer() {
         final timeout = inactivityTimeout;
         if (timeout == null) return;
-        _inactivityTimer?.cancel();
-        _inactivityTimer = Timer(timeout, () {
+        localInactivityTimer?.cancel();
+        final timer = Timer(timeout, () {
           if (_closed || generation != _generation) return;
           if (!completer.isCompleted) {
             completer.completeError(
@@ -158,6 +181,10 @@ class SseConnection {
             );
           }
         });
+        localInactivityTimer = timer;
+        if (generation == _generation) {
+          _inactivityTimer = timer;
+        }
       }
 
       resetInactivityTimer();
@@ -171,7 +198,7 @@ class SseConnection {
           .transform(utf8.decoder)
           .transform(const LineSplitter());
 
-      _sub = parseSseLines(lines).listen(
+      localSub = parseSseLines(lines).listen(
         (frame) {
           if (_closed || generation != _generation) return;
           if (frame.id != null && frame.id!.isNotEmpty) {
@@ -189,15 +216,15 @@ class SseConnection {
         },
         cancelOnError: true,
       );
+      if (generation == _generation) {
+        _sub = localSub;
+      }
 
       await completer.future;
       if (identical(_activeCompleter, completer)) {
         _activeCompleter = null;
       }
-      _inactivityTimer?.cancel();
-      _inactivityTimer = null;
-      await _sub?.cancel();
-      _sub = null;
+      cleanupLocal();
 
       if (!_closed && generation == _generation) {
         if (autoReconnect) {
@@ -216,10 +243,7 @@ class SseConnection {
         }
       }
     } catch (err) {
-      _inactivityTimer?.cancel();
-      _inactivityTimer = null;
-      await _sub?.cancel();
-      _sub = null;
+      cleanupLocal();
       if (_closed || generation != _generation) return;
       onError?.call(err);
       if (autoReconnect) {

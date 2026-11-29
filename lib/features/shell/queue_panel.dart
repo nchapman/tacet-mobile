@@ -76,14 +76,14 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
         (s) => (
           items: s.activeZone?.queue ?? const <QueueItem>[],
           currentItemId: s.activeZone?.currentItemId,
-          currentTrack: s.activeZone?.currentTrack,
+          currentTrackId: s.activeZone?.currentTrack?.id,
         ),
       ),
     );
     final notifier = ref.read(tacetSessionProvider.notifier);
     final items = snap.items;
     final currentItemId = snap.currentItemId;
-    final currentTrack = snap.currentTrack;
+    final currentTrackId = snap.currentTrackId;
     final currentIdx = currentItemId == null
         ? -1
         : items.indexWhere((q) => q.itemId == currentItemId);
@@ -155,7 +155,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
         const Divider(height: 1),
         Expanded(
           child: _tab == _QueueTab.similar
-              ? _QueueRelatedTab(currentTrack: currentTrack)
+              ? _QueueRelatedTab(currentTrackId: currentTrackId)
               : items.isEmpty
               ? const Center(
                   child: Padding(
@@ -370,9 +370,9 @@ class _QueueTabButton extends StatelessWidget {
 }
 
 class _QueueRelatedTab extends ConsumerStatefulWidget {
-  const _QueueRelatedTab({required this.currentTrack});
+  const _QueueRelatedTab({required this.currentTrackId});
 
-  final Track? currentTrack;
+  final String? currentTrackId;
 
   @override
   ConsumerState<_QueueRelatedTab> createState() => _QueueRelatedTabState();
@@ -438,8 +438,8 @@ class _QueueRelatedTabState extends ConsumerState<_QueueRelatedTab> {
 
   @override
   Widget build(BuildContext context) {
-    final track = widget.currentTrack;
-    if (track == null) {
+    final trackId = widget.currentTrackId;
+    if (trackId == null || trackId.isEmpty) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(24),
@@ -469,7 +469,7 @@ class _QueueRelatedTabState extends ConsumerState<_QueueRelatedTab> {
       );
     }
 
-    final asyncTracks = ref.watch(_queueRelatedTracksProvider(track.id));
+    final asyncTracks = ref.watch(_queueRelatedTracksProvider(trackId));
     return asyncTracks.when(
       loading: () => const Center(
         child: Column(

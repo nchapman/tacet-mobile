@@ -178,6 +178,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
 
   Future<void> enable({bool selectAfter = false}) async {
     await _prefs.setBool(kMobilePlayerEnabledPrefKey, true);
+    if (!ref.mounted) return;
     _pendingSelectAfterConnect = selectAfter;
     final client = ref.read(tacetClientProvider);
     if (client == null) {
@@ -204,8 +205,28 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
     await _connect(client);
   }
 
+  /// Re-establishes the on-device player's command SSE stream after the app
+  /// returns from background suspension.
+  void resync() {
+    if (!ref.mounted || !state.enabled) return;
+    final client = ref.read(tacetClientProvider);
+    if (client == null) return;
+    if (_commandSse != null) {
+      _commandSse!.reconnect();
+      return;
+    }
+    if (state.status != LocalPlayerStatus.connecting) {
+      state = state.copyWith(
+        status: LocalPlayerStatus.reconnecting,
+        clearError: true,
+      );
+      unawaited(_connect(client));
+    }
+  }
+
   Future<void> disable() async {
     await _prefs.setBool(kMobilePlayerEnabledPrefKey, false);
+    if (!ref.mounted) return;
     final client = ref.read(tacetClientProvider);
     final zoneId = state.zoneId;
     final token = _token;
@@ -222,6 +243,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
 
     await _prefs.remove(kMobilePlayerTokenPrefKey);
     _token = null;
+    if (!ref.mounted) return;
 
     state = state.copyWith(
       enabled: false,
@@ -235,6 +257,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
     final trimmed = newName.trim();
     if (trimmed.isEmpty) return;
     await _prefs.setString(kMobilePlayerNamePrefKey, trimmed);
+    if (!ref.mounted) return;
     state = state.copyWith(name: trimmed);
 
     final client = ref.read(tacetClientProvider);

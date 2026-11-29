@@ -13,30 +13,128 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
 import '../../shared/widgets/page_header.dart';
 
-final _artistsProvider =
-    FutureProvider.autoDispose<PagedResponse<ArtistSummary>>((ref) async {
-      final client = ref.watch(tacetClientProvider);
-      ref.watch(tacetSessionProvider.select((s) => s.libraryStatus?.etag));
-      if (client == null) {
-        return const PagedResponse(items: [], total: 0, limit: 0, offset: 0);
-      }
-      return client.listLibraryArtists(limit: 500);
-    });
+const _kArtistsPageSize = 100;
 
-class ArtistsScreen extends ConsumerWidget {
+class ArtistsScreen extends ConsumerStatefulWidget {
   const ArtistsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final asyncArtists = ref.watch(_artistsProvider);
+  ConsumerState<ArtistsScreen> createState() => _ArtistsScreenState();
+}
+
+class _ArtistsScreenState extends ConsumerState<ArtistsScreen> {
+  final _scrollController = ScrollController();
+  final List<ArtistSummary> _items = [];
+  int _total = 0;
+  bool _loading = true;
+  bool _loadingMore = false;
+  String? _error;
+  int _requestId = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitial());
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients || _loadingMore || _loading) return;
+    if (_items.length >= _total) return;
+    if (_scrollController.position.extentAfter < 500) {
+      _loadMore();
+    }
+  }
+
+  Future<void> _loadInitial({bool forceRefresh = false}) async {
+    final client = ref.read(tacetClientProvider);
+    if (client == null) return;
+    final reqId = ++_requestId;
+    if (_items.isEmpty) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    } else {
+      _loadingMore = false;
+      _error = null;
+    }
+    try {
+      final page = await client.listLibraryArtists(
+        limit: _kArtistsPageSize,
+        offset: 0,
+        forceRefresh: forceRefresh,
+        onRevalidated: (fresh) {
+          if (!mounted || reqId != _requestId) return;
+          if (_items.length > _kArtistsPageSize) return;
+          setState(() {
+            _items
+              ..clear()
+              ..addAll(fresh.items);
+            _total = fresh.total;
+          });
+        },
+      );
+      if (!mounted || reqId != _requestId) return;
+      setState(() {
+        _items
+          ..clear()
+          ..addAll(page.items);
+        _total = page.total;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted || reqId != _requestId) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    final client = ref.read(tacetClientProvider);
+    if (client == null || _loadingMore || _items.length >= _total) return;
+    final reqId = _requestId;
+    setState(() => _loadingMore = true);
+    try {
+      final page = await client.listLibraryArtists(
+        limit: _kArtistsPageSize,
+        offset: _items.length,
+      );
+      if (!mounted || reqId != _requestId) return;
+      setState(() {
+        _items.addAll(page.items);
+        _total = page.total;
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (mounted && reqId == _requestId) {
+        setState(() => _loadingMore = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<String?>(
+      tacetSessionProvider.select((s) => s.libraryStatus?.etag),
+      (prev, next) {
+        if (prev != null && next != null && prev != next) {
+          _loadInitial(forceRefresh: true);
+        }
+      },
+    );
+
     final width = MediaQuery.sizeOf(context).width;
     final hPad = TacetBreakpoints.pageHorizontalPadding(width);
     final isTablet = TacetBreakpoints.isTablet(context);
-
-    final totalCount = asyncArtists.maybeWhen(
-      data: (page) => page.total > 0 ? '${page.total}' : null,
-      orElse: () => null,
-    );
 
     return SafeArea(
       bottom: false,
@@ -44,9 +142,9 @@ class ArtistsScreen extends ConsumerWidget {
         children: [
           PageHeader(
             title: 'Artists',
-            trailing: totalCount != null
+            trailing: _total > 0
                 ? Text(
-                    totalCount,
+                    '$_total',
                     style: TextStyle(
                       fontFamily: TacetTheme.monoFontFamily,
                       fontSize: 13,
@@ -57,100 +155,111 @@ class ArtistsScreen extends ConsumerWidget {
           ),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: () {
-                ref
-                    .read(tacetClientProvider)
-                    ?.cache
-                    .invalidateByPrefix('/api/v1/library/artists');
-                return ref.refresh(_artistsProvider.future);
-              },
-              child: asyncArtists.when(
-                loading: () => ArtistListSkeleton(horizontalPadding: hPad),
-                error: (err, _) => Center(
-                  child: Text(
-                    'Failed to load artists: $err',
-                    style: const TextStyle(color: TacetColors.mutedForeground),
-                  ),
-                ),
-                data: (page) {
-                  if (page.items.isEmpty) {
-                    return const Center(
-                      child: Text(
-                        'No artists in library',
-                        style: TextStyle(color: TacetColors.mutedForeground),
-                      ),
-                    );
-                  }
-                  return ListView.builder(
-                    padding: EdgeInsets.fromLTRB(
-                      hPad,
-                      8,
-                      hPad,
-                      isTablet ? 36 : 104,
-                    ),
-                    itemCount: page.items.length,
-                    itemBuilder: (context, index) {
-                      final artist = page.items[index];
-                      final albumLabel = artist.albumCount == 1
-                          ? '1 album'
-                          : '${artist.albumCount} albums';
-                      final trackLabel = artist.trackCount == 1
-                          ? '1 track'
-                          : '${artist.trackCount} tracks';
-                      return InkWell(
-                        onTap: () => context.push(
-                          artistDetailPath(artist.name, from: 'Artists'),
-                        ),
-                        borderRadius: BorderRadius.circular(12),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Row(
-                            children: [
-                              AlbumArt(
-                                artworkUrl: artist.artworkUrl,
-                                size: 44,
-                                borderRadius: 22,
-                                placeholderIcon: LucideIcons.user,
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      artist.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w500,
-                                        color: TacetColors.foreground,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '$albumLabel · $trackLabel',
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        color: TacetColors.mutedForeground,
-                                      ),
-                                    ),
-                                  ],
+              onRefresh: () => _loadInitial(forceRefresh: true),
+              child: _loading && _items.isEmpty
+                  ? ArtistListSkeleton(horizontalPadding: hPad)
+                  : _error != null && _items.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: [
+                        SizedBox(
+                          height: MediaQuery.sizeOf(context).height * 0.6,
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Text(
+                                'Failed to load artists: $_error',
+                                style: const TextStyle(
+                                  color: TacetColors.mutedForeground,
                                 ),
                               ),
-                              const Icon(
-                                LucideIcons.chevronRight,
-                                size: 16,
-                                color: TacetColors.subtleForeground,
-                              ),
-                            ],
+                            ),
                           ),
                         ),
-                      );
-                    },
-                  );
-                },
-              ),
+                      ],
+                    )
+                  : _items.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: [
+                        SizedBox(
+                          height: MediaQuery.sizeOf(context).height * 0.6,
+                          child: const Center(
+                            child: Text(
+                              'No artists in library',
+                              style: TextStyle(
+                                color: TacetColors.mutedForeground,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : ListView.builder(
+                      controller: _scrollController,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(
+                        hPad,
+                        8,
+                        hPad,
+                        isTablet ? 36 : 104,
+                      ),
+                      itemCount: _items.length + (_loadingMore ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (index >= _items.length) {
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 20),
+                            child: Center(
+                              child: SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                        final artist = _items[index];
+                        return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 4,
+                          ),
+                          leading: AlbumArt(
+                            artworkUrl: artist.artworkUrl,
+                            size: 46,
+                            borderRadius: 23,
+                            placeholderIcon: LucideIcons.user,
+                          ),
+                          title: Text(
+                            artist.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w500,
+                              color: TacetColors.foreground,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${artist.albumCount} ${artist.albumCount == 1 ? 'album' : 'albums'} · ${artist.trackCount} ${artist.trackCount == 1 ? 'track' : 'tracks'}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: TacetColors.mutedForeground,
+                            ),
+                          ),
+                          trailing: const Icon(
+                            LucideIcons.chevronRight,
+                            size: 16,
+                            color: TacetColors.subtleForeground,
+                          ),
+                          onTap: () => context.push(
+                            artistDetailPath(artist.name, from: 'Artists'),
+                          ),
+                        );
+                      },
+                    ),
             ),
           ),
         ],

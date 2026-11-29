@@ -200,32 +200,29 @@ class _RecommendationsSettingsSectionState
     RecommendBundleVariant? variant,
   }) async {
     if (_recBusy) return;
+    final session = ref.read(tacetSessionProvider.notifier);
+    final toast = ref.read(tacetToastProvider.notifier);
     setState(() => _recBusy = true);
     try {
-      await ref
-          .read(tacetSessionProvider.notifier)
-          .updateRecommendConfig(enabled: enabled, variant: variant);
+      await session.updateRecommendConfig(enabled: enabled, variant: variant);
+      if (!mounted) return;
       if (enabled) {
         final rec = ref.read(tacetSessionProvider).recommendStatus;
         if (rec != null && !rec.loaded) {
-          ref
-              .read(tacetToastProvider.notifier)
-              .show(
-                'Music Graph Model Enabled',
-                detail: rec.bundleReady
-                    ? 'Loading recommendation model…'
-                    : 'Downloading ${_variantLabel(rec.variant)} model (~${rec.approxSizeMb} MB)…',
-              );
+          toast.show(
+            'Music Graph Model Enabled',
+            detail: rec.bundleReady
+                ? 'Loading recommendation model…'
+                : 'Downloading ${_variantLabel(rec.variant)} model (~${rec.approxSizeMb} MB)…',
+          );
         }
       }
     } catch (err) {
-      ref
-          .read(tacetToastProvider.notifier)
-          .show(
-            'Could not update recommendations',
-            detail: err.toString(),
-            tone: TacetToastTone.error,
-          );
+      toast.show(
+        'Could not update recommendations',
+        detail: err.toString(),
+        tone: TacetToastTone.error,
+      );
     } finally {
       if (mounted) setState(() => _recBusy = false);
     }
@@ -233,28 +230,27 @@ class _RecommendationsSettingsSectionState
 
   Future<void> _toggleSonic(bool enabled) async {
     if (_sonicBusy) return;
+    final session = ref.read(tacetSessionProvider.notifier);
+    final toast = ref.read(tacetToastProvider.notifier);
     setState(() => _sonicBusy = true);
     try {
-      await ref.read(tacetSessionProvider.notifier).runSonic(enable: enabled);
+      await session.runSonic(enable: enabled);
+      if (!mounted) return;
       if (enabled) {
         final sonic = ref.read(tacetSessionProvider).sonicStatus;
-        ref
-            .read(tacetToastProvider.notifier)
-            .show(
-              'Sonic Analysis Enabled',
-              detail: sonic?.modelsReady == true
-                  ? 'Analyzing local audio in the background…'
-                  : 'Downloading audio model (~25 MB) and starting analysis…',
-            );
+        toast.show(
+          'Sonic Analysis Enabled',
+          detail: sonic?.modelsReady == true
+              ? 'Analyzing local audio in the background…'
+              : 'Downloading audio model (~25 MB) and starting analysis…',
+        );
       }
     } catch (err) {
-      ref
-          .read(tacetToastProvider.notifier)
-          .show(
-            'Could not update Sonic Analysis',
-            detail: err.toString(),
-            tone: TacetToastTone.error,
-          );
+      toast.show(
+        'Could not update Sonic Analysis',
+        detail: err.toString(),
+        tone: TacetToastTone.error,
+      );
     } finally {
       if (mounted) setState(() => _sonicBusy = false);
     }

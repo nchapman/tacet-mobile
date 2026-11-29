@@ -300,10 +300,10 @@ class TacetClient {
       req.body = jsonEncode(body);
     }
 
-    final streamed = await _httpClient
-        .send(req)
-        .timeout(timeout ?? defaultTimeout);
-    final response = await http.Response.fromStream(streamed);
+    final effectiveTimeout = timeout ?? defaultTimeout;
+    final streamed = await _httpClient.send(req).timeout(effectiveTimeout);
+    final response = await http.Response.fromStream(streamed)
+        .timeout(effectiveTimeout);
     final text = response.body;
 
     Object? decoded;
