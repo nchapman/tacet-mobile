@@ -79,6 +79,23 @@ class TacetTheme {
       canvasColor: TacetColors.background,
       cardColor: TacetColors.card,
       dividerColor: TacetColors.border,
+      // Transparent transition scrims so TacetShell's AmbientBackdrop remains
+      // continuously visible beneath transparent tab screens instead of being
+      // covered by colorScheme.surface and snapping back on the final frame.
+      pageTransitionsTheme: PageTransitionsTheme(
+        builders: {
+          ...const PageTransitionsTheme().builders,
+          TargetPlatform.android: const PredictiveBackPageTransitionsBuilder(
+            fallbackColor: Colors.transparent,
+          ),
+          TargetPlatform.windows: const ZoomPageTransitionsBuilder(
+            backgroundColor: Colors.transparent,
+          ),
+          TargetPlatform.linux: const ZoomPageTransitionsBuilder(
+            backgroundColor: Colors.transparent,
+          ),
+        },
+      ),
       textTheme: textTheme,
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,
