@@ -59,6 +59,10 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     final isPlaying = zone?.state == PlaybackState.playing;
     final isBuffering = zone?.state == PlaybackState.buffering;
 
+    // showModalBottomSheet strips MediaQuery.padding.top via removePadding, so
+    // read viewPadding directly to clear the status bar / Dynamic Island.
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+
     return SizedBox.expand(
       child: Stack(
         fit: StackFit.expand,
@@ -67,7 +71,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
             artworkUrl: track?.artworkUrl,
             intensity: AmbientIntensity.full,
           ),
-          SafeArea(
+          Padding(
+            padding: EdgeInsets.only(
+              top: viewPadding.top,
+              bottom: viewPadding.bottom,
+            ),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final artSize = math.min(

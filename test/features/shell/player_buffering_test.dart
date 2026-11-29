@@ -145,44 +145,53 @@ void main() {
     expect(container.read(tacetSessionProvider).lastError, isNull);
   });
 
-  testWidgets('NowPlayingSheet fits all controls on a 390x844 phone screen', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'NowPlayingSheet respects viewPadding.top and fits all controls on 390x844',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.viewPadding = const FakeViewPadding(top: 59, bottom: 34);
+      // Simulate showModalBottomSheet stripping MediaQuery.padding.top.
+      tester.view.padding = const FakeViewPadding(top: 0, bottom: 34);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetPadding);
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          tacetClientProvider.overrideWithValue(null),
-          tacetSessionProvider.overrideWith(
-            () => _TestSessionNotifier(
-              TacetSessionState(
-                connected: true,
-                selectedZoneId: 'z1',
-                zones: [_zone(PlaybackState.playing)],
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tacetClientProvider.overrideWithValue(null),
+            tacetSessionProvider.overrideWith(
+              () => _TestSessionNotifier(
+                TacetSessionState(
+                  connected: true,
+                  selectedZoneId: 'z1',
+                  zones: [_zone(PlaybackState.playing)],
+                ),
               ),
             ),
+          ],
+          child: const TacetMixScope(
+            child: MaterialApp(home: Scaffold(body: NowPlayingSheet())),
           ),
-        ],
-        child: const TacetMixScope(
-          child: MaterialApp(home: Scaffold(body: NowPlayingSheet())),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pump();
 
-    expect(tester.takeException(), isNull);
-    expect(find.text('So What'), findsOneWidget);
-    expect(find.byIcon(LucideIcons.pause), findsOneWidget);
-    expect(find.byIcon(LucideIcons.volume2), findsOneWidget);
-    expect(find.byIcon(LucideIcons.speaker), findsOneWidget);
-    // Ensure bottom zone button is fully inside the 844px viewport.
-    final zoneRect = tester.getRect(find.byIcon(LucideIcons.speaker));
-    expect(zoneRect.bottom, lessThanOrEqualTo(844));
-  });
+      expect(tester.takeException(), isNull);
+      expect(find.text('So What'), findsOneWidget);
+      expect(find.byIcon(LucideIcons.pause), findsOneWidget);
+      expect(find.byIcon(LucideIcons.volume2), findsOneWidget);
+      expect(find.byIcon(LucideIcons.speaker), findsOneWidget);
+      // Header must sit below the 59px status bar / Dynamic Island.
+      final headerRect = tester.getRect(find.text('PLAYING ON'));
+      expect(headerRect.top, greaterThanOrEqualTo(59));
+      // Bottom zone button must sit above the 34px home indicator.
+      final zoneRect = tester.getRect(find.byIcon(LucideIcons.speaker));
+      expect(zoneRect.bottom, lessThanOrEqualTo(844 - 34));
+    },
+  );
 
   testWidgets('QueuePanel clips scrollable list inside hardEdge Material', (
     tester,
