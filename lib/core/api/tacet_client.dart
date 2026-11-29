@@ -893,6 +893,8 @@ class TacetClient {
     );
     cache.invalidateByPrefix('/api/v1/library');
     cache.invalidateByPrefix('/api/v1/qobuz/album');
+    cache.markStaleByPrefix('/api/v1/discover');
+    cache.markStaleByPrefix('/api/v1/qobuz/artist');
     return Album.fromJson(json);
   }
 
@@ -903,6 +905,8 @@ class TacetClient {
     );
     cache.invalidateByPrefix('/api/v1/library');
     cache.invalidateByPrefix('/api/v1/qobuz/album');
+    cache.markStaleByPrefix('/api/v1/discover');
+    cache.markStaleByPrefix('/api/v1/qobuz/artist');
   }
 
   Future<Track> addRemoteTrack(String provider, String externalId) async {
@@ -1168,6 +1172,7 @@ class TacetClient {
   }
 
   void close() {
+    cache.dispose();
     if (_ownsClient) {
       _httpClient.close();
     }

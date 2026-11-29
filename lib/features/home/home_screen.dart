@@ -46,7 +46,7 @@ final _homeDataProvider = StreamProvider.autoDispose.family<_HomeData, String>((
   genreKey,
 ) {
   final client = ref.watch(tacetClientProvider);
-  ref.watch(tacetSessionProvider.select((s) => s.libraryStatus?.etag));
+  ref.watch(tacetSessionProvider.select((s) => s.libraryRevision));
   if (client == null) {
     return Stream.value(const _HomeData(heavyRotation: [], recentAlbums: []));
   }
@@ -174,16 +174,43 @@ class HomeScreen extends ConsumerWidget {
           const PageHeader(title: 'Home', showDivider: false),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: () {
-                ref
-                    .read(tacetClientProvider)
-                    ?.cache
-                    .invalidateByPrefix('/api/v1/library');
-                ref
-                    .read(tacetClientProvider)
-                    ?.cache
-                    .invalidateByPrefix('/api/v1/discover');
-                return ref.refresh(_homeDataProvider(genreKey).future);
+              onRefresh: () async {
+                final client = ref.read(tacetClientProvider);
+                if (client != null) {
+                  await Future.wait([
+                    client
+                        .getHeavyRotation(
+                          days: 90,
+                          limit: _kHomeRowLimit + 1,
+                          forceRefresh: true,
+                        )
+                        .catchError((_) => const <Album>[]),
+                    client
+                        .listLibraryAlbums(
+                          sort: 'added',
+                          limit: _kHomeRowLimit,
+                          forceRefresh: true,
+                        )
+                        .catchError(
+                          (_) => const PagedResponse<Album>(
+                            items: [],
+                            total: 0,
+                            limit: _kHomeRowLimit,
+                            offset: 0,
+                          ),
+                        ),
+                    client
+                        .getDiscover(
+                          genreIds: discoverGenreIds.isEmpty
+                              ? null
+                              : discoverGenreIds,
+                          forceRefresh: true,
+                        )
+                        .then<DiscoverFeed?>((v) => v)
+                        .catchError((_) => null),
+                  ]);
+                }
+                ref.invalidate(_homeDataProvider(genreKey));
               },
               child: asyncData.when(
                 loading: () => const HomeScreenSkeleton(),

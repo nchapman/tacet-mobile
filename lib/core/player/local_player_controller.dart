@@ -158,9 +158,9 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
     ref.onDispose(_teardown);
 
     // If the local player finishes connecting before the main SSE snapshot
-    // arrives, wait until connected==true before deciding whether a saved
-    // remote zone is offline and should fall back to this device.
-    ref.listen<bool>(tacetSessionProvider.select((s) => s.connected), (
+    // arrives, wait until hasSnapshot==true (not just connected==true) before
+    // deciding whether a saved remote zone is offline and should fall back.
+    ref.listen<bool>(tacetSessionProvider.select((s) => s.hasSnapshot), (
       prev,
       next,
     ) {
@@ -425,7 +425,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
         final session = ref.read(tacetSessionProvider);
         final hasNoSelection = session.selectedZoneId == null;
         final savedZoneOffline =
-            session.connected && session.activeZone == null;
+            session.hasSnapshot && session.activeZone == null;
         if (_pendingSelectAfterConnect || hasNoSelection || savedZoneOffline) {
           _pendingSelectAfterConnect = false;
           ref.read(tacetSessionProvider.notifier).selectZone(zoneId);
@@ -439,6 +439,11 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
         if (!ref.mounted || gen != _generation) return;
         _generation++;
         unawaited(_stopConnectionAndAudio());
+        if (ref.read(tacetSessionProvider).selectedZoneId == zoneId) {
+          unawaited(
+            ref.read(tacetSessionProvider.notifier).clearSelectedZone(),
+          );
+        }
         state = state.copyWith(
           enabled: false,
           status: LocalPlayerStatus.disabled,

@@ -41,7 +41,9 @@ class _TacetShellState extends ConsumerState<TacetShell> {
       onPause: _handlePaused,
       onResume: _handleResumed,
     );
-    _scheduleTabWarmup();
+    if (ref.read(tacetSessionProvider).connected) {
+      _scheduleTabWarmup();
+    }
   }
 
   @override

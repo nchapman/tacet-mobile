@@ -153,8 +153,7 @@ void main() {
           staleAfter: SwrTtl.library,
         );
         expect(v1, 'Kind of Blue');
-        // Allow fire-and-forget disk write to settle.
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await store1.flush();
 
         // Simulate cold app restart 30s later (within 2-min library TTL).
         now = now.add(const Duration(seconds: 30));
@@ -194,7 +193,7 @@ void main() {
         (json) => json['title'] as String,
         staleAfter: SwrTtl.library,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await store1.flush();
 
       // Simulate app restart 20 minutes later (past 15-min SwrTtl.library).
       now = now.add(const Duration(minutes: 20));
@@ -240,10 +239,10 @@ void main() {
         () async => {'v': 'd'},
         (j) => j['v'] as String,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await store.flush();
 
       cache.invalidateByPrefix('/api/v1/library');
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await store.flush();
 
       expect(await store.read('/api/v1/library/albums'), isNull);
       expect(await store.read('/api/v1/discover'), isNotNull);
@@ -260,7 +259,7 @@ void main() {
           () async => {'wrong_field': 123},
           (j) => j['wrong_field'].toString(),
         );
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await store.flush();
 
         // Fresh cache expecting a different schema — fromJson throws, so it
         // drops the bad disk entry and fetches fresh from network.
@@ -275,5 +274,77 @@ void main() {
         expect(res, 42);
       },
     );
+
+    test(
+      'fnv1a64Hex always produces 16 lowercase hex chars (never negative)',
+      () {
+        final hexPattern = RegExp(r'^[0-9a-f]{16}$');
+        for (var i = 0; i < 64; i++) {
+          final h = FileSwrDiskStore.fnv1a64Hex('/api/v1/library/albums/$i');
+          expect(hexPattern.hasMatch(h), isTrue, reason: 'Bad hash: $h');
+        }
+        expect(
+          hexPattern.hasMatch(
+            FileSwrDiskStore.fnv1a64Hex('http://192.168.68.100:4320'),
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test('corrupt single-key payload deletes only that key, not sibling prefix keys', () async {
+      final store = FileSwrDiskStore(directoryProvider: () async => tempDir);
+      final cache = SwrCache(diskStore: store);
+
+      await cache.fetchJson<String>(
+        '/api/v1/library/albums',
+        () async => {'wrong': 1},
+        (j) => j['wrong'].toString(),
+      );
+      await cache.fetchJson<String>(
+        '/api/v1/library/albums/keep-me',
+        () async => {'title': 'Survives'},
+        (j) => j['title'] as String,
+      );
+      await store.flush();
+
+      final cache2 = SwrCache(
+        diskStore: FileSwrDiskStore(directoryProvider: () async => tempDir),
+      );
+      final recovered = await cache2.fetchJson<int>(
+        '/api/v1/library/albums',
+        () async => {'count': 7},
+        (j) => j['count'] as int,
+      );
+      expect(recovered, 7);
+
+      // Sibling key under /api/v1/library/albums prefix must still be on disk.
+      var siblingNetworkCalls = 0;
+      final sibling = await cache2.fetchJson<String>(
+        '/api/v1/library/albums/keep-me',
+        () async {
+          siblingNetworkCalls++;
+          return {'title': 'Refetched'};
+        },
+        (j) => j['title'] as String,
+      );
+      expect(sibling, 'Survives');
+      expect(siblingNetworkCalls, 0);
+    });
+
+    test('serialized disk write followed by invalidateByPrefix never resurrects key', () async {
+      final store = FileSwrDiskStore(directoryProvider: () async => tempDir);
+      final w = store.write(
+        '/api/v1/library/albums',
+        SwrDiskEntry(
+          payload: {'v': 1},
+          fetchedAt: DateTime(2026, 4, 1),
+          staleAfter: SwrTtl.library,
+        ),
+      );
+      final inv = store.invalidateByPrefix('/api/v1/library');
+      await Future.wait([w, inv]);
+      expect(await store.read('/api/v1/library/albums'), isNull);
+    });
   });
 }

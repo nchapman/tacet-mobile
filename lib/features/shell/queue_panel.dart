@@ -29,7 +29,33 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
   String? _prefetchedTrackId;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final trackId = ref
+          .read(tacetSessionProvider)
+          .activeZone
+          ?.currentTrack
+          ?.id;
+      if (trackId != null) {
+        _prefetchedTrackId = trackId;
+        ref.read(prefetcherProvider)?.prefetchQueueRelated(trackId);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    ref.listen<String?>(
+      tacetSessionProvider.select((s) => s.activeZone?.currentTrack?.id),
+      (prev, next) {
+        if (next != null && next != _prefetchedTrackId) {
+          _prefetchedTrackId = next;
+          ref.read(prefetcherProvider)?.prefetchQueueRelated(next);
+        }
+      },
+    );
     final snap = ref.watch(
       tacetSessionProvider.select(
         (s) => (
@@ -43,10 +69,6 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
     final items = snap.items;
     final currentItemId = snap.currentItemId;
     final currentTrackId = snap.currentTrackId;
-    if (currentTrackId != null && currentTrackId != _prefetchedTrackId) {
-      _prefetchedTrackId = currentTrackId;
-      ref.read(prefetcherProvider)?.prefetchQueueRelated(currentTrackId);
-    }
     final currentIdx = currentItemId == null
         ? -1
         : items.indexWhere((q) => q.itemId == currentItemId);

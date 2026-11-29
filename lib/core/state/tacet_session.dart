@@ -10,6 +10,8 @@ import 'server_connection.dart';
 class TacetSessionState {
   const TacetSessionState({
     this.connected = false,
+    this.hasSnapshot = false,
+    this.libraryRevision = 0,
     this.zones = const [],
     this.selectedZoneId,
     this.settings,
@@ -23,6 +25,16 @@ class TacetSessionState {
   });
 
   final bool connected;
+
+  /// True once the initial SSE `snapshot` has delivered the server's zone list.
+  /// Distinguished from [connected] (which flips on SSE `onOpen`) so local
+  /// player fallback never mistakes an empty pre-snapshot zone list for an
+  /// offline saved remote zone.
+  final bool hasSnapshot;
+
+  /// Monotonically incremented only when `libraryStatus.etag` genuinely changes
+  /// from one non-null value to another (never on initial `null -> etag` boot).
+  final int libraryRevision;
   final List<ZoneSnapshot> zones;
   final String? selectedZoneId;
   final TacetSettings? settings;
@@ -45,6 +57,8 @@ class TacetSessionState {
 
   TacetSessionState copyWith({
     bool? connected,
+    bool? hasSnapshot,
+    int? libraryRevision,
     List<ZoneSnapshot>? zones,
     String? selectedZoneId,
     bool clearSelectedZone = false,
@@ -61,6 +75,8 @@ class TacetSessionState {
   }) {
     return TacetSessionState(
       connected: connected ?? this.connected,
+      hasSnapshot: hasSnapshot ?? this.hasSnapshot,
+      libraryRevision: libraryRevision ?? this.libraryRevision,
       zones: zones ?? this.zones,
       selectedZoneId: clearSelectedZone
           ? null
@@ -117,8 +133,18 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
         },
         onResync: () => resync(),
         onSnapshot: (snap) {
+          final prevEtag = state.libraryStatus?.etag;
+          final nextEtag = snap.library.etag;
+          final etagChanged = prevEtag != null && prevEtag != nextEtag;
+          if (etagChanged) {
+            client.cache.markStaleByPrefix('/api/v1/library');
+          }
           state = state.copyWith(
             connected: true,
+            hasSnapshot: true,
+            libraryRevision: etagChanged
+                ? state.libraryRevision + 1
+                : state.libraryRevision,
             zones: snap.zones,
             settings: snap.settings,
             qobuzStatus: snap.qobuz,
@@ -209,10 +235,16 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
         },
         onLibraryUpdated: (library) {
           final prevEtag = state.libraryStatus?.etag;
-          if (prevEtag != null && prevEtag != library.etag) {
+          final etagChanged = prevEtag != null && prevEtag != library.etag;
+          if (etagChanged) {
             client.cache.markStaleByPrefix('/api/v1/library');
           }
-          state = state.copyWith(libraryStatus: library);
+          state = state.copyWith(
+            libraryStatus: library,
+            libraryRevision: etagChanged
+                ? state.libraryRevision + 1
+                : state.libraryRevision,
+          );
         },
         onSonicStatus: (sonic) {
           state = state.copyWith(sonicStatus: sonic);
@@ -409,10 +441,16 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     await client.removeZone(zoneId);
     if (!ref.mounted) return;
     final next = state.zones.where((z) => z.zoneId != zoneId).toList();
-    state = state.copyWith(
-      zones: next,
-      selectedZoneId: resolveSelectedZone(next, state.selectedZoneId),
-    );
+    if (state.selectedZoneId == zoneId) {
+      await clearSelectedZone();
+      if (!ref.mounted) return;
+      state = state.copyWith(zones: next);
+    } else {
+      state = state.copyWith(
+        zones: next,
+        selectedZoneId: resolveSelectedZone(next, state.selectedZoneId),
+      );
+    }
   }
 
   /// Starts an infinite radio station seeded from a track, album, or artist.

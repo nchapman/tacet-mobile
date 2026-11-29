@@ -32,6 +32,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _controller = TextEditingController();
   Timer? _libDebounce;
   Timer? _qobuzDebounce;
+  Timer? _topPrefetchDebounce;
   String _query = '';
   LibrarySearchResult? _libraryResult;
   QobuzSearchResult? _qobuzResult;
@@ -44,6 +45,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void dispose() {
     _libDebounce?.cancel();
     _qobuzDebounce?.cancel();
+    _topPrefetchDebounce?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -51,6 +53,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void _onChanged(String value) {
     _libDebounce?.cancel();
     _qobuzDebounce?.cancel();
+    _topPrefetchDebounce?.cancel();
     final trimmed = value.trim();
     if (trimmed.isEmpty) {
       setState(() {
@@ -105,13 +108,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         _loadingLibrary = false;
       });
       final top = result.topResult;
-      final prefetcher = ref.read(prefetcherProvider);
-      if (top != null && prefetcher != null) {
-        if (top.album != null) {
-          prefetcher.prefetchAlbum(top.album!, highPriority: false);
-        } else if (top.artist != null) {
-          prefetcher.prefetchArtist(top.artist!.name, highPriority: false);
-        }
+      if (top != null) {
+        _topPrefetchDebounce?.cancel();
+        _topPrefetchDebounce = Timer(const Duration(milliseconds: 350), () {
+          if (!mounted || _query != query) return;
+          final prefetcher = ref.read(prefetcherProvider);
+          if (prefetcher == null) return;
+          if (top.album != null) {
+            prefetcher.prefetchAlbum(top.album!, highPriority: false);
+          } else if (top.artist != null) {
+            prefetcher.prefetchArtist(top.artist!.name, highPriority: false);
+          }
+        });
       }
     } catch (e) {
       if (!mounted || _query != query) return;

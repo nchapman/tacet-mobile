@@ -54,8 +54,8 @@ final _albumDetailProvider = StreamProvider.autoDispose.family<Album?, String>((
   albumId,
 ) {
   final client = ref.watch(tacetClientProvider);
-  // Re-fetch when a library scan changes the server library ETag.
-  ref.watch(tacetSessionProvider.select((s) => s.libraryStatus?.etag));
+  // Re-fetch only when a library scan changes the server library ETag.
+  ref.watch(tacetSessionProvider.select((s) => s.libraryRevision));
   if (client == null) return Stream.value(null);
 
   final controller = StreamController<Album?>();
@@ -66,14 +66,24 @@ final _albumDetailProvider = StreamProvider.autoDispose.family<Album?, String>((
   }
 
   Future<void> run() async {
-    // For Qobuz album IDs, if the library copy isn't in RAM cache yet, race
-    // against a cached Qobuz album so revisiting a Qobuz album renders
-    // immediately instead of blocking on a 404 round-trip to /library/albums.
+    // For Qobuz album IDs, if we already know this album isn't in the user's
+    // library (404 negative cache), go straight to qobuzAlbum with zero wasted
+    // 404 round-trips. Otherwise, if the library copy isn't in RAM cache yet,
+    // race against a cached Qobuz album so revisits render immediately.
     if (albumId.startsWith('qobuz:')) {
       final extId = albumId.substring('qobuz:'.length);
       final libKey = SwrCache.keyFor(
         '/api/v1/library/albums/${Uri.encodeComponent(albumId)}',
       );
+      if (client.cache.isMarkedNotFound(libKey)) {
+        try {
+          final qobuz = await client.qobuzAlbum(extId, onRevalidated: emit);
+          emit(qobuz);
+        } catch (err, st) {
+          if (!controller.isClosed) controller.addError(err, st);
+        }
+        return;
+      }
       if (client.cache.peek<Album>(libKey) == null) {
         var resolvedFromLibrary = false;
         final libFuture = client
@@ -90,7 +100,10 @@ final _albumDetailProvider = StreamProvider.autoDispose.family<Album?, String>((
               return a;
             })
             .catchError((Object e) {
-              if (e is TacetApiException && e.status == 404) return null;
+              if (e is TacetApiException && e.status == 404) {
+                client.cache.markNotFound(libKey);
+                return null;
+              }
               throw e;
             });
 
@@ -122,6 +135,10 @@ final _albumDetailProvider = StreamProvider.autoDispose.family<Album?, String>((
       emit(album);
     } on TacetApiException catch (e) {
       if (e.status == 404 && albumId.startsWith('qobuz:')) {
+        final libKey = SwrCache.keyFor(
+          '/api/v1/library/albums/${Uri.encodeComponent(albumId)}',
+        );
+        client.cache.markNotFound(libKey);
         try {
           final qobuz = await client.qobuzAlbum(
             albumId.substring('qobuz:'.length),

@@ -45,6 +45,8 @@ class SwrCache {
   final LinkedHashMap<String, _SwrEntry> _entries =
       LinkedHashMap<String, _SwrEntry>();
   final Map<String, Future<Object?>> _inFlight = <String, Future<Object?>>{};
+  final Set<String> _notFoundKeys = <String>{};
+  int _epoch = 0;
 
   /// Builds a deterministic cache key from an API path and query parameters.
   static String keyFor(String path, [Map<String, Object?>? query]) {
@@ -239,9 +241,19 @@ class SwrCache {
     yield fresh;
   }
 
+  /// Negative-cache marker for 404 lookups (e.g. non-library `qobuz:` albums
+  /// checked against `/api/v1/library/albums/...`). Cleared on prefix
+  /// invalidation, staleness, clear, or when the key is later populated.
+  void markNotFound(String key) {
+    _notFoundKeys.add(key);
+  }
+
+  bool isMarkedNotFound(String key) => _notFoundKeys.contains(key);
+
   /// Marks all cached entries starting with [prefix] as stale so the next read
   /// still serves cached data immediately while revalidating in the background.
   void markStaleByPrefix(String prefix) {
+    _notFoundKeys.removeWhere((k) => k.startsWith(prefix));
     for (final entry in _entries.entries) {
       if (entry.key.startsWith(prefix)) {
         entry.value.forcedStale = true;
@@ -255,6 +267,8 @@ class SwrCache {
 
   /// Evicts all cached entries starting with [prefix] (e.g. on Qobuz logout).
   void invalidateByPrefix(String prefix) {
+    _epoch++;
+    _notFoundKeys.removeWhere((k) => k.startsWith(prefix));
     _entries.removeWhere((k, _) => k.startsWith(prefix));
     final disk = _diskStore;
     if (disk != null) {
@@ -264,11 +278,17 @@ class SwrCache {
 
   /// Evicts all cached entries.
   void clear() {
+    _epoch++;
+    _notFoundKeys.clear();
     _entries.clear();
     final disk = _diskStore;
     if (disk != null) {
       unawaited(disk.clear());
     }
+  }
+
+  void dispose() {
+    _diskStore?.dispose();
   }
 
   Future<_SwrEntry?> _hydrateFromDisk<T>(
@@ -277,8 +297,14 @@ class SwrCache {
   ) async {
     final disk = _diskStore;
     if (disk == null) return null;
+    final startEpoch = _epoch;
     final diskEntry = await disk.read(key);
     if (diskEntry == null) return null;
+    // Do not resurrect invalidated keys or overwrite a fresher L1 entry that
+    // arrived while awaiting disk I/O.
+    if (_epoch != startEpoch || _entries.containsKey(key)) {
+      return _entries[key];
+    }
     try {
       final decoded = fromJson(diskEntry.payload);
       final entry = _SwrEntry(
@@ -290,8 +316,8 @@ class SwrCache {
       _putEntry(key, entry);
       return entry;
     } catch (_) {
-      // Schema mismatch or corrupt cached payload — drop and re-fetch cleanly.
-      unawaited(disk.invalidateByPrefix(key));
+      // Schema mismatch or corrupt cached payload — drop only this key.
+      unawaited(disk.delete(key));
       return null;
     }
   }
@@ -369,6 +395,7 @@ class SwrCache {
   }
 
   void _putEntry(String key, _SwrEntry entry) {
+    _notFoundKeys.remove(key);
     _entries.remove(key);
     _entries[key] = entry;
     while (_entries.length > maxEntries) {

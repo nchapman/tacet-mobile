@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/models.dart';
 import '../api/tacet_client.dart';
 import '../state/server_connection.dart';
+import '../state/tacet_session.dart';
 import 'swr_cache.dart';
 
 class _PrefetchTask {
@@ -25,11 +26,17 @@ class _PrefetchTask {
 /// - Supports high-priority intent prefetches (e.g. `onTapDown`) jumping ahead
 ///   of low-priority background tab warmups.
 class Prefetcher {
-  Prefetcher(this._client, {this.maxConcurrent = 2, this.maxQueued = 24});
+  Prefetcher(
+    this._client, {
+    this.maxConcurrent = 2,
+    this.maxQueued = 24,
+    bool Function()? isQobuzAuthenticated,
+  }) : _isQobuzAuthenticated = isQobuzAuthenticated ?? (() => false);
 
   final TacetClient _client;
   final int maxConcurrent;
   final int maxQueued;
+  final bool Function() _isQobuzAuthenticated;
 
   final Queue<_PrefetchTask> _queue = Queue<_PrefetchTask>();
   final Set<String> _pendingOrActive = <String>{};
@@ -117,7 +124,16 @@ class Prefetcher {
 
   /// Prefetches album detail on tap-down / hover / top-result intent.
   void prefetchAlbum(Album album, {bool highPriority = true}) {
-    if (album.id.startsWith('qobuz:') && album.inLibrary != true) {
+    if (album.inLibrary == true) {
+      final path = '/api/v1/library/albums/${Uri.encodeComponent(album.id)}';
+      schedule(
+        SwrCache.keyFor(path),
+        () => _client.getLibraryAlbum(album.id),
+        highPriority: highPriority,
+      );
+      return;
+    }
+    if (album.id.startsWith('qobuz:')) {
       final extId = album.id.substring('qobuz:'.length);
       final path = '/api/v1/qobuz/albums/${Uri.encodeComponent(extId)}';
       schedule(
@@ -171,19 +187,21 @@ class Prefetcher {
       highPriority: highPriority,
     );
 
-    final qobuzParams = <String, Object?>{
-      'id': qobuzId,
-      'name': qobuzId == null ? trimmed : null,
-      'limit': 40,
-    };
-    schedule(
-      SwrCache.keyFor('/api/v1/qobuz/artist', qobuzParams),
-      () => _client.qobuzArtist(
-        id: qobuzId,
-        name: qobuzId == null ? trimmed : null,
-      ),
-      highPriority: highPriority,
-    );
+    if (_isQobuzAuthenticated()) {
+      final qobuzParams = <String, Object?>{
+        'id': qobuzId,
+        'name': qobuzId == null ? trimmed : null,
+        'limit': 40,
+      };
+      schedule(
+        SwrCache.keyFor('/api/v1/qobuz/artist', qobuzParams),
+        () => _client.qobuzArtist(
+          id: qobuzId,
+          name: qobuzId == null ? trimmed : null,
+        ),
+        highPriority: highPriority,
+      );
+    }
   }
 
   /// Prefetches the active track's album and artist when Now Playing opens.
@@ -236,7 +254,11 @@ class Prefetcher {
 final prefetcherProvider = Provider<Prefetcher?>((ref) {
   final client = ref.watch(tacetClientProvider);
   if (client == null) return null;
-  final prefetcher = Prefetcher(client);
+  final prefetcher = Prefetcher(
+    client,
+    isQobuzAuthenticated: () =>
+        ref.read(tacetSessionProvider).qobuzStatus?.authenticated ?? false,
+  );
   ref.onDispose(prefetcher.dispose);
   return prefetcher;
 });

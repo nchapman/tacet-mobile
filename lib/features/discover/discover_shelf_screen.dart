@@ -19,7 +19,7 @@ final _heavyRotationFullProvider = StreamProvider.autoDispose<List<Album>>((
   ref,
 ) {
   final client = ref.watch(tacetClientProvider);
-  ref.watch(tacetSessionProvider.select((s) => s.libraryStatus?.etag));
+  ref.watch(tacetSessionProvider.select((s) => s.libraryRevision));
   if (client == null) return Stream.value(const []);
   return swrLiveStream<List<Album>>(
     (onRevalidated) => client.getHeavyRotation(
@@ -208,6 +208,8 @@ class _DiscoverShelfScreenState extends ConsumerState<DiscoverShelfScreen> {
         offset: 0,
         onRevalidated: (fresh) {
           if (!mounted) return;
+          // Avoid wiping out already-paginated pages and jumping scroll.
+          if (_items.length > _kDiscoverPageSize) return;
           setState(() {
             _title = fresh.title;
             _subtitle = fresh.subtitle;

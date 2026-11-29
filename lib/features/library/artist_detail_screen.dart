@@ -72,7 +72,7 @@ typedef _ArtistQuery = ({String name, int? qobuzId});
 final _artistDetailProvider = StreamProvider.autoDispose
     .family<_ArtistDetailData, _ArtistQuery>((ref, query) {
       final client = ref.watch(tacetClientProvider);
-      ref.watch(tacetSessionProvider.select((s) => s.libraryStatus?.etag));
+      ref.watch(tacetSessionProvider.select((s) => s.libraryRevision));
       if (client == null) {
         return Stream.value(const _ArtistDetailData(libraryAlbums: []));
       }

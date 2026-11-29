@@ -1,16 +1,13 @@
-import 'dart:async';
-
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/models.dart';
 import '../../core/cache/prefetcher.dart';
-import '../../core/state/server_connection.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/theme/tacet_tokens.dart';
 import '../ui/ui.dart';
 import 'album_art.dart';
+import 'prefetch_intent_region.dart';
 
 class AlbumCard extends ConsumerWidget {
   const AlbumCard({
@@ -47,27 +44,10 @@ class AlbumCard extends ConsumerWidget {
     color: TacetColors.mutedForeground,
   );
 
-  void _onPrefetchIntent(BuildContext context, WidgetRef ref) {
-    ref.read(prefetcherProvider)?.prefetchAlbum(album);
-    final artUrl = album.artworkUrl;
-    if (artUrl == null || artUrl.isEmpty) return;
-    final client = ref.read(tacetClientProvider);
-    final resolved = client != null ? client.resolveUrl(artUrl) : artUrl;
-    if (resolved.startsWith('http://') || resolved.startsWith('https://')) {
-      unawaited(
-        precacheImage(
-          CachedNetworkImageProvider(resolved, maxWidth: 600, maxHeight: 600),
-          context,
-        ).catchError((Object _) {}),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) => _onPrefetchIntent(context, ref),
+    return PrefetchIntentRegion(
+      onIntent: () => ref.read(prefetcherProvider)?.prefetchAlbum(album),
       child: PressableBox(
         style: _pressable,
         onPress: onTap,

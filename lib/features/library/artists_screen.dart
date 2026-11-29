@@ -13,6 +13,7 @@ import '../../core/theme/tacet_theme.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
 import '../../shared/widgets/page_header.dart';
+import '../../shared/widgets/prefetch_intent_region.dart';
 
 const _kArtistsPageSize = 100;
 
@@ -247,10 +248,8 @@ class _ArtistsScreenState extends ConsumerState<ArtistsScreen> {
   }
 
   Widget _buildArtistRow(BuildContext context, ArtistSummary artist) {
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) =>
-          ref.read(prefetcherProvider)?.prefetchArtist(artist.name),
+    return PrefetchIntentRegion(
+      onIntent: () => ref.read(prefetcherProvider)?.prefetchArtist(artist.name),
       child: TacetListRow(
         horizontalPadding: 6,
         verticalPadding: 8,

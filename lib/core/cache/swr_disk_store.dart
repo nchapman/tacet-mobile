@@ -6,6 +6,14 @@ import 'dart:isolate';
 
 import 'package:path_provider/path_provider.dart';
 
+Future<String> _encodeEnvelopeInIsolate(Map<String, dynamic> envelope) {
+  return Isolate.run(() => jsonEncode(envelope));
+}
+
+Future<Object?> _decodeJsonInIsolate(String raw) {
+  return Isolate.run(() => jsonDecode(raw));
+}
+
 /// Serialized JSON entry stored on disk by [SwrDiskStore].
 class SwrDiskEntry {
   const SwrDiskEntry({
@@ -25,9 +33,11 @@ class SwrDiskEntry {
 abstract interface class SwrDiskStore {
   Future<SwrDiskEntry?> read(String key);
   Future<void> write(String key, SwrDiskEntry entry);
+  Future<void> delete(String key);
   Future<void> markStaleByPrefix(String prefix);
   Future<void> invalidateByPrefix(String prefix);
   Future<void> clear();
+  void dispose();
 }
 
 class _DiskIndexEntry {
@@ -83,7 +93,7 @@ class FileSwrDiskStore implements SwrDiskStore {
     int maxEntries = 300,
     Duration maxAge = const Duration(days: 7),
   }) {
-    final hash = _fnv1a64Hex(serverUrl);
+    final hash = fnv1a64Hex(serverUrl);
     return FileSwrDiskStore(
       maxEntries: maxEntries,
       maxAge: maxAge,
@@ -107,7 +117,18 @@ class FileSwrDiskStore implements SwrDiskStore {
   final LinkedHashMap<String, _DiskIndexEntry> _index =
       LinkedHashMap<String, _DiskIndexEntry>();
   Timer? _indexSaveTimer;
+  Future<void> _mutationChain = Future<void>.value();
   int _tmpCounter = 0;
+  bool _disposed = false;
+
+  Future<void> _serialize(Future<void> Function() action) {
+    final next = _mutationChain.then((_) async {
+      if (_disposed) return;
+      await action();
+    });
+    _mutationChain = next.catchError((Object _) {});
+    return next;
+  }
 
   Future<void> _ensureReady() {
     return _initFuture ??= _init();
@@ -159,12 +180,13 @@ class FileSwrDiskStore implements SwrDiskStore {
 
   @override
   Future<SwrDiskEntry?> read(String key) async {
+    if (_disposed) return null;
     await _ensureReady();
     final dir = _dir;
-    if (dir == null) return null;
+    if (dir == null || _disposed) return null;
 
     final meta = _index.remove(key);
-    final fileName = meta?.fileName ?? '${_fnv1a64Hex(key)}.json';
+    final fileName = meta?.fileName ?? '${fnv1a64Hex(key)}.json';
     final file = File('${dir.path}/$fileName');
 
     if (meta != null) {
@@ -188,7 +210,7 @@ class FileSwrDiskStore implements SwrDiskStore {
     try {
       final raw = await file.readAsString();
       final decoded = raw.length > _isolateDecodeThresholdBytes
-          ? await Isolate.run(() => jsonDecode(raw))
+          ? await _decodeJsonInIsolate(raw)
           : jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) return null;
       if (decoded['v'] != _schemaVersion || decoded['k'] != key) return null;
@@ -236,94 +258,129 @@ class FileSwrDiskStore implements SwrDiskStore {
   }
 
   @override
-  Future<void> write(String key, SwrDiskEntry entry) async {
-    await _ensureReady();
-    final dir = _dir;
-    if (dir == null) return;
+  Future<void> write(String key, SwrDiskEntry entry) {
+    return _serialize(() async {
+      await _ensureReady();
+      final dir = _dir;
+      if (dir == null || _disposed) return;
 
-    final fileName = '${_fnv1a64Hex(key)}.json';
-    final fetchedAtMs = entry.fetchedAt.millisecondsSinceEpoch;
-    final staleAfterMs = entry.staleAfter.inMilliseconds;
+      final fileName = '${fnv1a64Hex(key)}.json';
+      final fetchedAtMs = entry.fetchedAt.millisecondsSinceEpoch;
+      final staleAfterMs = entry.staleAfter.inMilliseconds;
 
-    final envelope = <String, dynamic>{
-      'v': _schemaVersion,
-      'k': key,
-      't': fetchedAtMs,
-      'ttl': staleAfterMs,
-      if (entry.forcedStale) 's': true,
-      'p': entry.payload,
-    };
+      final envelope = <String, dynamic>{
+        'v': _schemaVersion,
+        'k': key,
+        't': fetchedAtMs,
+        'ttl': staleAfterMs,
+        if (entry.forcedStale) 's': true,
+        'p': entry.payload,
+      };
 
-    try {
-      final encoded = jsonEncode(envelope);
-      await _writeAtomically(dir, fileName, encoded);
+      try {
+        final encoded = await _encodeEnvelopeInIsolate(envelope);
+        if (_disposed) return;
+        await _writeAtomically(dir, fileName, encoded);
 
-      _index.remove(key);
-      _index[key] = _DiskIndexEntry(
-        fileName: fileName,
-        fetchedAtMs: fetchedAtMs,
-        staleAfterMs: staleAfterMs,
-        forcedStale: entry.forcedStale,
-      );
-      _evictExcess(dir);
-      _scheduleIndexSave();
-    } catch (_) {
-      // Best-effort persistence.
-    }
-  }
-
-  @override
-  Future<void> markStaleByPrefix(String prefix) async {
-    await _ensureReady();
-    if (_dir == null) return;
-    var changed = false;
-    for (final e in _index.entries) {
-      if (e.key.startsWith(prefix) && !e.value.forcedStale) {
-        e.value.forcedStale = true;
-        changed = true;
+        _index.remove(key);
+        _index[key] = _DiskIndexEntry(
+          fileName: fileName,
+          fetchedAtMs: fetchedAtMs,
+          staleAfterMs: staleAfterMs,
+          forcedStale: entry.forcedStale,
+        );
+        _evictExcess(dir);
+        _scheduleIndexSave();
+      } catch (_) {
+        // Best-effort persistence.
       }
-    }
-    if (changed) {
-      await _flushIndexNow();
-    }
+    });
   }
 
   @override
-  Future<void> invalidateByPrefix(String prefix) async {
-    await _ensureReady();
-    final dir = _dir;
-    if (dir == null) return;
-    final toRemove = <String>[];
-    for (final k in _index.keys) {
-      if (k.startsWith(prefix)) toRemove.add(k);
-    }
-    if (toRemove.isEmpty) return;
-    for (final k in toRemove) {
-      final meta = _index.remove(k);
+  Future<void> delete(String key) {
+    return _serialize(() async {
+      await _ensureReady();
+      final dir = _dir;
+      if (dir == null || _disposed) return;
+      final meta = _index.remove(key);
+      final fileName = meta?.fileName ?? '${fnv1a64Hex(key)}.json';
+      await _deleteFileQuietly(File('${dir.path}/$fileName'));
       if (meta != null) {
-        unawaited(_deleteFileQuietly(File('${dir.path}/${meta.fileName}')));
+        await _writeIndexFile(dir);
       }
-    }
-    await _flushIndexNow();
+    });
   }
 
   @override
-  Future<void> clear() async {
-    await _ensureReady();
-    final dir = _dir;
-    _indexSaveTimer?.cancel();
-    _indexSaveTimer = null;
-    _index.clear();
-    if (dir == null) return;
-    try {
-      if (await dir.exists()) {
-        await for (final entity in dir.list()) {
-          if (entity is File) {
-            await _deleteFileQuietly(entity);
-          }
+  Future<void> markStaleByPrefix(String prefix) {
+    return _serialize(() async {
+      await _ensureReady();
+      final dir = _dir;
+      if (dir == null || _disposed) return;
+      var changed = false;
+      for (final e in _index.entries) {
+        if (e.key.startsWith(prefix) && !e.value.forcedStale) {
+          e.value.forcedStale = true;
+          changed = true;
         }
       }
-    } catch (_) {}
+      if (changed) {
+        await _writeIndexFile(dir);
+      }
+    });
+  }
+
+  @override
+  Future<void> invalidateByPrefix(String prefix) {
+    return _serialize(() async {
+      await _ensureReady();
+      final dir = _dir;
+      if (dir == null || _disposed) return;
+      final toRemove = <String>[];
+      for (final k in _index.keys) {
+        if (k.startsWith(prefix)) toRemove.add(k);
+      }
+      if (toRemove.isEmpty) return;
+      for (final k in toRemove) {
+        final meta = _index.remove(k);
+        if (meta != null) {
+          await _deleteFileQuietly(File('${dir.path}/${meta.fileName}'));
+        }
+      }
+      await _writeIndexFile(dir);
+    });
+  }
+
+  @override
+  Future<void> clear() {
+    return _serialize(() async {
+      await _ensureReady();
+      final dir = _dir;
+      _indexSaveTimer?.cancel();
+      _indexSaveTimer = null;
+      _index.clear();
+      if (dir == null || _disposed) return;
+      try {
+        if (await dir.exists()) {
+          await for (final entity in dir.list()) {
+            if (entity is File) {
+              await _deleteFileQuietly(entity);
+            }
+          }
+        }
+      } catch (_) {}
+    });
+  }
+
+  /// Awaits any queued disk mutations (useful in tests and graceful shutdown).
+  Future<void> flush() => _mutationChain;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _indexSaveTimer?.cancel();
+    _indexSaveTimer = null;
   }
 
   void _evictExcess(Directory dir) {
@@ -337,17 +394,24 @@ class FileSwrDiskStore implements SwrDiskStore {
   }
 
   void _scheduleIndexSave() {
+    if (_disposed) return;
     _indexSaveTimer?.cancel();
     _indexSaveTimer = Timer(const Duration(milliseconds: 250), () {
-      unawaited(_flushIndexNow());
+      if (_disposed) return;
+      unawaited(
+        _serialize(() async {
+          final dir = _dir;
+          if (dir != null && !_disposed) {
+            await _writeIndexFile(dir);
+          }
+        }),
+      );
     });
   }
 
-  Future<void> _flushIndexNow() async {
+  Future<void> _writeIndexFile(Directory dir) async {
     _indexSaveTimer?.cancel();
     _indexSaveTimer = null;
-    final dir = _dir;
-    if (dir == null) return;
     try {
       final body = jsonEncode(<String, dynamic>{
         'v': _schemaVersion,
@@ -376,8 +440,9 @@ class FileSwrDiskStore implements SwrDiskStore {
     } catch (_) {}
   }
 
-  /// Deterministic 64-bit FNV-1a hex hash (safe for filenames on iOS/Android).
-  static String _fnv1a64Hex(String input) {
+  /// Deterministic unsigned 64-bit FNV-1a hex hash (always 16 lowercase hex
+  /// chars `[0-9a-f]{16}`, safe for filenames on iOS/Android).
+  static String fnv1a64Hex(String input) {
     const int offsetBasis = 0xcbf29ce484222325;
     const int prime = 0x100000001b3;
     var hash = offsetBasis;
@@ -386,6 +451,8 @@ class FileSwrDiskStore implements SwrDiskStore {
       hash ^= b;
       hash = (hash * prime) & 0xFFFFFFFFFFFFFFFF;
     }
-    return hash.toRadixString(16).padLeft(16, '0');
+    final hi = (hash >>> 32).toRadixString(16).padLeft(8, '0');
+    final lo = (hash & 0xFFFFFFFF).toRadixString(16).padLeft(8, '0');
+    return '$hi$lo';
   }
 }

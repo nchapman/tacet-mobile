@@ -17,39 +17,28 @@ final _queueRelatedTracksProvider = FutureProvider.autoDispose
       if (client == null || trackId.isEmpty) return const [];
 
       Object? firstError;
-      var anySucceeded = false;
-
-      final results = await Future.wait([
-        client
-            .getUnifiedSimilarTracks(trackId, limit: 20)
-            .then((r) {
-              anySucceeded = true;
-              return r.items.map((i) => i.track).toList(growable: false);
-            })
-            .catchError((Object err) {
-              firstError ??= err;
-              return const <Track>[];
-            }),
-        client
-            .previewRadio(kind: RadioSeedKind.track, id: trackId, limit: 20)
-            .then((r) {
-              anySucceeded = true;
-              return r.tracks;
-            })
-            .catchError((Object err) {
-              firstError ??= err;
-              return const <Track>[];
-            }),
-      ]);
-
-      if (!anySucceeded && firstError != null) {
-        throw firstError!;
+      try {
+        final res = await client.getUnifiedSimilarTracks(trackId, limit: 20);
+        final similar = res.items.map((i) => i.track).toList(growable: false);
+        if (similar.isNotEmpty) return similar;
+      } catch (err) {
+        firstError = err;
       }
 
-      final similar = results[0];
-      if (similar.isNotEmpty) return similar;
-      // Fallback to Radio preview for cold tracks without similarity neighbors.
-      return results[1].where((t) => t.id != trackId).toList(growable: false);
+      // Fallback to Radio preview only for cold tracks without similarity neighbors.
+      try {
+        final radio = await client.previewRadio(
+          kind: RadioSeedKind.track,
+          id: trackId,
+          limit: 20,
+        );
+        return radio.tracks
+            .where((t) => t.id != trackId)
+            .toList(growable: false);
+      } catch (_) {
+        if (firstError != null) throw firstError;
+        return const [];
+      }
     });
 
 /// "Similar" tab inside [QueuePanel], mirroring
