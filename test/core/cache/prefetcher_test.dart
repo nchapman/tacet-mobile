@@ -182,5 +182,171 @@ void main() {
         expect(requestedPaths, isNot(contains('/api/v1/qobuz/artist')));
       },
     );
+
+    test('prefetchVisibleInLibraryAlbums skips remote-only Qobuz albums and respects maxItems', () async {
+      final requestedPaths = <String>[];
+      final warmedArt = <String>[];
+      final mockHttp = MockClient((req) async {
+        requestedPaths.add(req.url.path);
+        return http.Response(
+          jsonEncode({
+            'id': 'local:a',
+            'title': 'Album',
+            'artist': 'Artist',
+            'source': 'local',
+            'trackCount': 5,
+          }),
+          200,
+        );
+      });
+      final client = TacetClient(
+        baseUrl: 'http://localhost:4320',
+        httpClient: mockHttp,
+      );
+      addTearDown(client.close);
+      final prefetcher = Prefetcher(
+        client,
+        artworkWarmer: (url) async => warmedArt.add(url),
+      );
+      addTearDown(prefetcher.dispose);
+
+      prefetcher.prefetchVisibleInLibraryAlbums(const [
+        Album(
+          id: 'local:1',
+          title: 'Local 1',
+          artist: 'A',
+          source: 'local',
+          trackCount: 8,
+          artworkUrl: '/media/art/abc',
+        ),
+        Album(
+          id: 'qobuz:remote',
+          title: 'Remote Only',
+          artist: 'B',
+          source: 'remote',
+          trackCount: 8,
+          inLibrary: false,
+          artworkUrl: 'https://static.qobuz.com/cover.jpg',
+        ),
+        Album(
+          id: 'qobuz:saved',
+          title: 'Saved Remote',
+          artist: 'C',
+          source: 'remote',
+          trackCount: 8,
+          inLibrary: true,
+        ),
+        Album(
+          id: 'local:2',
+          title: 'Local 2',
+          artist: 'D',
+          source: 'local',
+          trackCount: 8,
+        ),
+      ], maxItems: 2);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(
+        requestedPaths,
+        unorderedEquals([
+          '/api/v1/library/albums/local%3A1',
+          '/api/v1/library/albums/qobuz%3Asaved',
+        ]),
+      );
+      // Low-priority viewport prefetch does not warm ?w=1000 hero art.
+      expect(warmedArt, isEmpty);
+    });
+
+    test('prefetchArtist with includeQobuz: false skips /qobuz/artist even when authenticated', () async {
+      final requestedPaths = <String>[];
+      final mockHttp = MockClient((req) async {
+        requestedPaths.add(req.url.path);
+        return http.Response(
+          jsonEncode({
+            'items': const <Object?>[],
+            'total': 0,
+            'limit': 80,
+            'offset': 0,
+          }),
+          200,
+        );
+      });
+      final client = TacetClient(
+        baseUrl: 'http://localhost:4320',
+        httpClient: mockHttp,
+      );
+      addTearDown(client.close);
+      final prefetcher = Prefetcher(client, isQobuzAuthenticated: () => true);
+      addTearDown(prefetcher.dispose);
+
+      prefetcher.prefetchArtist(
+        'Bill Evans',
+        highPriority: false,
+        includeQobuz: false,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(requestedPaths, contains('/api/v1/library/albums'));
+      expect(requestedPaths, isNot(contains('/api/v1/qobuz/artist')));
+    });
+
+    test('high-priority prefetchAlbum and prefetchNowPlaying warm ?w=1000 hero artwork', () async {
+      final warmedArt = <String>[];
+      final mockHttp = MockClient((req) async {
+        return http.Response(
+          jsonEncode({
+            'id': 'local:1',
+            'title': 'Album',
+            'artist': 'Artist',
+            'source': 'local',
+            'trackCount': 5,
+          }),
+          200,
+        );
+      });
+      final client = TacetClient(
+        baseUrl: 'http://localhost:4320',
+        httpClient: mockHttp,
+      );
+      addTearDown(client.close);
+      final prefetcher = Prefetcher(
+        client,
+        artworkWarmer: (url) async => warmedArt.add(url),
+      );
+      addTearDown(prefetcher.dispose);
+
+      prefetcher.prefetchAlbum(
+        const Album(
+          id: 'local:1',
+          title: 'Album',
+          artist: 'Artist',
+          source: 'local',
+          trackCount: 5,
+          artworkUrl: '/media/art/hero1',
+        ),
+      );
+      prefetcher.prefetchNowPlaying(
+        const Track(
+          id: 'local:t1',
+          title: 'Track',
+          artist: 'Artist',
+          album: 'Album',
+          source: 'local',
+          durationSec: 180,
+          ext: 'flac',
+          mime: 'audio/flac',
+          artworkUrl: '/media/art/nowplaying',
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(
+        warmedArt,
+        containsAll([
+          'http://localhost:4320/media/art/hero1?w=1000',
+          'http://localhost:4320/media/art/nowplaying?w=1000',
+        ]),
+      );
+    });
   });
 }

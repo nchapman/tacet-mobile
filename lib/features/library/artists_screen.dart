@@ -14,6 +14,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
 import '../../shared/widgets/page_header.dart';
 import '../../shared/widgets/prefetch_intent_region.dart';
+import '../../shared/widgets/scroll_settle_listener.dart';
 
 const _kArtistsPageSize = 100;
 
@@ -91,6 +92,10 @@ class _ArtistsScreenState extends ConsumerState<ArtistsScreen> {
         _total = page.total;
         _loading = false;
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scrollController.hasClients) return;
+        _prefetchVisibleViewport(_scrollController.position);
+      });
     } catch (e) {
       if (!mounted || reqId != _requestId) return;
       setState(() {
@@ -120,6 +125,28 @@ class _ArtistsScreenState extends ConsumerState<ArtistsScreen> {
       if (mounted && reqId == _requestId) {
         setState(() => _loadingMore = false);
       }
+    }
+  }
+
+  void _prefetchVisibleViewport(ScrollMetrics metrics) {
+    if (_items.isEmpty || !mounted) return;
+    final prefetcher = ref.read(prefetcherProvider);
+    if (prefetcher == null) return;
+
+    const rowExtent = 62.0;
+    final offset = (metrics.pixels - 8.0).clamp(0.0, double.infinity);
+    final startIdx = (offset / rowExtent).floor().clamp(0, _items.length);
+    final endIdx = ((offset + metrics.viewportDimension) / rowExtent)
+        .ceil()
+        .clamp(0, _items.length);
+    var count = 0;
+    for (var i = startIdx; i < endIdx && count < 6; i++) {
+      prefetcher.prefetchArtist(
+        _items[i].name,
+        highPriority: false,
+        includeQobuz: false,
+      );
+      count++;
     }
   }
 
@@ -197,48 +224,51 @@ class _ArtistsScreenState extends ConsumerState<ArtistsScreen> {
                         ),
                       ],
                     )
-                  : CustomScrollView(
-                      controller: _scrollController,
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      slivers: [
-                        SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            hPad,
-                            8,
-                            hPad,
-                            _loadingMore ? 8 : (isTablet ? 36 : 104),
-                          ),
-                          sliver: SliverPrototypeExtentList.builder(
-                            prototypeItem: _buildArtistRow(
-                              context,
-                              _items.first,
+                  : ScrollSettleListener(
+                      onSettled: _prefetchVisibleViewport,
+                      child: CustomScrollView(
+                        controller: _scrollController,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        slivers: [
+                          SliverPadding(
+                            padding: EdgeInsets.fromLTRB(
+                              hPad,
+                              8,
+                              hPad,
+                              _loadingMore ? 8 : (isTablet ? 36 : 104),
                             ),
-                            itemCount: _items.length,
-                            itemBuilder: (context, index) =>
-                                _buildArtistRow(context, _items[index]),
-                          ),
-                        ),
-                        if (_loadingMore)
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                0,
-                                12,
-                                0,
-                                isTablet ? 36 : 104,
+                            sliver: SliverPrototypeExtentList.builder(
+                              prototypeItem: _buildArtistRow(
+                                context,
+                                _items.first,
                               ),
-                              child: const Center(
-                                child: SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                              itemCount: _items.length,
+                              itemBuilder: (context, index) =>
+                                  _buildArtistRow(context, _items[index]),
+                            ),
+                          ),
+                          if (_loadingMore)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  0,
+                                  12,
+                                  0,
+                                  isTablet ? 36 : 104,
+                                ),
+                                child: const Center(
+                                  child: SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
             ),
           ),

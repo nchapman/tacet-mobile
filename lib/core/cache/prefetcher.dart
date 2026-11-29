@@ -3,10 +3,12 @@ import 'dart:collection';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/widgets/ambient_backdrop.dart';
 import '../api/models.dart';
 import '../api/tacet_client.dart';
 import '../state/server_connection.dart';
 import '../state/tacet_session.dart';
+import 'image_cache_manager.dart';
 import 'swr_cache.dart';
 
 class _PrefetchTask {
@@ -31,17 +33,33 @@ class Prefetcher {
     this.maxConcurrent = 2,
     this.maxQueued = 24,
     bool Function()? isQobuzAuthenticated,
-  }) : _isQobuzAuthenticated = isQobuzAuthenticated ?? (() => false);
+    Future<void> Function(String url)? artworkWarmer,
+  }) : _isQobuzAuthenticated = isQobuzAuthenticated ?? (() => false),
+       _artworkWarmer = artworkWarmer ?? _defaultArtworkWarmer;
 
   final TacetClient _client;
   final int maxConcurrent;
   final int maxQueued;
   final bool Function() _isQobuzAuthenticated;
+  final Future<void> Function(String url) _artworkWarmer;
 
   final Queue<_PrefetchTask> _queue = Queue<_PrefetchTask>();
   final Set<String> _pendingOrActive = <String>{};
+  final Set<String> _warmedArtUrls = <String>{};
   int _activeCount = 0;
   bool _disposed = false;
+
+  static Future<void> _defaultArtworkWarmer(String url) async {
+    final cached = await TacetImageCacheManager.instance.getFileFromCache(url);
+    if (cached != null) return;
+    await TacetImageCacheManager.instance.downloadFile(url);
+  }
+
+  /// Returns true when [album] belongs to the user's library (local files or
+  /// saved remote albums) and is therefore cheap to viewport-prefetch against
+  /// the LAN Tacet server.
+  static bool isInLibraryAlbum(Album album) =>
+      album.inLibrary == true || !album.id.startsWith('qobuz:');
 
   /// Enqueues a prefetch task for [key] if it is not already fresh in RAM,
   /// queued, or in-flight. Errors are swallowed silently.
@@ -122,8 +140,55 @@ class Prefetcher {
     );
   }
 
+  /// Disk-warms an artwork URL into [TacetImageCacheManager] (`?w=400` by
+  /// default, or `?w=1000` when [large] is true).
+  void prefetchArtwork(
+    String? artworkUrl, {
+    bool large = false,
+    bool highPriority = false,
+  }) {
+    if (_disposed || artworkUrl == null || artworkUrl.isEmpty) return;
+    final resolved = resolveArtworkUrl(
+      artworkUrl,
+      _client.resolveUrl,
+      large: large,
+    );
+    if (resolved.isEmpty || _warmedArtUrls.contains(resolved)) return;
+    final key = 'art:$resolved';
+    schedule(key, () async {
+      await _artworkWarmer(resolved);
+      if (_disposed) return;
+      if (_warmedArtUrls.length >= 500) {
+        _warmedArtUrls.clear();
+      }
+      _warmedArtUrls.add(resolved);
+    }, highPriority: highPriority);
+  }
+
+  /// Low-priority viewport prefetch for visible in-library albums (e.g. Home
+  /// local rows or settled Albums grid). Skips remote-only Qobuz items to
+  /// avoid unnecessary upstream API traffic.
+  void prefetchVisibleInLibraryAlbums(
+    Iterable<Album> albums, {
+    int maxItems = 8,
+  }) {
+    if (_disposed) return;
+    var count = 0;
+    for (final album in albums) {
+      if (count >= maxItems) break;
+      if (!isInLibraryAlbum(album)) continue;
+      prefetchAlbum(album, highPriority: false);
+      count++;
+    }
+  }
+
   /// Prefetches album detail on tap-down / hover / top-result intent.
+  /// When [highPriority] is true (user intent), also warms the `?w=1000` hero
+  /// cover so AlbumDetailScreen upgrades to full resolution immediately.
   void prefetchAlbum(Album album, {bool highPriority = true}) {
+    if (highPriority) {
+      prefetchArtwork(album.artworkUrl, large: true, highPriority: true);
+    }
     if (album.inLibrary == true) {
       final path = '/api/v1/library/albums/${Uri.encodeComponent(album.id)}';
       schedule(
@@ -167,8 +232,15 @@ class Prefetcher {
     );
   }
 
-  /// Prefetches an artist's library albums and Qobuz artist profile.
-  void prefetchArtist(String name, {int? qobuzId, bool highPriority = true}) {
+  /// Prefetches an artist's library albums and optionally their Qobuz profile.
+  /// Pass [includeQobuz] = false for background viewport prefetches so
+  /// scrolling Artists never triggers speculative Qobuz API traffic.
+  void prefetchArtist(
+    String name, {
+    int? qobuzId,
+    bool highPriority = true,
+    bool includeQobuz = true,
+  }) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
 
@@ -187,7 +259,7 @@ class Prefetcher {
       highPriority: highPriority,
     );
 
-    if (_isQobuzAuthenticated()) {
+    if (includeQobuz && _isQobuzAuthenticated()) {
       final qobuzParams = <String, Object?>{
         'id': qobuzId,
         'name': qobuzId == null ? trimmed : null,
@@ -204,8 +276,10 @@ class Prefetcher {
     }
   }
 
-  /// Prefetches the active track's album and artist when Now Playing opens.
+  /// Prefetches the active track's album, artist, and full-res hero artwork
+  /// so jumping to Now Playing or Album Detail is instant.
   void prefetchNowPlaying(Track track) {
+    prefetchArtwork(track.artworkUrl, large: true, highPriority: false);
     final albumId = track.albumId;
     if (albumId != null && albumId.isNotEmpty) {
       prefetchAlbumById(albumId, highPriority: false);
@@ -230,6 +304,7 @@ class Prefetcher {
     _disposed = true;
     _queue.clear();
     _pendingOrActive.clear();
+    _warmedArtUrls.clear();
   }
 
   void _drain() {

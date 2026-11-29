@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
+import '../../core/cache/prefetcher.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
@@ -158,6 +159,20 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final discoverGenreIds = ref.watch(discoverGenreIdsProvider);
     final genreKey = discoverGenreIds.join(',');
+    ref.listen<AsyncValue<_HomeData>>(_homeDataProvider(genreKey), (_, next) {
+      final data = next.asData?.value;
+      if (data == null) return;
+      final prefetcher = ref.read(prefetcherProvider);
+      if (prefetcher == null) return;
+      final localAlbums = <Album>[
+        ...data.heavyRotation.take(_kHomeRowLimit),
+        ...data.recentAlbums.take(_kHomeRowLimit),
+      ];
+      prefetcher.prefetchVisibleInLibraryAlbums(
+        localAlbums,
+        maxItems: _kHomeRowLimit * 2,
+      );
+    });
     final asyncData = ref.watch(_homeDataProvider(genreKey));
     final width = MediaQuery.sizeOf(context).width;
     final hPad = TacetBreakpoints.pageHorizontalPadding(width);

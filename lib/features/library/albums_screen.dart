@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
+import '../../core/cache/prefetcher.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
@@ -12,6 +13,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_card.dart';
 import '../../shared/widgets/filter_pills.dart';
 import '../../shared/widgets/page_header.dart';
+import '../../shared/widgets/scroll_settle_listener.dart';
 
 const _kAlbumsPageSize = 60;
 
@@ -118,6 +120,10 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
         _total = page.total;
         _loading = false;
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scrollController.hasClients) return;
+        _prefetchVisibleViewport(_scrollController.position);
+      });
     } catch (e) {
       if (!mounted || reqId != _requestId) return;
       setState(() {
@@ -150,6 +156,45 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
     } catch (_) {
       if (!mounted || reqId != _requestId) return;
       setState(() => _loadingMore = false);
+    }
+  }
+
+  void _prefetchVisibleViewport(ScrollMetrics metrics) {
+    if (_items.isEmpty || !mounted) return;
+    final prefetcher = ref.read(prefetcherProvider);
+    if (prefetcher == null) return;
+
+    final width = MediaQuery.sizeOf(context).width;
+    final hPad = TacetBreakpoints.pageHorizontalPadding(width);
+    final isTablet = TacetBreakpoints.isTablet(context);
+    final contentWidth = isTablet
+        ? width - TacetBreakpoints.sidebarWidth
+        : width;
+    final crossAxisCount = TacetBreakpoints.albumGridColumns(contentWidth);
+    final gridWidth = (contentWidth - hPad * 2).clamp(120.0, double.infinity);
+    final tileWidth =
+        (gridWidth - (crossAxisCount - 1) * 14.0) / crossAxisCount;
+    final rowExtent = (tileWidth / 0.74) + 18.0;
+    if (rowExtent <= 0) return;
+
+    final offset = (metrics.pixels - 16.0).clamp(0.0, double.infinity);
+    final firstRow = (offset / rowExtent).floor();
+    final lastRow = ((offset + metrics.viewportDimension) / rowExtent).ceil();
+    final startIdx = (firstRow * crossAxisCount).clamp(0, _items.length);
+    final endIdx = ((lastRow + 1) * crossAxisCount).clamp(0, _items.length);
+    if (startIdx >= endIdx) return;
+
+    prefetcher.prefetchVisibleInLibraryAlbums(
+      _items.getRange(startIdx, endIdx),
+      maxItems: 8,
+    );
+
+    // Disk-warm standard (?w=400) covers for the next 2 rows below the fold.
+    final artEndIdx = ((lastRow + 3) * crossAxisCount).clamp(0, _items.length);
+    for (var i = endIdx; i < artEndIdx; i++) {
+      final album = _items[i];
+      if (!Prefetcher.isInLibraryAlbum(album)) continue;
+      prefetcher.prefetchArtwork(album.artworkUrl, large: false);
     }
   }
 
@@ -230,77 +275,88 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
           Expanded(
             child: RefreshIndicator(
               onRefresh: () => _loadInitial(forceRefresh: true),
-              child: CustomScrollView(
-                controller: _scrollController,
-                slivers: [
-                  if (_loading && _items.isEmpty)
-                    SliverAlbumGridSkeleton(
-                      crossAxisCount: crossAxisCount,
-                      horizontalPadding: hPad,
-                      bottomPadding: isTablet ? 36 : 104,
-                    )
-                  else if (_error != null && _items.isEmpty)
-                    SliverFillRemaining(
-                      child: Center(
-                        child: Text(
-                          'Failed to load albums: $_error',
-                          style: const TextStyle(
-                            color: TacetColors.mutedForeground,
-                          ),
-                        ),
-                      ),
-                    )
-                  else if (_items.isEmpty)
-                    const SliverFillRemaining(
-                      child: Center(
-                        child: Text(
-                          'No matching albums in your library.',
-                          style: TextStyle(color: TacetColors.mutedForeground),
-                        ),
-                      ),
-                    )
-                  else ...[
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(
-                        hPad,
-                        16,
-                        hPad,
-                        isTablet ? 36 : 104,
-                      ),
-                      sliver: SliverGrid(
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: crossAxisCount,
-                          mainAxisSpacing: 18,
-                          crossAxisSpacing: 14,
-                          childAspectRatio: 0.74,
-                        ),
-                        delegate: SliverChildBuilderDelegate((context, index) {
-                          final album = _items[index];
-                          return AlbumCard(
-                            key: ValueKey(album.id),
-                            album: album,
-                            onTap: () => context.push(
-                              albumDetailPath(album.id, from: 'Albums'),
-                            ),
-                          );
-                        }, childCount: _items.length),
-                      ),
-                    ),
-                    if (_loadingMore)
-                      const SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.only(bottom: 104),
-                          child: Center(
-                            child: SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+              child: ScrollSettleListener(
+                onSettled: _prefetchVisibleViewport,
+                child: CustomScrollView(
+                  controller: _scrollController,
+                  slivers: [
+                    if (_loading && _items.isEmpty)
+                      SliverAlbumGridSkeleton(
+                        crossAxisCount: crossAxisCount,
+                        horizontalPadding: hPad,
+                        bottomPadding: isTablet ? 36 : 104,
+                      )
+                    else if (_error != null && _items.isEmpty)
+                      SliverFillRemaining(
+                        child: Center(
+                          child: Text(
+                            'Failed to load albums: $_error',
+                            style: const TextStyle(
+                              color: TacetColors.mutedForeground,
                             ),
                           ),
                         ),
+                      )
+                    else if (_items.isEmpty)
+                      const SliverFillRemaining(
+                        child: Center(
+                          child: Text(
+                            'No matching albums in your library.',
+                            style: TextStyle(
+                              color: TacetColors.mutedForeground,
+                            ),
+                          ),
+                        ),
+                      )
+                    else ...[
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          hPad,
+                          16,
+                          hPad,
+                          isTablet ? 36 : 104,
+                        ),
+                        sliver: SliverGrid(
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: crossAxisCount,
+                                mainAxisSpacing: 18,
+                                crossAxisSpacing: 14,
+                                childAspectRatio: 0.74,
+                              ),
+                          delegate: SliverChildBuilderDelegate((
+                            context,
+                            index,
+                          ) {
+                            final album = _items[index];
+                            return AlbumCard(
+                              key: ValueKey(album.id),
+                              album: album,
+                              onTap: () => context.push(
+                                albumDetailPath(album.id, from: 'Albums'),
+                              ),
+                            );
+                          }, childCount: _items.length),
+                        ),
                       ),
+                      if (_loadingMore)
+                        const SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.only(bottom: 104),
+                            child: Center(
+                              child: SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
