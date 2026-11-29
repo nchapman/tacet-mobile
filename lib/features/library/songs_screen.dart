@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
@@ -12,7 +11,9 @@ import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
+import '../../shared/widgets/filter_pills.dart';
 import '../../shared/widgets/page_header.dart';
+import '../../shared/widgets/track_overflow_menu.dart';
 
 const _kSongsPageSize = 80;
 
@@ -193,7 +194,7 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
             bottom: Row(
               children: [
                 if (genres.isNotEmpty) ...[
-                  _DropdownPill<String?>(
+                  FilterDropdownPill<String?>(
                     label: _genre ?? 'All genres',
                     value: _genre,
                     items: [
@@ -214,7 +215,7 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
                   ),
                   const SizedBox(width: 10),
                 ],
-                _DropdownPill<String>(
+                FilterDropdownPill<String>(
                   label: _sortLabels[_sort] ?? 'Artist',
                   value: _sort,
                   items: [
@@ -395,78 +396,28 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
                                       color: TacetColors.subtleForeground,
                                     ),
                                   ),
-                                  PopupMenuButton<String>(
-                                    icon: const Icon(
-                                      LucideIcons.ellipsisVertical,
-                                      size: 16,
-                                      color: TacetColors.mutedForeground,
+                                  TrackOverflowMenu(
+                                    track: track,
+                                    onPlay: () => notifier.playSource(
+                                      TracksQueueSource([track.id]),
                                     ),
-                                    color: TacetColors.popover,
-                                    onSelected: (action) {
-                                      switch (action) {
-                                        case 'radio':
-                                          triggerRadioStation(
-                                            ref,
-                                            kind: RadioSeedKind.track,
-                                            id: track.id,
-                                            fallbackLabel: track.title,
-                                          );
-                                        case 'next':
-                                          notifier.addSource(
-                                            TracksQueueSource([track.id]),
-                                            position: QueuePosition.next,
-                                          );
-                                        case 'end':
-                                          notifier.addSource(
-                                            TracksQueueSource([track.id]),
-                                            position: QueuePosition.end,
-                                          );
-                                        case 'album':
-                                          final albumId = track.albumId;
-                                          if (albumId != null &&
-                                              albumId.isNotEmpty) {
-                                            context.push(
-                                              albumDetailPath(
-                                                albumId,
-                                                from: 'Songs',
-                                              ),
-                                            );
-                                          }
-                                        case 'artist':
-                                          if (track.artist.isNotEmpty) {
-                                            context.push(
-                                              artistDetailPath(
-                                                track.artist,
-                                                from: 'Songs',
-                                              ),
-                                            );
-                                          }
-                                      }
-                                    },
-                                    itemBuilder: (_) => [
-                                      const PopupMenuItem(
-                                        value: 'radio',
-                                        child: Text('Start Track Radio'),
-                                      ),
-                                      const PopupMenuItem(
-                                        value: 'next',
-                                        child: Text('Play Next'),
-                                      ),
-                                      const PopupMenuItem(
-                                        value: 'end',
-                                        child: Text('Append to Queue'),
-                                      ),
-                                      if ((track.albumId ?? '').isNotEmpty)
-                                        const PopupMenuItem(
-                                          value: 'album',
-                                          child: Text('Go to Album'),
-                                        ),
-                                      if (track.artist.isNotEmpty)
-                                        const PopupMenuItem(
-                                          value: 'artist',
-                                          child: Text('Go to Artist'),
-                                        ),
-                                    ],
+                                    onOpenAlbum:
+                                        (track.albumId ?? '').isNotEmpty
+                                        ? () => context.push(
+                                            albumDetailPath(
+                                              track.albumId!,
+                                              from: 'Songs',
+                                            ),
+                                          )
+                                        : null,
+                                    onOpenArtist: track.artist.isNotEmpty
+                                        ? () => context.push(
+                                            artistDetailPath(
+                                              track.artist,
+                                              from: 'Songs',
+                                            ),
+                                          )
+                                        : null,
                                   ),
                                 ],
                               ),
@@ -497,76 +448,6 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _DropdownPill<T> extends StatelessWidget {
-  const _DropdownPill({
-    required this.label,
-    required this.value,
-    required this.items,
-    required this.onSelected,
-  });
-
-  final String label;
-  final T value;
-  final List<(T, String)> items;
-  final ValueChanged<T> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return PopupMenuButton<int>(
-      onSelected: (index) => onSelected(items[index].$1),
-      color: TacetColors.popover,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: TacetColors.borderStrong),
-      ),
-      itemBuilder: (_) => [
-        for (var i = 0; i < items.length; i++)
-          PopupMenuItem(
-            value: i,
-            child: Row(
-              children: [
-                Expanded(child: Text(items[i].$2)),
-                if (items[i].$1 == value)
-                  const Icon(
-                    LucideIcons.check,
-                    size: 14,
-                    color: TacetColors.emerald,
-                  ),
-              ],
-            ),
-          ),
-      ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7.5),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: TacetColors.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                color: TacetColors.foreground,
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Icon(
-              LucideIcons.chevronDown,
-              size: 14,
-              color: TacetColors.mutedForeground,
-            ),
-          ],
-        ),
       ),
     );
   }

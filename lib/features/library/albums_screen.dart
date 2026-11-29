@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
@@ -11,6 +10,7 @@ import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_card.dart';
+import '../../shared/widgets/filter_pills.dart';
 import '../../shared/widgets/page_header.dart';
 
 const _kAlbumsPageSize = 60;
@@ -33,6 +33,14 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
   bool _loadingMore = false;
   String? _error;
   int _requestId = 0;
+
+  static const _sortLabels = <String, String>{
+    'artist': 'Artist',
+    'title': 'Title',
+    'year': 'Year',
+    'added': 'Recently Added',
+    'plays': 'Most Played',
+  };
 
   @override
   void initState() {
@@ -194,7 +202,7 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
             bottom: Row(
               children: [
                 if (hasRemote) ...[
-                  _SourceSegmentedPill(
+                  SourceSegmentedPill(
                     value: _source,
                     onChanged: (next) {
                       if (next == _source) return;
@@ -204,9 +212,13 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
                   ),
                   const SizedBox(width: 10),
                 ],
-                _SortDropdownPill(
+                FilterDropdownPill<String>(
+                  label: _sortLabels[_sort] ?? 'Artist',
                   value: _sort,
-                  onChanged: (next) {
+                  items: [
+                    for (final e in _sortLabels.entries) (e.key, e.value),
+                  ],
+                  onSelected: (next) {
                     if (next == _sort) return;
                     setState(() => _sort = next);
                     _loadInitial();
@@ -293,135 +305,6 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _SourceSegmentedPill extends StatelessWidget {
-  const _SourceSegmentedPill({required this.value, required this.onChanged});
-
-  final String value;
-  final ValueChanged<String> onChanged;
-
-  static const _options = <(String, String)>[
-    ('all', 'All'),
-    ('local', 'Local'),
-    ('remote', 'Qobuz'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: TacetColors.border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (id, label) in _options)
-            GestureDetector(
-              onTap: () => onChanged(id),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: value == id
-                      ? Colors.white.withValues(alpha: 0.14)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                    color: value == id
-                        ? TacetColors.foreground
-                        : TacetColors.mutedForeground,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SortDropdownPill extends StatelessWidget {
-  const _SortDropdownPill({required this.value, required this.onChanged});
-
-  final String value;
-  final ValueChanged<String> onChanged;
-
-  static const _labels = <String, String>{
-    'artist': 'Artist',
-    'title': 'Title',
-    'year': 'Year',
-    'added': 'Recently Added',
-    'plays': 'Most Played',
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    return PopupMenuButton<String>(
-      initialValue: value,
-      onSelected: onChanged,
-      color: TacetColors.popover,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: TacetColors.borderStrong),
-      ),
-      itemBuilder: (_) => [
-        for (final entry in _labels.entries)
-          PopupMenuItem(
-            value: entry.key,
-            child: Row(
-              children: [
-                Expanded(child: Text(entry.value)),
-                if (entry.key == value)
-                  const Icon(
-                    LucideIcons.check,
-                    size: 14,
-                    color: TacetColors.emerald,
-                  ),
-              ],
-            ),
-          ),
-      ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7.5),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: TacetColors.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _labels[value] ?? 'Artist',
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                color: TacetColors.foreground,
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Icon(
-              LucideIcons.chevronDown,
-              size: 14,
-              color: TacetColors.mutedForeground,
-            ),
-          ],
-        ),
       ),
     );
   }

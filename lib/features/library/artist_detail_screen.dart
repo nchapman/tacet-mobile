@@ -12,9 +12,9 @@ import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
-import '../../shared/widgets/album_card.dart';
 import '../../shared/widgets/ambient_backdrop.dart';
 import '../../shared/widgets/section_header.dart';
+import 'widgets/artist_detail_sections.dart';
 
 final _similarArtistsProvider = FutureProvider.autoDispose
     .family<
@@ -201,7 +201,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                               qobuz?.artist.name.isNotEmpty == true
                               ? qobuz!.artist.name
                               : widget.artistName;
-                          final bio = _stripHtml(qobuz?.artist.biography);
+                          final bio = stripHtml(qobuz?.artist.biography);
 
                           final totalLibraryTracks = data.libraryAlbums.fold(
                             0,
@@ -304,30 +304,12 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                   const SectionHeader(title: 'Popular'),
                                   const SizedBox(height: 10),
                                   for (var i = 0; i < popularTracks.length; i++)
-                                    _PopularTrackRow(
+                                    ArtistPopularTrackRow(
                                       track: popularTracks[i],
                                       onPlay: () => notifier.playSource(
                                         TracksQueueSource([
                                           popularTracks[i].id,
                                         ]),
-                                      ),
-                                      onRadio: () => triggerRadioStation(
-                                        ref,
-                                        kind: RadioSeedKind.track,
-                                        id: popularTracks[i].id,
-                                        fallbackLabel: popularTracks[i].title,
-                                      ),
-                                      onPlayNext: () => notifier.addSource(
-                                        TracksQueueSource([
-                                          popularTracks[i].id,
-                                        ]),
-                                        position: QueuePosition.next,
-                                      ),
-                                      onAddToQueue: () => notifier.addSource(
-                                        TracksQueueSource([
-                                          popularTracks[i].id,
-                                        ]),
-                                        position: QueuePosition.end,
                                       ),
                                       onOpenAlbum:
                                           popularTracks[i].albumId != null
@@ -345,7 +327,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                   const SectionHeader(title: 'In Your Library'),
                                   const SizedBox(height: 12),
                                   for (final album in data.libraryAlbums) ...[
-                                    _StackedLibraryAlbumRow(
+                                    StackedLibraryAlbumRow(
                                       album: album,
                                       onOpen: () => context.push(
                                         albumDetailPath(
@@ -372,7 +354,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                         : 'On Qobuz',
                                   ),
                                   const SizedBox(height: 12),
-                                  _AlbumGrid(
+                                  ArtistAlbumGrid(
                                     albums: remoteOnlyAlbums,
                                     crossAxisCount: gridCols,
                                     backLabel: displayName,
@@ -534,236 +516,5 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
   }
 }
 
-class _PopularTrackRow extends StatelessWidget {
-  const _PopularTrackRow({
-    required this.track,
-    required this.onPlay,
-    required this.onRadio,
-    required this.onPlayNext,
-    required this.onAddToQueue,
-    this.onOpenAlbum,
-  });
-
-  final Track track;
-  final VoidCallback onPlay;
-  final VoidCallback onRadio;
-  final VoidCallback onPlayNext;
-  final VoidCallback onAddToQueue;
-  final VoidCallback? onOpenAlbum;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(vertical: 2),
-      leading: AlbumArt(
-        artworkUrl: track.artworkUrl,
-        size: 42,
-        borderRadius: TacetRadius.sm,
-      ),
-      title: Row(
-        children: [
-          Flexible(
-            child: Text(
-              track.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: TacetColors.foreground,
-              ),
-            ),
-          ),
-          if (track.explicit == true) ...[
-            const SizedBox(width: 6),
-            const ExplicitBadge(),
-          ],
-        ],
-      ),
-      subtitle: track.album.isNotEmpty
-          ? GestureDetector(
-              onTap: onOpenAlbum,
-              child: Text(
-                track.album,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  color: TacetColors.mutedForeground,
-                ),
-              ),
-            )
-          : null,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            formatDuration(track.durationSec),
-            style: TextStyle(
-              fontFamily: TacetTheme.monoFontFamily,
-              fontSize: 12,
-              color: TacetColors.subtleForeground,
-            ),
-          ),
-          PopupMenuButton<String>(
-            icon: const Icon(
-              LucideIcons.ellipsisVertical,
-              size: 16,
-              color: TacetColors.mutedForeground,
-            ),
-            color: TacetColors.popover,
-            onSelected: (action) {
-              if (action == 'radio') onRadio();
-              if (action == 'next') onPlayNext();
-              if (action == 'end') onAddToQueue();
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'radio', child: Text('Start Track Radio')),
-              PopupMenuItem(value: 'next', child: Text('Play Next')),
-              PopupMenuItem(value: 'end', child: Text('Append to Queue')),
-            ],
-          ),
-        ],
-      ),
-      onTap: onPlay,
-    );
-  }
-}
-
-class _StackedLibraryAlbumRow extends StatelessWidget {
-  const _StackedLibraryAlbumRow({
-    required this.album,
-    required this.onOpen,
-    required this.onPlay,
-    required this.onQueue,
-  });
-
-  final Album album;
-  final VoidCallback onOpen;
-  final VoidCallback onPlay;
-  final VoidCallback onQueue;
-
-  @override
-  Widget build(BuildContext context) {
-    final qual = formatAudioQualityBadge(
-      format: album.primaryFormat,
-      bitDepth: album.maxBitDepth,
-      sampleRate: album.maxSampleRate,
-    );
-    final metaParts = <String>[
-      if (album.year != null) '${album.year}',
-      '${album.trackCount} ${album.trackCount == 1 ? 'track' : 'tracks'}',
-      ?qual,
-      if ((album.versionCount ?? 0) > 1) '${album.versionCount} versions',
-    ];
-
-    return InkWell(
-      onTap: onOpen,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.03),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: TacetColors.border),
-        ),
-        child: Row(
-          children: [
-            AlbumArt(
-              artworkUrl: album.artworkUrl,
-              size: 58,
-              borderRadius: TacetRadius.md,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    album.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      color: TacetColors.foreground,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    metaParts.join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: TacetColors.mutedForeground,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              icon: const Icon(LucideIcons.play, size: 17),
-              tooltip: 'Play',
-              onPressed: onPlay,
-            ),
-            IconButton(
-              icon: const Icon(LucideIcons.listPlus, size: 17),
-              tooltip: 'Add to Queue',
-              onPressed: onQueue,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AlbumGrid extends StatelessWidget {
-  const _AlbumGrid({
-    required this.albums,
-    required this.crossAxisCount,
-    required this.backLabel,
-  });
-
-  final List<Album> albums;
-  final int crossAxisCount;
-  final String backLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: albums.length,
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: crossAxisCount,
-        mainAxisSpacing: 16,
-        crossAxisSpacing: 14,
-        childAspectRatio: 0.74,
-      ),
-      itemBuilder: (context, index) {
-        final album = albums[index];
-        return AlbumCard(
-          album: album,
-          onTap: () => context.push(albumDetailPath(album.id, from: backLabel)),
-        );
-      },
-    );
-  }
-}
-
 String _normTitle(String title) =>
     title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '');
-
-String? _stripHtml(String? raw) {
-  if (raw == null || raw.trim().isEmpty) return null;
-  final cleaned = raw
-      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-      .replaceAll(RegExp(r'<[^>]+>'), '')
-      .replaceAll('&amp;', '&')
-      .replaceAll('&quot;', '"')
-      .replaceAll('&#39;', "'")
-      .trim();
-  return cleaned.isEmpty ? null : cleaned;
-}
