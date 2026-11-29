@@ -146,13 +146,12 @@ void main() {
   });
 
   testWidgets(
-    'NowPlayingSheet respects viewPadding.top and fits all controls on 390x844',
+    'showNowPlayingSheet clears status bar / Dynamic Island and fits all controls on 390x844',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
       tester.view.viewPadding = const FakeViewPadding(top: 59, bottom: 34);
-      // Simulate showModalBottomSheet stripping MediaQuery.padding.top.
-      tester.view.padding = const FakeViewPadding(top: 0, bottom: 34);
+      tester.view.padding = const FakeViewPadding(top: 59, bottom: 34);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetViewPadding);
@@ -172,19 +171,31 @@ void main() {
               ),
             ),
           ],
-          child: const TacetMixScope(
-            child: MaterialApp(home: Scaffold(body: NowPlayingSheet())),
+          child: TacetMixScope(
+            child: MaterialApp(
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => ElevatedButton(
+                    onPressed: () => showNowPlayingSheet(context),
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       );
-      await tester.pump();
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
       expect(find.text('So What'), findsOneWidget);
       expect(find.byIcon(LucideIcons.pause), findsOneWidget);
       expect(find.byIcon(LucideIcons.volume2), findsOneWidget);
       expect(find.byIcon(LucideIcons.speaker), findsOneWidget);
-      // Header must sit below the 59px status bar / Dynamic Island.
+      // Header must sit below the 59px status bar / Dynamic Island even
+      // inside showModalBottomSheet(useSafeArea: false).
       final headerRect = tester.getRect(find.text('PLAYING ON'));
       expect(headerRect.top, greaterThanOrEqualTo(59));
       // Bottom zone button must sit above the 34px home indicator.

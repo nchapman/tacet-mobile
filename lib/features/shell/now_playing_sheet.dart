@@ -18,13 +18,16 @@ import '../../shared/widgets/ambient_backdrop.dart';
 import 'queue_panel.dart';
 
 Future<void> showNowPlayingSheet(BuildContext context) {
+  final outerMediaQuery = MediaQuery.of(context);
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: false,
     enableDrag: true,
     backgroundColor: TacetColors.background,
-    builder: (_) => const NowPlayingSheet(),
+    builder: (_) =>
+        MediaQuery(data: outerMediaQuery, child: const NowPlayingSheet()),
   );
 }
 
@@ -59,9 +62,19 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     final isPlaying = zone?.state == PlaybackState.playing;
     final isBuffering = zone?.state == PlaybackState.buffering;
 
-    // showModalBottomSheet strips MediaQuery.padding.top via removePadding, so
-    // read viewPadding directly to clear the status bar / Dynamic Island.
-    final viewPadding = MediaQuery.viewPaddingOf(context);
+    // showModalBottomSheet(useSafeArea: false) calls
+    // MediaQuery.removePadding(removeTop: true), which zeros both padding.top
+    // and viewPadding.top. Combine MediaQuery.viewPaddingOf with the hardware
+    // FlutterView.viewPadding so the header always clears the status bar /
+    // Dynamic Island and bottom controls clear the home indicator.
+    final view = View.of(context);
+    final dpr = view.devicePixelRatio > 0 ? view.devicePixelRatio : 1.0;
+    final mqViewPadding = MediaQuery.viewPaddingOf(context);
+    final topInset = math.max(mqViewPadding.top, view.viewPadding.top / dpr);
+    final bottomInset = math.max(
+      mqViewPadding.bottom,
+      view.viewPadding.bottom / dpr,
+    );
 
     return SizedBox.expand(
       child: Stack(
@@ -72,10 +85,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
             intensity: AmbientIntensity.full,
           ),
           Padding(
-            padding: EdgeInsets.only(
-              top: viewPadding.top,
-              bottom: viewPadding.bottom,
-            ),
+            padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final artSize = math.min(
