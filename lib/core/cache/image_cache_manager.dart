@@ -5,19 +5,70 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 ///
 /// The default [DefaultCacheManager] caps disk storage at 200 objects, which
 /// constantly evicts artwork in medium/large music libraries. This manager
-/// retains up to 2,000 covers for 30 days so scrolling and tab switching hit
-/// disk immediately instead of re-fetching over the network.
+/// retains up to 2,000 covers for 30 days and enforces a minimum 30-day
+/// freshness window (so Qobuz CDN covers with short `max-age` headers don't
+/// re-validate every few hours).
 class TacetImageCacheManager extends CacheManager with ImageCacheManager {
   TacetImageCacheManager._()
     : super(
         Config(
           key,
-          stalePeriod: const Duration(days: 30),
+          stalePeriod: _minCacheAge,
           maxNrOfCacheObjects: 2000,
+          fileService: _LongLivedArtworkFileService(),
         ),
       );
 
   static const String key = 'tacetArtworkCache';
+  static const Duration _minCacheAge = Duration(days: 30);
 
   static final TacetImageCacheManager instance = TacetImageCacheManager._();
+}
+
+/// Wraps [HttpFileService] so immutable artwork URLs (Tacet `/media/art/<hash>`
+/// and Qobuz CDN covers) are retained on disk for at least 30 days even when
+/// upstream CDN headers specify a shorter `Cache-Control: max-age`.
+class _LongLivedArtworkFileService extends FileService {
+  _LongLivedArtworkFileService({HttpFileService? inner})
+    : _inner = inner ?? HttpFileService();
+
+  final HttpFileService _inner;
+
+  @override
+  Future<FileServiceResponse> get(
+    String url, {
+    Map<String, String>? headers,
+  }) async {
+    final response = await _inner.get(url, headers: headers);
+    return _LongLivedFileServiceResponse(response);
+  }
+}
+
+class _LongLivedFileServiceResponse implements FileServiceResponse {
+  _LongLivedFileServiceResponse(this._inner);
+
+  final FileServiceResponse _inner;
+
+  @override
+  Stream<List<int>> get content => _inner.content;
+
+  @override
+  int? get contentLength => _inner.contentLength;
+
+  @override
+  int get statusCode => _inner.statusCode;
+
+  @override
+  DateTime get validTill {
+    final upstream = _inner.validTill;
+    if (_inner.statusCode != 200) return upstream;
+    final minValid = DateTime.now().add(TacetImageCacheManager._minCacheAge);
+    return upstream.isAfter(minValid) ? upstream : minValid;
+  }
+
+  @override
+  String? get eTag => _inner.eTag;
+
+  @override
+  String get fileExtension => _inner.fileExtension;
 }

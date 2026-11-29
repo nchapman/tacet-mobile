@@ -72,9 +72,6 @@ class _TacetShellState extends ConsumerState<TacetShell> {
   void _handlePaused() {
     _backgroundedAt ??= DateTime.now();
     ref.read(playbackPositionProvider.notifier).pauseTicking();
-    // Release decoded artwork bitmaps only once truly paused/backgrounded
-    // (not on brief iOS app-switcher peeks) to minimize background audio RAM.
-    PaintingBinding.instance.imageCache.clear();
   }
 
   void _handleResumed() {

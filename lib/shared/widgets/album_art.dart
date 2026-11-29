@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/cache/image_cache_manager.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/theme/tacet_theme.dart';
-import '../ui/tacet_skeleton.dart';
 import 'ambient_backdrop.dart';
 
 class AlbumArt extends ConsumerWidget {
@@ -25,30 +24,54 @@ class AlbumArt extends ConsumerWidget {
   final IconData placeholderIcon;
   final bool highRes;
 
+  /// Canonical RAM decode widths so every widget displaying standard (`?w=400`)
+  /// artwork shares the exact same Flutter [ImageCache] entry (Home cards,
+  /// Albums grid, Search, Queue, MiniPlayer) instead of fragmenting by widget
+  /// pixel size.
+  static const int _standardMemCacheWidth = 400;
+  static const int _largeMemCacheWidth = 800;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final client = ref.watch(tacetClientProvider);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final requestLarge = highRes && (size == null || size! * dpr > 450);
-    final resolved = client != null
-        ? resolveArtworkUrl(artworkUrl, client.resolveUrl, large: requestLarge)
+    final smallResolved = client != null
+        ? resolveArtworkUrl(artworkUrl, client.resolveUrl, large: false)
         : (artworkUrl ?? '');
+    final resolved = requestLarge && client != null
+        ? resolveArtworkUrl(artworkUrl, client.resolveUrl, large: true)
+        : smallResolved;
 
-    final maxDecode = requestLarge ? 1000 : 600;
-    final targetPx = size != null
-        ? (size! * dpr).round().clamp(96, maxDecode)
-        : (requestLarge ? 800 : 384);
+    final targetPx = requestLarge
+        ? _largeMemCacheWidth
+        : _standardMemCacheWidth;
+    final hasSmallFallback =
+        requestLarge && smallResolved.isNotEmpty && smallResolved != resolved;
 
     final child = resolved.isNotEmpty
         ? CachedNetworkImage(
             imageUrl: resolved,
             cacheManager: TacetImageCacheManager.instance,
             memCacheWidth: targetPx,
-            fadeInDuration: const Duration(milliseconds: 100),
+            fadeInDuration: const Duration(milliseconds: 60),
             fadeOutDuration: Duration.zero,
             useOldImageOnUrlChange: true,
             fit: BoxFit.cover,
-            placeholder: (_, _) => TacetSkeletonBox(borderRadius: borderRadius),
+            placeholder: (_, _) => hasSmallFallback
+                ? CachedNetworkImage(
+                    imageUrl: smallResolved,
+                    cacheManager: TacetImageCacheManager.instance,
+                    memCacheWidth: _standardMemCacheWidth,
+                    fadeInDuration: Duration.zero,
+                    fadeOutDuration: Duration.zero,
+                    fit: BoxFit.cover,
+                    placeholder: (_, _) =>
+                        const ColoredBox(color: TacetColors.card),
+                    errorWidget: (_, _, _) =>
+                        const ColoredBox(color: TacetColors.card),
+                  )
+                : const ColoredBox(color: TacetColors.card),
             errorWidget: (_, _, _) => _Placeholder(icon: placeholderIcon),
           )
         : _Placeholder(icon: placeholderIcon);
