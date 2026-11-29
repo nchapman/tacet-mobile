@@ -6,7 +6,9 @@ import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
 import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
+import 'package:tacet_mobile/features/shell/now_playing_sheet.dart';
 import 'package:tacet_mobile/features/shell/player_bar.dart';
+import 'package:tacet_mobile/features/shell/queue_panel.dart';
 
 class _TestSessionNotifier extends TacetSessionNotifier {
   _TestSessionNotifier(this._initial);
@@ -141,5 +143,99 @@ void main() {
     );
     container.read(tacetSessionProvider.notifier).clearError();
     expect(container.read(tacetSessionProvider).lastError, isNull);
+  });
+
+  testWidgets('NowPlayingSheet fits all controls on a 390x844 phone screen', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tacetClientProvider.overrideWithValue(null),
+          tacetSessionProvider.overrideWith(
+            () => _TestSessionNotifier(
+              TacetSessionState(
+                connected: true,
+                selectedZoneId: 'z1',
+                zones: [_zone(PlaybackState.playing)],
+              ),
+            ),
+          ),
+        ],
+        child: const TacetMixScope(
+          child: MaterialApp(home: Scaffold(body: NowPlayingSheet())),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('So What'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.pause), findsOneWidget);
+    expect(find.byIcon(LucideIcons.volume2), findsOneWidget);
+    expect(find.byIcon(LucideIcons.speaker), findsOneWidget);
+    // Ensure bottom zone button is fully inside the 844px viewport.
+    final zoneRect = tester.getRect(find.byIcon(LucideIcons.speaker));
+    expect(zoneRect.bottom, lessThanOrEqualTo(844));
+  });
+
+  testWidgets('QueuePanel clips scrollable list inside hardEdge Material', (
+    tester,
+  ) async {
+    final track = _zone(PlaybackState.playing).currentTrack!;
+    final queueZone = ZoneSnapshot(
+      zoneId: 'z1',
+      renderer: _zone(PlaybackState.playing).renderer,
+      revision: 1,
+      state: PlaybackState.playing,
+      positionSec: 10,
+      positionUpdatedAt: '',
+      durationSec: 240,
+      volume: 50,
+      muted: false,
+      currentItemId: 'item-1',
+      currentIndex: 0,
+      currentTrack: track,
+      queue: [QueueItem(itemId: 'item-1', track: track)],
+      gaplessArmed: false,
+      eventsActive: true,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tacetClientProvider.overrideWithValue(null),
+          tacetSessionProvider.overrideWith(
+            () => _TestSessionNotifier(
+              TacetSessionState(
+                connected: true,
+                selectedZoneId: 'z1',
+                zones: [queueZone],
+              ),
+            ),
+          ),
+        ],
+        child: const TacetMixScope(
+          child: MaterialApp(home: Scaffold(body: QueuePanel())),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('NOW PLAYING'), findsOneWidget);
+    final clippedMaterial = tester.widget<Material>(
+      find
+          .ancestor(
+            of: find.byType(ReorderableListView),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    expect(clippedMaterial.clipBehavior, Clip.hardEdge);
   });
 }

@@ -82,21 +82,55 @@ class TacetSlider extends StatelessWidget {
   final bool compact;
   final String? semanticLabel;
 
-  static final _regularStyle = SliderStyler()
-      .trackThickness(4)
-      .rangeThickness(4)
-      .thumbSize(const Size(14, 14))
-      .thumbColor(TacetTokens.primary())
-      .trackColor(const Color(0x24FFFFFF)) // white/[0.14]
-      .rangeColor(const Color(0xD9FFFFFF)); // white/85
+  static final _regularStyle =
+      SliderStyler(
+            track: BoxStyler().borderRadius(
+              BorderRadiusGeometryMix.circular(999),
+            ),
+            range: BoxStyler().borderRadius(
+              BorderRadiusGeometryMix.circular(999),
+            ),
+            thumb: BoxStyler()
+                .size(14, 14)
+                .color(TacetTokens.primary())
+                .borderRadius(BorderRadiusGeometryMix.circular(999))
+                .shadow(
+                  BoxShadowMix(
+                    color: const Color(0x66000000),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ),
+          )
+          .trackThickness(4)
+          .rangeThickness(4)
+          .trackColor(const Color(0x24FFFFFF)) // white/[0.14]
+          .rangeColor(const Color(0xD9FFFFFF)); // white/85
 
-  static final _compactStyle = SliderStyler()
-      .trackThickness(3)
-      .rangeThickness(3)
-      .thumbSize(const Size(11, 11))
-      .thumbColor(TacetTokens.primary())
-      .trackColor(const Color(0x24FFFFFF))
-      .rangeColor(const Color(0xD9FFFFFF));
+  static final _compactStyle =
+      SliderStyler(
+            track: BoxStyler().borderRadius(
+              BorderRadiusGeometryMix.circular(999),
+            ),
+            range: BoxStyler().borderRadius(
+              BorderRadiusGeometryMix.circular(999),
+            ),
+            thumb: BoxStyler()
+                .size(12, 12)
+                .color(TacetTokens.primary())
+                .borderRadius(BorderRadiusGeometryMix.circular(999))
+                .shadow(
+                  BoxShadowMix(
+                    color: const Color(0x55000000),
+                    blurRadius: 4,
+                    offset: const Offset(0, 1),
+                  ),
+                ),
+          )
+          .trackThickness(3)
+          .rangeThickness(3)
+          .trackColor(const Color(0x24FFFFFF))
+          .rangeColor(const Color(0xD9FFFFFF));
 
   @override
   Widget build(BuildContext context) {
