@@ -371,4 +371,105 @@ void main() {
       expect(container.read(ambientArtworkOverrideProvider), isNull);
     },
   );
+
+  testWidgets('TacetDialog scrolls content and renders wrapped actions', (
+    tester,
+  ) async {
+    var confirmed = false;
+    await tester.pumpWidget(
+      TacetMixScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: TacetDialog(
+                title: 'Confirm Action',
+                content: const Text('Dialog body content'),
+                actions: [
+                  TacetButton.ghost(
+                    label: 'Cancel',
+                    compact: true,
+                    onPressed: () {},
+                  ),
+                  TacetButton.primary(
+                    label: 'Confirm',
+                    compact: true,
+                    onPressed: () => confirmed = true,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Confirm Action'), findsOneWidget);
+    expect(find.text('Dialog body content'), findsOneWidget);
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+
+    await tester.tap(find.text('Confirm'));
+    await tester.pump();
+    expect(confirmed, isTrue);
+  });
+
+  testWidgets(
+    'TacetButton loading stays full opacity, TacetSlider enforces touch height, and TacetChip supports null onTap',
+    (tester) async {
+      await tester.pumpWidget(
+        TacetMixScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 240,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const TacetButton.primary(
+                      label: 'Connecting…',
+                      loading: true,
+                      onPressed: null,
+                    ),
+                    TacetButton.ghost(
+                      label:
+                          'Very Long Album Title That Should Ellipsize Cleanly',
+                      compact: true,
+                      onPressed: () {},
+                    ),
+                    TacetSlider(value: 0.5, onChanged: (_) {}),
+                    TacetSlider(value: 0.5, compact: true, onChanged: (_) {}),
+                    const TacetChip(
+                      label: 'Active Edition',
+                      selected: true,
+                      onTap: null,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Loading primary button should not be wrapped in dimmed Opacity.
+      expect(
+        find.descendant(
+          of: find.byType(TacetButton).first,
+          matching: find.byType(Opacity),
+        ),
+        findsNothing,
+      );
+
+      // Regular slider >= 40pt touch height; compact slider >= 28pt.
+      final sliders = find.byType(TacetSlider);
+      expect(tester.getSize(sliders.at(0)).height, greaterThanOrEqualTo(40));
+      expect(tester.getSize(sliders.at(1)).height, greaterThanOrEqualTo(28));
+
+      // Non-interactive selected chip renders without throwing on tap.
+      await tester.tap(find.text('Active Edition'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
