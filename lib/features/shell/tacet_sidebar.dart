@@ -1,8 +1,10 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/api/models.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
 
@@ -152,36 +154,8 @@ class TacetSidebar extends StatelessWidget {
               ),
             ),
 
-            // Quiet library count footer
-            if (libraryStatus != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(22, 10, 16, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${formatCount(libraryStatus!.albums)} albums · '
-                        '${formatCount(libraryStatus!.tracks)} tracks',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: TacetColors.subtleForeground,
-                        ),
-                      ),
-                    ),
-                    if (libraryStatus!.scanning)
-                      const SizedBox(
-                        width: 12,
-                        height: 12,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 1.5,
-                          color: TacetColors.emerald,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+            // Quiet library count footer (leaf subscription avoids rebuilding TacetShell)
+            _SidebarLibraryFooter(overrideStatus: libraryStatus),
           ],
         ),
       ),
@@ -268,6 +242,63 @@ class _SidebarNavItem extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SidebarLibraryFooter extends ConsumerWidget {
+  const _SidebarLibraryFooter({this.overrideStatus});
+
+  final LibraryStatus? overrideStatus;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final snap = overrideStatus != null
+        ? (
+            albums: overrideStatus!.albums,
+            tracks: overrideStatus!.tracks,
+            scanning: overrideStatus!.scanning,
+          )
+        : ref.watch(
+            tacetSessionProvider.select((s) {
+              final st = s.libraryStatus;
+              if (st == null) return null;
+              return (
+                albums: st.albums,
+                tracks: st.tracks,
+                scanning: st.scanning,
+              );
+            }),
+          );
+    if (snap == null) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 10, 16, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '${formatCount(snap.albums)} albums · '
+              '${formatCount(snap.tracks)} tracks',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                color: TacetColors.subtleForeground,
+              ),
+            ),
+          ),
+          if (snap.scanning)
+            const SizedBox(
+              width: 12,
+              height: 12,
+              child: CircularProgressIndicator(
+                strokeWidth: 1.5,
+                color: TacetColors.emerald,
+              ),
+            ),
+        ],
       ),
     );
   }

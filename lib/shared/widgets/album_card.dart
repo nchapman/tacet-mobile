@@ -30,18 +30,16 @@ class AlbumCard extends StatelessWidget {
       .onPressed(.scale(0.97))
       .animate(.easeOut(const Duration(milliseconds: 130)));
 
-  static final _titleStyle = TextStyler()
-      .fontSize(13.5)
-      .fontWeight(.w500)
-      .color(TacetTokens.foreground())
-      .maxLines(1)
-      .overflow(.ellipsis);
+  static const _titleTextStyle = TextStyle(
+    fontSize: 13.5,
+    fontWeight: FontWeight.w500,
+    color: TacetColors.foreground,
+  );
 
-  static final _artistStyle = TextStyler()
-      .fontSize(12)
-      .color(TacetTokens.mutedForeground())
-      .maxLines(1)
-      .overflow(.ellipsis);
+  static const _artistTextStyle = TextStyle(
+    fontSize: 12,
+    color: TacetColors.mutedForeground,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -80,9 +78,19 @@ class AlbumCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          _titleStyle(album.title),
+          Text(
+            album.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _titleTextStyle,
+          ),
           const SizedBox(height: 2),
-          _artistStyle(album.artist),
+          Text(
+            album.artist,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _artistTextStyle,
+          ),
         ],
       ),
     );

@@ -63,13 +63,16 @@ class TacetIconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final box = BoxStyler()
-        .size(size, size)
-        .alignment(.center)
-        .color(color.withValues(alpha: 0.14))
-        .borderRadius(.circular(10))
-        .border(.color(color.withValues(alpha: 0.28)).width(1));
-
-    return box(child: Icon(icon, size: iconSize, color: color));
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.28)),
+      ),
+      child: Icon(icon, size: iconSize, color: color),
+    );
   }
 }

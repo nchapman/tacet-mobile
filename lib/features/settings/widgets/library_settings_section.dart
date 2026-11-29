@@ -33,15 +33,23 @@ class LibrarySettingsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final session = ref.watch(tacetSessionProvider);
+    final snap = ref.watch(
+      tacetSessionProvider.select(
+        (s) => (
+          lib: s.libraryStatus,
+          enrichment: s.enrichmentStatus,
+          watchEnabled: s.settings?.libraryWatchEnabled ?? false,
+          scanInterval: s.settings?.libraryScanIntervalMin ?? 60,
+        ),
+      ),
+    );
     final groupVersions = ref.watch(groupVersionsProvider);
     final notifier = ref.read(tacetSessionProvider.notifier);
 
-    final lib = session.libraryStatus;
-    final enrichment = session.enrichmentStatus;
-    final settings = session.settings;
-    final watchEnabled = settings?.libraryWatchEnabled ?? false;
-    final scanInterval = settings?.libraryScanIntervalMin ?? 60;
+    final lib = snap.lib;
+    final enrichment = snap.enrichment;
+    final watchEnabled = snap.watchEnabled;
+    final scanInterval = snap.scanInterval;
     final providerSummary = _formatProviderBreakdown(lib);
 
     final libraryStages = <ActivityStage>[

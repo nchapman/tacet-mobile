@@ -5,19 +5,13 @@ import '../../core/theme/tacet_theme.dart';
 export 'skeletons/detail_skeletons.dart';
 export 'skeletons/library_skeletons.dart';
 
-/// Provides a single shared pulsing shimmer [Animation] for all descendant
-/// [TacetSkeletonBox] widgets, avoiding per-box [AnimationController] tickers
-/// and redundant per-box [RepaintBoundary] GPU layers.
+/// Provides a single compositor-driven pulsing shimmer for all descendant
+/// [TacetSkeletonBox] widgets via [FadeTransition], avoiding per-box
+/// [AnimationController] tickers and per-frame widget rebuilds.
 class TacetShimmerScope extends StatefulWidget {
   const TacetShimmerScope({super.key, required this.child});
 
   final Widget child;
-
-  static Animation<double>? maybeOf(BuildContext context) {
-    return context
-        .dependOnInheritedWidgetOfExactType<_TacetShimmerInherited>()
-        ?.notifier;
-  }
 
   @override
   State<TacetShimmerScope> createState() => _TacetShimmerScopeState();
@@ -26,6 +20,7 @@ class TacetShimmerScope extends StatefulWidget {
 class _TacetShimmerScopeState extends State<TacetShimmerScope>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  late final Animation<double> _opacity;
 
   @override
   void initState() {
@@ -34,6 +29,10 @@ class _TacetShimmerScopeState extends State<TacetShimmerScope>
       vsync: this,
       duration: const Duration(milliseconds: 1100),
     )..repeat(reverse: true);
+    _opacity = Tween<double>(
+      begin: 0.47,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
   }
 
   @override
@@ -45,19 +44,15 @@ class _TacetShimmerScopeState extends State<TacetShimmerScope>
   @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
-      child: _TacetShimmerInherited(notifier: _controller, child: widget.child),
+      child: FadeTransition(opacity: _opacity, child: widget.child),
     );
   }
 }
 
-class _TacetShimmerInherited extends InheritedNotifier<Animation<double>> {
-  const _TacetShimmerInherited({required super.notifier, required super.child});
-}
-
 /// Subtle dark-mode pulsing shimmer placeholder matching Tacet's surface
-/// tokens (`white/[0.04]` → `white/[0.085]`). Shares the ancestor
-/// [TacetShimmerScope] ticker when present, or renders a quiet static dark
-/// surface when used standalone (e.g., inside scrolling cover placeholders).
+/// tokens (`white/[0.04]` → `white/[0.085]`). Pulses via ancestor
+/// [TacetShimmerScope]'s compositor [FadeTransition], or renders a quiet
+/// static dark surface when used standalone.
 class TacetSkeletonBox extends StatelessWidget {
   const TacetSkeletonBox({
     super.key,
@@ -74,15 +69,11 @@ class TacetSkeletonBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final animation = TacetShimmerScope.maybeOf(context);
-    final alpha = animation == null
-        ? 0.055
-        : 0.04 + 0.045 * Curves.easeInOut.transform(animation.value);
     return Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: Color.fromRGBO(255, 255, 255, alpha),
+        color: const Color(0x16FFFFFF),
         shape: shape,
         borderRadius: shape == BoxShape.circle
             ? null

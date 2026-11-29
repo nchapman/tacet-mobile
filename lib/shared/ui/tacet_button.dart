@@ -205,27 +205,40 @@ class TacetButton extends StatelessWidget {
       )
       .onHovered(.color(const Color(0x40EF4444)));
 
+  static final Map<(_TacetButtonVariant, bool, bool), ButtonStyler>
+      _resolvedCache = <(_TacetButtonVariant, bool, bool), ButtonStyler>{};
+
+  static ButtonStyler _cachedStyle(
+    _TacetButtonVariant variant, {
+    required bool compact,
+    required bool pill,
+  }) {
+    return _resolvedCache.putIfAbsent((variant, compact, pill), () {
+      var resolved = switch (variant) {
+        _TacetButtonVariant.primary => _primary,
+        _TacetButtonVariant.secondary => _secondary,
+        _TacetButtonVariant.outline => _outline,
+        _TacetButtonVariant.subtle => _subtle,
+        _TacetButtonVariant.ghost => _ghost,
+        _TacetButtonVariant.destructive => _destructive,
+      };
+      resolved = resolved.padding(
+        compact
+            ? .symmetric(horizontal: 12, vertical: 7)
+            : pill
+            ? .symmetric(horizontal: 22, vertical: 11)
+            : .symmetric(horizontal: 16, vertical: 9),
+      );
+      if (pill) {
+        resolved = resolved.borderRadius(.all(TacetTokens.radiusPill()));
+      }
+      return resolved;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    var resolved = switch (_variant) {
-      _TacetButtonVariant.primary => _primary,
-      _TacetButtonVariant.secondary => _secondary,
-      _TacetButtonVariant.outline => _outline,
-      _TacetButtonVariant.subtle => _subtle,
-      _TacetButtonVariant.ghost => _ghost,
-      _TacetButtonVariant.destructive => _destructive,
-    };
-
-    resolved = resolved.padding(
-      compact
-          ? .symmetric(horizontal: 12, vertical: 7)
-          : pill
-          ? .symmetric(horizontal: 22, vertical: 11)
-          : .symmetric(horizontal: 16, vertical: 9),
-    );
-    if (pill) {
-      resolved = resolved.borderRadius(.all(TacetTokens.radiusPill()));
-    }
+    var resolved = _cachedStyle(_variant, compact: compact, pill: pill);
     if (style != null) {
       resolved = resolved.merge(style!);
     }

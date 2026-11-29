@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:http/http.dart' as http;
 
@@ -310,7 +311,11 @@ class TacetClient {
     Object? decodeErr;
     if (text.isNotEmpty) {
       try {
-        decoded = jsonDecode(text);
+        // Offload large library/discover JSON payloads (>32KB) off the UI
+        // isolate to avoid frame drops during scroll or route transitions.
+        decoded = text.length > 32768
+            ? await Isolate.run(() => jsonDecode(text))
+            : jsonDecode(text);
       } catch (err) {
         decodeErr = err;
       }

@@ -24,9 +24,6 @@ class _PlayingBarsState extends State<PlayingBars>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
 
-  static const _phases = <double>[0.0, 1.4, 2.7, 4.1];
-  static const _speeds = <double>[2.1, 1.65, 2.35, 1.85];
-
   @override
   void initState() {
     super.initState();
@@ -47,41 +44,52 @@ class _PlayingBarsState extends State<PlayingBars>
     return RepaintBoundary(
       child: Semantics(
         label: 'Playing',
-        child: SizedBox(
-          height: widget.height,
-          child: AnimatedBuilder(
+        child: CustomPaint(
+          size: Size(14, widget.height),
+          painter: _PlayingBarsPainter(
             animation: _controller,
-            builder: (_, _) {
-              final t = _controller.value * 2 * math.pi;
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (var i = 0; i < 4; i++) ...[
-                    if (i > 0) const SizedBox(width: 2),
-                    Container(
-                      width: 2,
-                      height:
-                          widget.height *
-                          (0.28 +
-                              0.72 *
-                                  (0.5 +
-                                      0.5 *
-                                          math.sin(
-                                            t * _speeds[i] + _phases[i],
-                                          ))),
-                      decoration: BoxDecoration(
-                        color: widget.color,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ],
-                ],
-              );
-            },
+            color: widget.color,
           ),
         ),
       ),
     );
   }
+}
+
+class _PlayingBarsPainter extends CustomPainter {
+  _PlayingBarsPainter({required this.animation, required this.color})
+    : super(repaint: animation);
+
+  final Animation<double> animation;
+  final Color color;
+
+  static const _phases = <double>[0.0, 1.4, 2.7, 4.1];
+  static const _speeds = <double>[2.1, 1.65, 2.35, 1.85];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = animation.value * 2 * math.pi;
+    final paint = Paint()..color = color;
+    const barWidth = 2.0;
+    const gap = 2.0;
+    const radius = Radius.circular(999);
+
+    for (var i = 0; i < 4; i++) {
+      final h =
+          size.height *
+          (0.28 + 0.72 * (0.5 + 0.5 * math.sin(t * _speeds[i] + _phases[i])));
+      final x = i * (barWidth + gap);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, size.height - h, barWidth, h),
+          radius,
+        ),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PlayingBarsPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.animation != animation;
 }

@@ -259,274 +259,342 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       ),
                     ),
                   )
-                : ListView(
-                    padding: EdgeInsets.fromLTRB(
-                      hPad,
-                      16,
-                      hPad,
-                      isTablet ? 40 : 104,
-                    ),
-                    children: [
-                      // Tier 1: In Your Library
-                      const Text(
-                        'IN YOUR LIBRARY',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 1.1,
-                          color: TacetColors.subtleForeground,
+                : CustomScrollView(
+                    slivers: [
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          hPad,
+                          16,
+                          hPad,
+                          isTablet ? 40 : 104,
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      if (_loadingLibrary && lib == null)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 20),
-                          child: Center(
-                            child: SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          ),
-                        )
-                      else if (_libraryError != null)
-                        Text(
-                          _libraryError!,
-                          style: const TextStyle(
-                            color: TacetColors.mutedForeground,
-                          ),
-                        )
-                      else if (!hasLibraryMatches)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Text(
-                            'No matches in your library for "$_query".',
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              color: TacetColors.mutedForeground,
-                            ),
-                          ),
-                        )
-                      else ...[
-                        if (lib.topResult != null) ...[
-                          const SectionHeader(title: 'Top Result'),
-                          const SizedBox(height: 10),
-                          TopResultCard(result: lib.topResult!),
-                          const SizedBox(height: 24),
-                        ],
-                        if (lib.tracks.isNotEmpty) ...[
-                          const SectionHeader(title: 'Songs'),
-                          const SizedBox(height: 8),
-                          for (final track in lib.tracks.take(5))
-                            SearchTrackRow(track: track),
-                          const SizedBox(height: 24),
-                        ],
-                        if (lib.albums.isNotEmpty) ...[
-                          const SectionHeader(title: 'Albums'),
-                          const SizedBox(height: 12),
-                          GridView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            itemCount: lib.albums.take(6).length,
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: gridCols,
-                                  mainAxisSpacing: 16,
-                                  crossAxisSpacing: 14,
-                                  childAspectRatio: 0.74,
-                                ),
-                            itemBuilder: (context, index) {
-                              final album = lib.albums[index];
-                              return AlbumCard(
-                                album: album,
-                                onTap: () => context.push(
-                                  albumDetailPath(album.id, from: 'Search'),
-                                ),
-                              );
-                            },
-                          ),
-                          const SizedBox(height: 24),
-                        ],
-                        if (lib.artists.isNotEmpty) ...[
-                          const SectionHeader(title: 'Artists'),
-                          const SizedBox(height: 8),
-                          for (final artist in lib.artists)
-                            TacetListRow(
-                              horizontalPadding: 6,
-                              verticalPadding: 8,
-                              leading: AlbumArt(
-                                artworkUrl: artist.artworkUrl,
-                                size: 44,
-                                borderRadius: 22,
-                                placeholderIcon: LucideIcons.user,
-                              ),
-                              onTap: () => context.push(
-                                artistDetailPath(artist.name, from: 'Search'),
-                              ),
+                        sliver: SliverMainAxisGroup(
+                          slivers: [
+                            SliverToBoxAdapter(
                               child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Text(
-                                    artist.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w500,
-                                      color: TacetColors.foreground,
+                                  // Tier 1: In Your Library
+                                  const Text(
+                                    'IN YOUR LIBRARY',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 1.1,
+                                      color: TacetColors.subtleForeground,
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${artist.albumCount} ${artist.albumCount == 1 ? 'album' : 'albums'}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: TacetColors.mutedForeground,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          const SizedBox(height: 20),
-                        ],
-                      ],
-                      // Tier 2: On Qobuz
-                      if (qobuzAuthed) ...[
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Divider(height: 1),
-                        ),
-                        Row(
-                          children: [
-                            const Text(
-                              'ON QOBUZ',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 1.1,
-                                color: TacetColors.sky,
-                              ),
-                            ),
-                            if (_loadingQobuz) ...[
-                              const SizedBox(width: 10),
-                              const SizedBox(
-                                width: 12,
-                                height: 12,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 1.5,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              const Text(
-                                'Searching Qobuz…',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: TacetColors.mutedForeground,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        if (!_loadingQobuz && _qobuzError != null)
-                          Text(
-                            _qobuzError!,
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              color: Color(0xFFF87171),
-                            ),
-                          )
-                        else if (!_loadingQobuz && !hasQobuzMatches)
-                          Text(
-                            'No additional matches on Qobuz for "$_query".',
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              color: TacetColors.mutedForeground,
-                            ),
-                          )
-                        else ...[
-                          if (qobuzArtists.isNotEmpty) ...[
-                            const SectionHeader(title: 'Artists'),
-                            const SizedBox(height: 8),
-                            for (final artist in qobuzArtists)
-                              TacetListRow(
-                                horizontalPadding: 6,
-                                verticalPadding: 8,
-                                leading: AlbumArt(
-                                  artworkUrl: artist.artworkUrl,
-                                  size: 44,
-                                  borderRadius: 22,
-                                  placeholderIcon: LucideIcons.user,
-                                ),
-                                onTap: () => context.push(
-                                  artistDetailPath(
-                                    artist.name,
-                                    qobuzId: artist.id,
-                                    from: 'Search',
-                                  ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      artist.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w500,
-                                        color: TacetColors.foreground,
+                                  const SizedBox(height: 12),
+                                  if (_loadingLibrary && lib == null)
+                                    const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        vertical: 20,
                                       ),
-                                    ),
-                                    if (artist.albumsCount != null) ...[
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${artist.albumsCount} releases',
+                                      child: Center(
+                                        child: SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                  else if (_libraryError != null)
+                                    Text(
+                                      _libraryError!,
+                                      style: const TextStyle(
+                                        color: TacetColors.mutedForeground,
+                                      ),
+                                    )
+                                  else if (!hasLibraryMatches)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 8,
+                                      ),
+                                      child: Text(
+                                        'No matches in your library for "$_query".',
                                         style: const TextStyle(
-                                          fontSize: 12,
+                                          fontSize: 13.5,
                                           color: TacetColors.mutedForeground,
                                         ),
                                       ),
+                                    )
+                                  else ...[
+                                    if (lib.topResult != null) ...[
+                                      const SectionHeader(title: 'Top Result'),
+                                      const SizedBox(height: 10),
+                                      TopResultCard(result: lib.topResult!),
+                                      const SizedBox(height: 24),
+                                    ],
+                                    if (lib.tracks.isNotEmpty) ...[
+                                      const SectionHeader(title: 'Songs'),
+                                      const SizedBox(height: 8),
+                                      for (final track in lib.tracks.take(5))
+                                        SearchTrackRow(track: track),
+                                      const SizedBox(height: 24),
+                                    ],
+                                  ],
+                                ],
+                              ),
+                            ),
+                            if (lib != null &&
+                                _libraryError == null &&
+                                hasLibraryMatches &&
+                                lib.albums.isNotEmpty) ...[
+                              const SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: EdgeInsets.only(bottom: 12),
+                                  child: SectionHeader(title: 'Albums'),
+                                ),
+                              ),
+                              SliverGrid.builder(
+                                itemCount: lib.albums.take(6).length,
+                                gridDelegate:
+                                    SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: gridCols,
+                                      mainAxisSpacing: 16,
+                                      crossAxisSpacing: 14,
+                                      childAspectRatio: 0.74,
+                                    ),
+                                itemBuilder: (context, index) {
+                                  final album = lib.albums[index];
+                                  return AlbumCard(
+                                    album: album,
+                                    onTap: () => context.push(
+                                      albumDetailPath(album.id, from: 'Search'),
+                                    ),
+                                  );
+                                },
+                              ),
+                              const SliverToBoxAdapter(
+                                child: SizedBox(height: 24),
+                              ),
+                            ],
+                            if (lib != null &&
+                                _libraryError == null &&
+                                hasLibraryMatches &&
+                                lib.artists.isNotEmpty)
+                              SliverToBoxAdapter(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    const SectionHeader(title: 'Artists'),
+                                    const SizedBox(height: 8),
+                                    for (final artist in lib.artists)
+                                      TacetListRow(
+                                        horizontalPadding: 6,
+                                        verticalPadding: 8,
+                                        leading: AlbumArt(
+                                          artworkUrl: artist.artworkUrl,
+                                          size: 44,
+                                          borderRadius: 22,
+                                          placeholderIcon: LucideIcons.user,
+                                        ),
+                                        onTap: () => context.push(
+                                          artistDetailPath(
+                                            artist.name,
+                                            from: 'Search',
+                                          ),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              artist.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w500,
+                                                color: TacetColors.foreground,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '${artist.albumCount} ${artist.albumCount == 1 ? 'album' : 'albums'}',
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                color:
+                                                    TacetColors.mutedForeground,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    const SizedBox(height: 20),
+                                  ],
+                                ),
+                              ),
+                            // Tier 2: On Qobuz
+                            if (qobuzAuthed) ...[
+                              SliverToBoxAdapter(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        vertical: 12,
+                                      ),
+                                      child: Divider(height: 1),
+                                    ),
+                                    Row(
+                                      children: [
+                                        const Text(
+                                          'ON QOBUZ',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            letterSpacing: 1.1,
+                                            color: TacetColors.sky,
+                                          ),
+                                        ),
+                                        if (_loadingQobuz) ...[
+                                          const SizedBox(width: 10),
+                                          const SizedBox(
+                                            width: 12,
+                                            height: 12,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 1.5,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          const Text(
+                                            'Searching Qobuz…',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color:
+                                                  TacetColors.mutedForeground,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 12),
+                                    if (!_loadingQobuz && _qobuzError != null)
+                                      Text(
+                                        _qobuzError!,
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          color: Color(0xFFF87171),
+                                        ),
+                                      )
+                                    else if (!_loadingQobuz && !hasQobuzMatches)
+                                      Text(
+                                        'No additional matches on Qobuz for "$_query".',
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          color: TacetColors.mutedForeground,
+                                        ),
+                                      )
+                                    else if (qobuzArtists.isNotEmpty) ...[
+                                      const SectionHeader(title: 'Artists'),
+                                      const SizedBox(height: 8),
+                                      for (final artist in qobuzArtists)
+                                        TacetListRow(
+                                          horizontalPadding: 6,
+                                          verticalPadding: 8,
+                                          leading: AlbumArt(
+                                            artworkUrl: artist.artworkUrl,
+                                            size: 44,
+                                            borderRadius: 22,
+                                            placeholderIcon: LucideIcons.user,
+                                          ),
+                                          onTap: () => context.push(
+                                            artistDetailPath(
+                                              artist.name,
+                                              qobuzId: artist.id,
+                                              from: 'Search',
+                                            ),
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                artist.name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: TacetColors.foreground,
+                                                ),
+                                              ),
+                                              if (artist.albumsCount !=
+                                                  null) ...[
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  '${artist.albumsCount} releases',
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                    color: TacetColors
+                                                        .mutedForeground,
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                        ),
+                                      const SizedBox(height: 20),
                                     ],
                                   ],
                                 ),
                               ),
-                            const SizedBox(height: 20),
-                          ],
-                          if (qobuzAlbums.isNotEmpty) ...[
-                            const SectionHeader(title: 'Albums'),
-                            const SizedBox(height: 12),
-                            GridView.builder(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount: qobuzAlbums.length,
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: gridCols,
-                                    mainAxisSpacing: 16,
-                                    crossAxisSpacing: 14,
-                                    childAspectRatio: 0.74,
+                              if (hasQobuzMatches &&
+                                  qobuzAlbums.isNotEmpty) ...[
+                                const SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: EdgeInsets.only(bottom: 12),
+                                    child: SectionHeader(title: 'Albums'),
                                   ),
-                              itemBuilder: (context, index) {
-                                final album = qobuzAlbums[index];
-                                return AlbumCard(
-                                  album: album,
-                                  onTap: () => context.push(
-                                    albumDetailPath(album.id, from: 'Search'),
+                                ),
+                                SliverGrid.builder(
+                                  itemCount: qobuzAlbums.length,
+                                  gridDelegate:
+                                      SliverGridDelegateWithFixedCrossAxisCount(
+                                        crossAxisCount: gridCols,
+                                        mainAxisSpacing: 16,
+                                        crossAxisSpacing: 14,
+                                        childAspectRatio: 0.74,
+                                      ),
+                                  itemBuilder: (context, index) {
+                                    final album = qobuzAlbums[index];
+                                    return AlbumCard(
+                                      album: album,
+                                      onTap: () => context.push(
+                                        albumDetailPath(
+                                          album.id,
+                                          from: 'Search',
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                                const SliverToBoxAdapter(
+                                  child: SizedBox(height: 24),
+                                ),
+                              ],
+                              if (hasQobuzMatches && qobuzTracks.isNotEmpty)
+                                SliverToBoxAdapter(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      const SectionHeader(title: 'Songs'),
+                                      const SizedBox(height: 8),
+                                      for (final track in qobuzTracks)
+                                        SearchTrackRow(track: track),
+                                    ],
                                   ),
-                                );
-                              },
-                            ),
-                            const SizedBox(height: 24),
+                                ),
+                            ],
                           ],
-                          if (qobuzTracks.isNotEmpty) ...[
-                            const SectionHeader(title: 'Songs'),
-                            const SizedBox(height: 8),
-                            for (final track in qobuzTracks)
-                              SearchTrackRow(track: track),
-                          ],
-                        ],
-                      ],
+                        ),
+                      ),
                     ],
                   ),
           ),

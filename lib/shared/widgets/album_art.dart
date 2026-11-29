@@ -28,14 +28,16 @@ class AlbumArt extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final client = ref.watch(tacetClientProvider);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final requestLarge = highRes && (size == null || size! * dpr > 450);
     final resolved = client != null
-        ? resolveArtworkUrl(artworkUrl, client.resolveUrl, large: highRes)
+        ? resolveArtworkUrl(artworkUrl, client.resolveUrl, large: requestLarge)
         : (artworkUrl ?? '');
 
-    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final maxDecode = requestLarge ? 1000 : 600;
     final targetPx = size != null
-        ? (size! * dpr).round().clamp(96, 600)
-        : (highRes ? 800 : 384);
+        ? (size! * dpr).round().clamp(96, maxDecode)
+        : (requestLarge ? 800 : 384);
 
     final child = resolved.isNotEmpty
         ? CachedNetworkImage(

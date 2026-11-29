@@ -28,7 +28,7 @@ class _SwrEntry {
 /// In-memory Stale-While-Revalidate (SWR) cache with LRU eviction, in-flight
 /// request deduplication, and prefix-based invalidation for SSE ETag updates.
 class SwrCache {
-  SwrCache({this.maxEntries = 300, DateTime Function()? clock})
+  SwrCache({this.maxEntries = 150, DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
 
   final int maxEntries;

@@ -175,124 +175,141 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
                                 ),
                               ),
                             ),
-                          Opacity(
-                            opacity: isPlayed ? 0.55 : 1.0,
-                            child: Dismissible(
-                              key: ValueKey('dismiss-${item.itemId}'),
-                              direction: DismissDirection.endToStart,
-                              background: Container(
-                                alignment: Alignment.centerRight,
-                                padding: const EdgeInsets.only(right: 16),
-                                color: TacetColors.destructive.withValues(
-                                  alpha: 0.25,
-                                ),
-                                child: const Icon(
-                                  LucideIcons.trash2,
-                                  size: 18,
-                                  color: TacetColors.destructive,
-                                ),
+                          Dismissible(
+                            key: ValueKey('dismiss-${item.itemId}'),
+                            direction: DismissDirection.endToStart,
+                            background: Container(
+                              alignment: Alignment.centerRight,
+                              padding: const EdgeInsets.only(right: 16),
+                              color: TacetColors.destructive.withValues(
+                                alpha: 0.25,
                               ),
-                              onDismissed: (_) =>
-                                  notifier.removeItem(item.itemId),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2,
+                              child: const Icon(
+                                LucideIcons.trash2,
+                                size: 18,
+                                color: TacetColors.destructive,
+                              ),
+                            ),
+                            onDismissed: (_) =>
+                                notifier.removeItem(item.itemId),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              child: TacetListRow(
+                                selected: isCurrent,
+                                horizontalPadding: 10,
+                                verticalPadding: 8,
+                                leading: isPlayed
+                                    ? Opacity(
+                                        opacity: 0.55,
+                                        child: AlbumArt(
+                                          artworkUrl: item.track.artworkUrl,
+                                          size: 40,
+                                          borderRadius: TacetRadius.sm,
+                                        ),
+                                      )
+                                    : AlbumArt(
+                                        artworkUrl: item.track.artworkUrl,
+                                        size: 40,
+                                        borderRadius: TacetRadius.sm,
+                                      ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      formatDuration(item.track.durationSec),
+                                      style: TextStyle(
+                                        fontFamily: TacetTheme.monoFontFamily,
+                                        fontSize: 11.5,
+                                        color: isPlayed
+                                            ? TacetColors.subtleForeground
+                                                  .withValues(alpha: 0.55)
+                                            : TacetColors.subtleForeground,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 2),
+                                    ReorderableDragStartListener(
+                                      index: index,
+                                      child: ColoredBox(
+                                        color: Colors.transparent,
+                                        child: SizedBox(
+                                          width: 36,
+                                          height: 40,
+                                          child: Center(
+                                            child: Icon(
+                                              LucideIcons.gripVertical,
+                                              size: 15,
+                                              color: isPlayed
+                                                  ? TacetColors.subtleForeground
+                                                        .withValues(alpha: 0.55)
+                                                  : TacetColors
+                                                        .subtleForeground,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                child: TacetListRow(
-                                  selected: isCurrent,
-                                  horizontalPadding: 10,
-                                  verticalPadding: 8,
-                                  leading: AlbumArt(
-                                    artworkUrl: item.track.artworkUrl,
-                                    size: 40,
-                                    borderRadius: TacetRadius.sm,
-                                  ),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        formatDuration(item.track.durationSec),
-                                        style: const TextStyle(
-                                          fontFamily: TacetTheme.monoFontFamily,
-                                          fontSize: 11.5,
-                                          color: TacetColors.subtleForeground,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 2),
-                                      ReorderableDragStartListener(
-                                        index: index,
-                                        child: const ColoredBox(
-                                          color: Colors.transparent,
-                                          child: SizedBox(
-                                            width: 36,
-                                            height: 40,
-                                            child: Center(
-                                              child: Icon(
-                                                LucideIcons.gripVertical,
-                                                size: 15,
-                                                color: TacetColors
-                                                    .subtleForeground,
-                                              ),
+                                onTap: () => notifier.jumpItem(item.itemId),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            item.track.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: isCurrent
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w400,
+                                              color: isCurrent
+                                                  ? TacetColors.emerald
+                                                  : isPlayed
+                                                  ? TacetColors.foreground
+                                                        .withValues(alpha: 0.55)
+                                                  : TacetColors.foreground,
                                             ),
                                           ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                  onTap: () => notifier.jumpItem(item.itemId),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              item.track.title,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: isCurrent
-                                                    ? FontWeight.w600
-                                                    : FontWeight.w400,
-                                                color: isCurrent
-                                                    ? TacetColors.emerald
-                                                    : TacetColors.foreground,
-                                              ),
-                                            ),
-                                          ),
-                                          if (item.track.explicit == true) ...[
-                                            const SizedBox(width: 5),
-                                            const ExplicitBadge(),
-                                          ],
+                                        if (item.track.explicit == true) ...[
+                                          const SizedBox(width: 5),
+                                          const ExplicitBadge(),
                                         ],
-                                      ),
-                                      const SizedBox(height: 2),
-                                      GestureDetector(
-                                        onTap: item.track.artist.isEmpty
-                                            ? null
-                                            : () {
-                                                widget.onClose?.call();
-                                                context.push(
-                                                  artistDetailPath(
-                                                    item.track.artist,
-                                                  ),
-                                                );
-                                              },
-                                        child: Text(
-                                          item.track.artist,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: TacetColors.mutedForeground,
-                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    GestureDetector(
+                                      onTap: item.track.artist.isEmpty
+                                          ? null
+                                          : () {
+                                              widget.onClose?.call();
+                                              context.push(
+                                                artistDetailPath(
+                                                  item.track.artist,
+                                                ),
+                                              );
+                                            },
+                                      child: Text(
+                                        item.track.artist,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: isPlayed
+                                              ? TacetColors.mutedForeground
+                                                    .withValues(alpha: 0.55)
+                                              : TacetColors.mutedForeground,
                                         ),
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),

@@ -42,17 +42,33 @@ class TacetListRow extends StatelessWidget {
       .onPressed(.color(TacetTokens.secondary()))
       .animate(.easeOut(const Duration(milliseconds: 120)));
 
+  static final _compact6Selected =
+      _defaultSelected.padding(.symmetric(horizontal: 6, vertical: 8));
+  static final _compact6Unselected =
+      _defaultUnselected.padding(.symmetric(horizontal: 6, vertical: 8));
+  static final _compact10Selected =
+      _defaultSelected.padding(.symmetric(horizontal: 10, vertical: 8));
+  static final _compact10Unselected =
+      _defaultUnselected.padding(.symmetric(horizontal: 10, vertical: 8));
+
   @override
   Widget build(BuildContext context) {
-    final base = selected ? _defaultSelected : _defaultUnselected;
-    final boxStyle = (horizontalPadding == 12 && verticalPadding == 9)
-        ? base
-        : base.padding(
-            .symmetric(
-              horizontal: horizontalPadding,
-              vertical: verticalPadding,
-            ),
-          );
+    final BoxStyler boxStyle;
+    if (horizontalPadding == 12 && verticalPadding == 9) {
+      boxStyle = selected ? _defaultSelected : _defaultUnselected;
+    } else if (horizontalPadding == 6 && verticalPadding == 8) {
+      boxStyle = selected ? _compact6Selected : _compact6Unselected;
+    } else if (horizontalPadding == 10 && verticalPadding == 8) {
+      boxStyle = selected ? _compact10Selected : _compact10Unselected;
+    } else {
+      final base = selected ? _defaultSelected : _defaultUnselected;
+      boxStyle = base.padding(
+        .symmetric(
+          horizontal: horizontalPadding,
+          vertical: verticalPadding,
+        ),
+      );
+    }
 
     final row = Row(
       children: [

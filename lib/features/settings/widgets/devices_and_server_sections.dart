@@ -33,7 +33,26 @@ class PlaybackDevicesSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final session = ref.watch(tacetSessionProvider);
+    // Subscribe only to zone identity/metadata changes so playback position,
+    // volume, and queue SSE ticks do not rebuild this IndexedStack tab.
+    ref.watch(
+      tacetSessionProvider.select((s) {
+        final sb = StringBuffer(s.activeZone?.zoneId ?? '');
+        for (final z in s.zones) {
+          sb
+            ..write('|')
+            ..write(z.zoneId)
+            ..write(':')
+            ..write(z.renderer.name)
+            ..write(':')
+            ..write(z.renderer.model)
+            ..write(':')
+            ..write(z.renderer.host);
+        }
+        return sb.toString();
+      }),
+    );
+    final session = ref.read(tacetSessionProvider);
     final localPlayer = ref.watch(localPlayerProvider);
     final notifier = ref.read(tacetSessionProvider.notifier);
 

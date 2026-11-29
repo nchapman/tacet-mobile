@@ -212,88 +212,91 @@ class HomeScreen extends ConsumerWidget {
                     );
                   }
 
-                  return ListView(
-                    padding: EdgeInsets.only(
-                      top: 6,
-                      bottom: isTablet ? 40 : 104,
-                    ),
-                    children: [
+                  return CustomScrollView(
+                    slivers: [
+                      const SliverToBoxAdapter(child: SizedBox(height: 6)),
                       if (heavyItems.isNotEmpty) ...[
-                        Padding(
+                        SliverPadding(
                           padding: EdgeInsets.symmetric(horizontal: hPad),
-                          child: _HomeSectionRow(
-                            icon: LucideIcons.flame,
-                            iconColor: TacetColors.amber,
-                            title: 'Heavy Rotation',
-                            actionLabel: 'More',
-                            onAction: hasMoreHeavy
-                                ? () => context.push('/heavy-rotation')
-                                : null,
+                          sliver: SliverToBoxAdapter(
+                            child: _HomeSectionRow(
+                              icon: LucideIcons.flame,
+                              iconColor: TacetColors.amber,
+                              title: 'Heavy Rotation',
+                              actionLabel: 'More',
+                              onAction: hasMoreHeavy
+                                  ? () => context.push('/heavy-rotation')
+                                  : null,
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 14),
-                        Padding(
+                        const SliverToBoxAdapter(child: SizedBox(height: 14)),
+                        SliverPadding(
                           padding: EdgeInsets.symmetric(horizontal: hPad),
-                          child: _AlbumGridSection(
+                          sliver: _AlbumSliverGrid(
                             albums: heavyItems,
                             crossAxisCount: gridCols,
                           ),
                         ),
-                        const SizedBox(height: 28),
+                        const SliverToBoxAdapter(child: SizedBox(height: 28)),
                       ],
                       if (showRecentlyAdded) ...[
-                        Padding(
+                        SliverPadding(
                           padding: EdgeInsets.symmetric(horizontal: hPad),
-                          child: _HomeSectionRow(
-                            icon: LucideIcons.calendarPlus,
-                            iconColor: TacetColors.emerald,
-                            title: 'Recently Added',
-                            actionLabel: 'See all',
-                            onAction: () => context.go('/albums'),
+                          sliver: SliverToBoxAdapter(
+                            child: _HomeSectionRow(
+                              icon: LucideIcons.calendarPlus,
+                              iconColor: TacetColors.emerald,
+                              title: 'Recently Added',
+                              actionLabel: 'See all',
+                              onAction: () => context.go('/albums'),
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 14),
-                        Padding(
+                        const SliverToBoxAdapter(child: SizedBox(height: 14)),
+                        SliverPadding(
                           padding: EdgeInsets.symmetric(horizontal: hPad),
-                          child: _AlbumGridSection(
+                          sliver: _AlbumSliverGrid(
                             albums: data.recentAlbums
                                 .take(_kHomeRowLimit)
                                 .toList(growable: false),
                             crossAxisCount: gridCols,
                           ),
                         ),
-                        const SizedBox(height: 28),
+                        const SliverToBoxAdapter(child: SizedBox(height: 28)),
                       ],
                       for (final shelf in shelves) ...[
-                        Builder(
-                          builder: (_) {
-                            final (shelfIcon, shelfColor) = _shelfIconFor(
-                              shelf.slug,
-                            );
-                            final canSeeAll =
-                                shelf.hasMore ||
-                                shelf.items.length > _kHomeRowLimit;
-                            return Padding(
-                              padding: EdgeInsets.symmetric(horizontal: hPad),
-                              child: _HomeSectionRow(
-                                icon: shelfIcon,
-                                iconColor: shelfColor,
-                                title: shelf.title,
-                                subtitle: shelf.subtitle,
-                                actionLabel: 'See all',
-                                onAction: canSeeAll
-                                    ? () => context.push(
-                                        '/discover/${Uri.encodeComponent(shelf.slug)}',
-                                      )
-                                    : null,
-                              ),
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 14),
-                        Padding(
+                        SliverPadding(
                           padding: EdgeInsets.symmetric(horizontal: hPad),
-                          child: _AlbumGridSection(
+                          sliver: SliverToBoxAdapter(
+                            child: Builder(
+                              builder: (_) {
+                                final (shelfIcon, shelfColor) = _shelfIconFor(
+                                  shelf.slug,
+                                );
+                                final canSeeAll =
+                                    shelf.hasMore ||
+                                    shelf.items.length > _kHomeRowLimit;
+                                return _HomeSectionRow(
+                                  icon: shelfIcon,
+                                  iconColor: shelfColor,
+                                  title: shelf.title,
+                                  subtitle: shelf.subtitle,
+                                  actionLabel: 'See all',
+                                  onAction: canSeeAll
+                                      ? () => context.push(
+                                          '/discover/${Uri.encodeComponent(shelf.slug)}',
+                                        )
+                                      : null,
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                        const SliverToBoxAdapter(child: SizedBox(height: 14)),
+                        SliverPadding(
+                          padding: EdgeInsets.symmetric(horizontal: hPad),
+                          sliver: _AlbumSliverGrid(
                             albums: shelf.items
                                 .take(_kHomeRowLimit)
                                 .toList(growable: false),
@@ -301,8 +304,11 @@ class HomeScreen extends ConsumerWidget {
                             showInLibraryBadge: true,
                           ),
                         ),
-                        const SizedBox(height: 28),
+                        const SliverToBoxAdapter(child: SizedBox(height: 28)),
                       ],
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: isTablet ? 40 : 104),
+                      ),
                     ],
                   );
                 },
@@ -399,8 +405,8 @@ class _HomeSectionRow extends StatelessWidget {
   }
 }
 
-class _AlbumGridSection extends StatelessWidget {
-  const _AlbumGridSection({
+class _AlbumSliverGrid extends StatelessWidget {
+  const _AlbumSliverGrid({
     required this.albums,
     required this.crossAxisCount,
     this.showInLibraryBadge = false,
@@ -412,9 +418,7 @@ class _AlbumGridSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
+    return SliverGrid.builder(
       itemCount: albums.length,
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: crossAxisCount,

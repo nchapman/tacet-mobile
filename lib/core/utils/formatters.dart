@@ -47,19 +47,24 @@ String? formatAudioQualityBadge({
   return parts.join(' · ');
 }
 
+final _htmlBrRe = RegExp(r'<br\s*/?>', caseSensitive: false);
+final _htmlClosePRe = RegExp(r'</p>', caseSensitive: false);
+final _htmlTagRe = RegExp(r'<[^>]+>');
+final _multiNewlineRe = RegExp(r'\n{3,}');
+
 /// Strips HTML tags and normalizes common entities/line breaks from
 /// Qobuz/editorial album and artist descriptions.
 String? stripHtml(String? raw) {
   if (raw == null || raw.trim().isEmpty) return null;
   final stripped = raw
-      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-      .replaceAll(RegExp(r'</p>', caseSensitive: false), '\n\n')
-      .replaceAll(RegExp(r'<[^>]+>'), '')
+      .replaceAll(_htmlBrRe, '\n')
+      .replaceAll(_htmlClosePRe, '\n\n')
+      .replaceAll(_htmlTagRe, '')
       .replaceAll('&amp;', '&')
       .replaceAll('&quot;', '"')
       .replaceAll('&#39;', "'")
       .replaceAll('&nbsp;', ' ')
-      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .replaceAll(_multiNewlineRe, '\n\n')
       .trim();
   return stripped.isEmpty ? null : stripped;
 }

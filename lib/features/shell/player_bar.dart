@@ -13,7 +13,7 @@ import 'widgets/playback_scrubber.dart';
 export 'mobile_mini_player.dart';
 
 /// Full-width tablet/desktop bottom player bar mirroring `web/src/components/PlayerBar.tsx`.
-class DesktopPlayerBar extends ConsumerStatefulWidget {
+class DesktopPlayerBar extends ConsumerWidget {
   const DesktopPlayerBar({
     super.key,
     required this.queueOpen,
@@ -24,14 +24,7 @@ class DesktopPlayerBar extends ConsumerStatefulWidget {
   final VoidCallback onToggleQueue;
 
   @override
-  ConsumerState<DesktopPlayerBar> createState() => _DesktopPlayerBarState();
-}
-
-class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
-  double? _draggingVolume;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final snap = ref.watch(
       tacetSessionProvider.select((s) {
         final z = s.activeZone;
@@ -39,9 +32,6 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
         return (
           hasZone: z != null,
           rendererName: z?.renderer.name,
-          hasVolume: z?.renderer.hasVolume ?? false,
-          muted: z?.muted ?? false,
-          volume: z?.volume ?? 0,
           shuffle: z?.shuffle ?? false,
           repeat: z?.repeat ?? PlaybackRepeatMode.off,
           isPlaying: z?.state == PlaybackState.playing,
@@ -314,34 +304,9 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                         onPressed: () => showZonePickerSheet(context),
                       ),
                     ),
-                    if (snap.hasZone && snap.hasVolume) ...[
-                      TacetIconButton.ghost(
-                        icon: snap.muted
-                            ? LucideIcons.volumeX
-                            : LucideIcons.volume2,
-                        semanticLabel: snap.muted ? 'Unmute' : 'Mute',
-                        size: 32,
-                        iconSize: 16,
-                        onPressed: () => notifier.setMute(!snap.muted),
-                      ),
-                      if (showInlineVolumeSlider)
-                        SizedBox(
-                          width: 80,
-                          child: TacetSlider(
-                            value: (_draggingVolume ?? snap.volume.toDouble())
-                                .clamp(0, 100),
-                            max: 100,
-                            compact: true,
-                            semanticLabel: 'Volume',
-                            onChanged: (v) =>
-                                setState(() => _draggingVolume = v),
-                            onChangeEnd: (v) {
-                              setState(() => _draggingVolume = null);
-                              notifier.setVolume(v.round());
-                            },
-                          ),
-                        ),
-                    ],
+                    _DesktopVolumeControl(
+                      showInlineSlider: showInlineVolumeSlider,
+                    ),
                     if (snap.trackId != null)
                       TacetRadioIconButton(
                         kind: RadioSeedKind.track,
@@ -355,10 +320,10 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                       semanticLabel: 'Queue',
                       size: 32,
                       iconSize: 18,
-                      iconColor: widget.queueOpen
+                      iconColor: queueOpen
                           ? TacetColors.primary
                           : TacetColors.mutedForeground,
-                      onPressed: widget.onToggleQueue,
+                      onPressed: onToggleQueue,
                     ),
                   ],
                 ),
@@ -367,6 +332,64 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DesktopVolumeControl extends ConsumerStatefulWidget {
+  const _DesktopVolumeControl({required this.showInlineSlider});
+
+  final bool showInlineSlider;
+
+  @override
+  ConsumerState<_DesktopVolumeControl> createState() =>
+      _DesktopVolumeControlState();
+}
+
+class _DesktopVolumeControlState extends ConsumerState<_DesktopVolumeControl> {
+  double? _draggingVolume;
+
+  @override
+  Widget build(BuildContext context) {
+    final vol = ref.watch(
+      tacetSessionProvider.select((s) {
+        final z = s.activeZone;
+        return (
+          hasVolume: z != null && z.renderer.hasVolume,
+          muted: z?.muted ?? false,
+          volume: z?.volume ?? 0,
+        );
+      }),
+    );
+    if (!vol.hasVolume) return const SizedBox.shrink();
+
+    final notifier = ref.read(tacetSessionProvider.notifier);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TacetIconButton.ghost(
+          icon: vol.muted ? LucideIcons.volumeX : LucideIcons.volume2,
+          semanticLabel: vol.muted ? 'Unmute' : 'Mute',
+          size: 32,
+          iconSize: 16,
+          onPressed: () => notifier.setMute(!vol.muted),
+        ),
+        if (widget.showInlineSlider)
+          SizedBox(
+            width: 80,
+            child: TacetSlider(
+              value: (_draggingVolume ?? vol.volume.toDouble()).clamp(0, 100),
+              max: 100,
+              compact: true,
+              semanticLabel: 'Volume',
+              onChanged: (v) => setState(() => _draggingVolume = v),
+              onChangeEnd: (v) {
+                setState(() => _draggingVolume = null);
+                notifier.setVolume(v.round());
+              },
+            ),
+          ),
+      ],
     );
   }
 }

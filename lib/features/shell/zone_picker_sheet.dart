@@ -39,7 +39,36 @@ class _ZonePickerSheetState extends ConsumerState<ZonePickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final session = ref.watch(tacetSessionProvider);
+    // Subscribe only to zone list, selection, play/pause state, and quality
+    // so position/revision/volume/queue ticks do not rebuild the picker sheet.
+    ref.watch(
+      tacetSessionProvider.select((s) {
+        final sb = StringBuffer(s.activeZone?.zoneId ?? '')
+          ..write('|t:')
+          ..write(s.settings?.transcodeAvailable ?? false);
+        for (final z in s.zones) {
+          sb
+            ..write('|')
+            ..write(z.zoneId)
+            ..write(':')
+            ..write(z.renderer.kind)
+            ..write(':')
+            ..write(z.renderer.name)
+            ..write(':')
+            ..write(z.renderer.model)
+            ..write(':')
+            ..write(z.renderer.host)
+            ..write(':')
+            ..write(z.state == PlaybackState.playing ? '1' : '0')
+            ..write(':')
+            ..write(z.audioQuality)
+            ..write(':')
+            ..write(z.activeQuality ?? '');
+        }
+        return sb.toString();
+      }),
+    );
+    final session = ref.read(tacetSessionProvider);
     final notifier = ref.read(tacetSessionProvider.notifier);
     final localPlayer = ref.watch(localPlayerProvider);
     final localNotifier = ref.read(localPlayerProvider.notifier);

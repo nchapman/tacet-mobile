@@ -32,8 +32,8 @@ class _TacetShellState extends ConsumerState<TacetShell> {
   void initState() {
     super.initState();
     _lifecycleListener = AppLifecycleListener(
-      onHide: _handleBackgrounded,
-      onPause: _handleBackgrounded,
+      onHide: _handleHidden,
+      onPause: _handlePaused,
       onResume: _handleResumed,
     );
   }
@@ -44,12 +44,16 @@ class _TacetShellState extends ConsumerState<TacetShell> {
     super.dispose();
   }
 
-  void _handleBackgrounded() {
+  void _handleHidden() {
     _backgroundedAt ??= DateTime.now();
     ref.read(playbackPositionProvider.notifier).pauseTicking();
-    // Release decoded artwork bitmaps while backgrounded to minimize iOS/Android
-    // memory pressure during background audio playback; disk cache repopulates
-    // instantaneously on resume.
+  }
+
+  void _handlePaused() {
+    _backgroundedAt ??= DateTime.now();
+    ref.read(playbackPositionProvider.notifier).pauseTicking();
+    // Release decoded artwork bitmaps only once truly paused/backgrounded
+    // (not on brief iOS app-switcher peeks) to minimize background audio RAM.
     PaintingBinding.instance.imageCache.clear();
   }
 
@@ -103,7 +107,6 @@ class _TacetShellState extends ConsumerState<TacetShell> {
         (s) => (
           artworkUrl: s.activeZone?.currentTrack?.artworkUrl,
           hasTrack: s.activeZone?.currentTrack != null,
-          libraryStatus: s.libraryStatus,
           lastError: s.lastError,
         ),
       ),
@@ -161,7 +164,6 @@ class _TacetShellState extends ConsumerState<TacetShell> {
                     TacetSidebar(
                       activeSection: _activeSection,
                       onSelectSection: _selectSection,
-                      libraryStatus: shellState.libraryStatus,
                     ),
                     Expanded(child: widget.navigationShell),
                     if (_queueOpen)

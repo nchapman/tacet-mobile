@@ -32,28 +32,40 @@ Future<void> showNowPlayingSheet(BuildContext context) {
   );
 }
 
-class NowPlayingSheet extends ConsumerStatefulWidget {
+class NowPlayingSheet extends ConsumerWidget {
   const NowPlayingSheet({super.key});
 
   @override
-  ConsumerState<NowPlayingSheet> createState() => _NowPlayingSheetState();
-}
-
-class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
-  double? _draggingVolume;
-
-  @override
-  Widget build(BuildContext context) {
-    final zone = ref.watch(tacetSessionProvider.select((s) => s.activeZone));
-    final track = zone?.currentTrack;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final snap = ref.watch(
+      tacetSessionProvider.select((s) {
+        final zone = s.activeZone;
+        final track = zone?.currentTrack;
+        return (
+          hasZone: zone != null,
+          rendererName: zone?.renderer.name,
+          isPlaying: zone?.state == PlaybackState.playing,
+          isBuffering: zone?.state == PlaybackState.buffering,
+          shuffle: zone?.shuffle ?? false,
+          repeat: zone?.repeat ?? PlaybackRepeatMode.off,
+          duration: (zone?.durationSec ?? track?.durationSec ?? 0).clamp(
+            0.0,
+            double.infinity,
+          ),
+          trackId: track?.id,
+          title: track?.title,
+          artist: track?.artist,
+          album: track?.album,
+          albumId: track?.albumId,
+          artworkUrl: track?.artworkUrl,
+        );
+      }),
+    );
     final notifier = ref.read(tacetSessionProvider.notifier);
 
-    final duration = (zone?.durationSec ?? track?.durationSec ?? 0).clamp(
-      0.0,
-      double.infinity,
-    );
-    final isPlaying = zone?.state == PlaybackState.playing;
-    final isBuffering = zone?.state == PlaybackState.buffering;
+    final duration = snap.duration;
+    final isPlaying = snap.isPlaying;
+    final isBuffering = snap.isBuffering;
 
     // showModalBottomSheet(useSafeArea: false) calls
     // MediaQuery.removePadding(removeTop: true), which zeros both padding.top
@@ -74,7 +86,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
         fit: StackFit.expand,
         children: [
           AmbientBackdrop(
-            artworkUrl: track?.artworkUrl,
+            artworkUrl: snap.artworkUrl,
             intensity: AmbientIntensity.full,
           ),
           Padding(
@@ -128,7 +140,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                     ),
                                   ),
                                   Text(
-                                    zone?.renderer.name ?? 'No Zone Selected',
+                                    snap.rendererName ?? 'No Zone Selected',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -184,7 +196,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                               ],
                             ),
                             child: AlbumArt(
-                              artworkUrl: track?.artworkUrl,
+                              artworkUrl: snap.artworkUrl,
                               size: artSize,
                               borderRadius: TacetRadius.xl,
                               highRes: true,
@@ -197,7 +209,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                       else
                         const Spacer(flex: 2),
                       Text(
-                        track?.title ?? 'Nothing Playing',
+                        snap.title ?? 'Nothing Playing',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -208,7 +220,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      if (track != null)
+                      if (snap.trackId != null)
                         Wrap(
                           spacing: 4,
                           crossAxisAlignment: WrapCrossAlignment.center,
@@ -220,7 +232,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                 Navigator.of(context).pop();
                                 router.push(
                                   artistDetailPath(
-                                    track.artist,
+                                    snap.artist!,
                                     from: 'Now Playing',
                                   ),
                                 );
@@ -230,7 +242,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                   vertical: 6,
                                 ),
                                 child: Text(
-                                  track.artist,
+                                  snap.artist!,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -241,7 +253,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                 ),
                               ),
                             ),
-                            if (track.album.isNotEmpty) ...[
+                            if (snap.album != null &&
+                                snap.album!.isNotEmpty) ...[
                               const Text(
                                 '·',
                                 style: TextStyle(
@@ -251,13 +264,13 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                               ),
                               GestureDetector(
                                 behavior: HitTestBehavior.opaque,
-                                onTap: track.albumId != null
+                                onTap: snap.albumId != null
                                     ? () {
                                         final router = GoRouter.of(context);
                                         Navigator.of(context).pop();
                                         router.push(
                                           albumDetailPath(
-                                            track.albumId!,
+                                            snap.albumId!,
                                             from: 'Now Playing',
                                           ),
                                         );
@@ -268,7 +281,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                     vertical: 6,
                                   ),
                                   child: Text(
-                                    track.album,
+                                    snap.album!,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -291,24 +304,16 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                             color: TacetColors.mutedForeground,
                           ),
                         ),
-                      if (track != null) ...[
+                      if (snap.trackId != null) ...[
                         const SizedBox(height: 10),
                         Row(
                           children: [
-                            SignalPathTrigger(
-                              track: track,
-                              zone: zone,
-                              streamMode: ref.watch(
-                                tacetSessionProvider.select(
-                                  (s) => s.settings?.streamMode,
-                                ),
-                              ),
-                            ),
+                            const _NowPlayingSignalPath(),
                             const Spacer(),
                             TacetRadioIconButton(
                               kind: RadioSeedKind.track,
-                              seedId: track.id,
-                              fallbackLabel: track.title,
+                              seedId: snap.trackId!,
+                              fallbackLabel: snap.title,
                               size: 18,
                               tooltip: 'Start Track Radio',
                             ),
@@ -329,19 +334,19 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                             semanticLabel: 'Shuffle',
                             size: 42,
                             iconSize: 20,
-                            iconColor: (zone?.shuffle ?? false)
+                            iconColor: snap.shuffle
                                 ? TacetColors.primary
                                 : TacetColors.mutedForeground,
-                            onPressed: zone == null
+                            onPressed: !snap.hasZone
                                 ? null
-                                : () => notifier.setShuffle(!zone.shuffle),
+                                : () => notifier.setShuffle(!snap.shuffle),
                           ),
                           TacetIconButton.ghost(
                             icon: LucideIcons.skipBack,
                             semanticLabel: 'Previous track',
                             size: 44,
                             iconSize: 26,
-                            onPressed: zone == null
+                            onPressed: !snap.hasZone
                                 ? null
                                 : () =>
                                       notifier.transport(TransportAction.prev),
@@ -351,7 +356,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                               width: 58,
                               height: 58,
                               child: FilledButton(
-                                onPressed: zone == null
+                                onPressed: !snap.hasZone
                                     ? null
                                     : () => notifier.transport(
                                         TransportAction.pause,
@@ -380,7 +385,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                               semanticLabel: isPlaying ? 'Pause' : 'Play',
                               size: 58,
                               iconSize: 25,
-                              onPressed: zone == null
+                              onPressed: !snap.hasZone
                                   ? null
                                   : () => notifier.transport(
                                       isPlaying
@@ -393,25 +398,25 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                             semanticLabel: 'Next track',
                             size: 44,
                             iconSize: 26,
-                            onPressed: zone == null
+                            onPressed: !snap.hasZone
                                 ? null
                                 : () =>
                                       notifier.transport(TransportAction.next),
                           ),
                           TacetIconButton.ghost(
-                            icon: zone?.repeat == PlaybackRepeatMode.one
+                            icon: snap.repeat == PlaybackRepeatMode.one
                                 ? LucideIcons.repeat1
                                 : LucideIcons.repeat,
                             semanticLabel: 'Repeat mode',
                             size: 42,
                             iconSize: 20,
-                            iconColor: zone?.repeat != PlaybackRepeatMode.off
+                            iconColor: snap.repeat != PlaybackRepeatMode.off
                                 ? TacetColors.primary
                                 : TacetColors.mutedForeground,
-                            onPressed: zone == null
+                            onPressed: !snap.hasZone
                                 ? null
                                 : () {
-                                    final next = switch (zone.repeat) {
+                                    final next = switch (snap.repeat) {
                                       PlaybackRepeatMode.off =>
                                         PlaybackRepeatMode.all,
                                       PlaybackRepeatMode.all =>
@@ -424,41 +429,10 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                           ),
                         ],
                       ),
-                      if (zone != null && zone.renderer.hasVolume) ...[
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            TacetIconButton.ghost(
-                              icon: zone.muted
-                                  ? LucideIcons.volumeX
-                                  : LucideIcons.volume2,
-                              semanticLabel: zone.muted ? 'Unmute' : 'Mute',
-                              size: 42,
-                              iconSize: 18,
-                              onPressed: () => notifier.setMute(!zone.muted),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: TacetSlider(
-                                value:
-                                    (_draggingVolume ?? zone.volume.toDouble())
-                                        .clamp(0, 100),
-                                max: 100,
-                                semanticLabel: 'Volume',
-                                onChanged: (v) =>
-                                    setState(() => _draggingVolume = v),
-                                onChangeEnd: (v) {
-                                  setState(() => _draggingVolume = null);
-                                  notifier.setVolume(v.round());
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                      const _NowPlayingVolumeRow(),
                       const SizedBox(height: 10),
                       TacetButton.outline(
-                        label: zone?.renderer.name ?? 'Select Output Zone',
+                        label: snap.rendererName ?? 'Select Output Zone',
                         leadingIcon: LucideIcons.speaker,
                         pill: true,
                         onPressed: () => showZonePickerSheet(context),
@@ -472,6 +446,93 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                   return SingleChildScrollView(child: content);
                 }
                 return content;
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NowPlayingSignalPath extends ConsumerWidget {
+  const _NowPlayingSignalPath();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final streamMode = ref.watch(
+      tacetSessionProvider.select((s) {
+        final z = s.activeZone;
+        final t = z?.currentTrack;
+        return (
+          trackId: t?.id,
+          ext: t?.ext,
+          bitDepth: t?.bitDepth,
+          sampleRate: t?.sampleRate,
+          activeQuality: z?.activeQuality,
+          audioQuality: z?.audioQuality,
+          streamMode: s.settings?.streamMode,
+        );
+      }),
+    );
+    final zone = ref.read(tacetSessionProvider).activeZone;
+    final track = zone?.currentTrack;
+    if (track == null) return const SizedBox.shrink();
+    return SignalPathTrigger(
+      track: track,
+      zone: zone,
+      streamMode: streamMode.streamMode,
+    );
+  }
+}
+
+class _NowPlayingVolumeRow extends ConsumerStatefulWidget {
+  const _NowPlayingVolumeRow();
+
+  @override
+  ConsumerState<_NowPlayingVolumeRow> createState() =>
+      _NowPlayingVolumeRowState();
+}
+
+class _NowPlayingVolumeRowState extends ConsumerState<_NowPlayingVolumeRow> {
+  double? _draggingVolume;
+
+  @override
+  Widget build(BuildContext context) {
+    final vol = ref.watch(
+      tacetSessionProvider.select((s) {
+        final z = s.activeZone;
+        return (
+          hasVolume: z != null && z.renderer.hasVolume,
+          muted: z?.muted ?? false,
+          volume: z?.volume ?? 0,
+        );
+      }),
+    );
+    if (!vol.hasVolume) return const SizedBox.shrink();
+
+    final notifier = ref.read(tacetSessionProvider.notifier);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          TacetIconButton.ghost(
+            icon: vol.muted ? LucideIcons.volumeX : LucideIcons.volume2,
+            semanticLabel: vol.muted ? 'Unmute' : 'Mute',
+            size: 42,
+            iconSize: 18,
+            onPressed: () => notifier.setMute(!vol.muted),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TacetSlider(
+              value: (_draggingVolume ?? vol.volume.toDouble()).clamp(0, 100),
+              max: 100,
+              semanticLabel: 'Volume',
+              onChanged: (v) => setState(() => _draggingVolume = v),
+              onChangeEnd: (v) {
+                setState(() => _draggingVolume = null);
+                notifier.setVolume(v.round());
               },
             ),
           ),

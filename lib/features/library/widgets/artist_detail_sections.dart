@@ -1,14 +1,11 @@
-import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/models.dart';
-import '../../../core/router/app_router.dart';
 import '../../../core/theme/tacet_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/ui/ui.dart';
 import '../../../shared/widgets/album_art.dart';
-import '../../../shared/widgets/album_card.dart';
 import '../../../shared/widgets/track_overflow_menu.dart';
 
 /// Popular track row displayed on [ArtistDetailScreen].
@@ -187,42 +184,6 @@ class StackedLibraryAlbumRow extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Non-scrolling discography album grid embedded inside [ArtistDetailScreen].
-class ArtistAlbumGrid extends StatelessWidget {
-  const ArtistAlbumGrid({
-    super.key,
-    required this.albums,
-    required this.crossAxisCount,
-    required this.backLabel,
-  });
-
-  final List<Album> albums;
-  final int crossAxisCount;
-  final String backLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: albums.length,
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: crossAxisCount,
-        mainAxisSpacing: 16,
-        crossAxisSpacing: 14,
-        childAspectRatio: 0.74,
-      ),
-      itemBuilder: (context, index) {
-        final album = albums[index];
-        return AlbumCard(
-          album: album,
-          onTap: () => context.push(albumDetailPath(album.id, from: backLabel)),
-        );
-      },
     );
   }
 }

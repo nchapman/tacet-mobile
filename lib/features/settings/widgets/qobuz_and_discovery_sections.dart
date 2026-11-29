@@ -10,19 +10,19 @@ import '../../../core/theme/tacet_theme.dart';
 import '../../../shared/ui/ui.dart';
 import 'settings_primitives.dart';
 
-final _discoverGenresProvider = FutureProvider<List<DiscoverGenre>>((
-  ref,
-) async {
-  final client = ref.watch(tacetClientProvider);
-  final authed = ref.watch(
-    tacetSessionProvider.select((s) => s.qobuzStatus?.authenticated ?? false),
-  );
-  if (client == null || !authed) return const [];
-  final feed = await client.getDiscover().catchError(
-    (_) => const DiscoverFeed(connected: false, genres: [], shelves: []),
-  );
-  return feed.genres;
-});
+final _discoverGenresProvider = FutureProvider.autoDispose<List<DiscoverGenre>>(
+  (ref) async {
+    final client = ref.watch(tacetClientProvider);
+    final authed = ref.watch(
+      tacetSessionProvider.select((s) => s.qobuzStatus?.authenticated ?? false),
+    );
+    if (client == null || !authed) return const [];
+    final feed = await client.getDiscover().catchError(
+      (_) => const DiscoverFeed(connected: false, genres: [], shelves: []),
+    );
+    return feed.genres;
+  },
+);
 
 /// Qobuz authentication & Stream Delivery Mode card.
 class QobuzSettingsSection extends ConsumerWidget {
@@ -54,10 +54,17 @@ class QobuzSettingsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final session = ref.watch(tacetSessionProvider);
+    final snap = ref.watch(
+      tacetSessionProvider.select(
+        (s) => (
+          qobuz: s.qobuzStatus,
+          streamMode: s.settings?.streamMode ?? StreamMode.direct,
+        ),
+      ),
+    );
     final notifier = ref.read(tacetSessionProvider.notifier);
-    final qobuz = session.qobuzStatus;
-    final streamMode = session.settings?.streamMode ?? StreamMode.direct;
+    final qobuz = snap.qobuz;
+    final streamMode = snap.streamMode;
 
     return TacetCard.glass(
       child: Column(

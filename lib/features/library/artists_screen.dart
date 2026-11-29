@@ -195,75 +195,91 @@ class _ArtistsScreenState extends ConsumerState<ArtistsScreen> {
                         ),
                       ],
                     )
-                  : ListView.builder(
+                  : CustomScrollView(
                       controller: _scrollController,
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: EdgeInsets.fromLTRB(
-                        hPad,
-                        8,
-                        hPad,
-                        isTablet ? 36 : 104,
-                      ),
-                      itemCount: _items.length + (_loadingMore ? 1 : 0),
-                      itemBuilder: (context, index) {
-                        if (index >= _items.length) {
-                          return const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 20),
-                            child: Center(
-                              child: SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                      slivers: [
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            hPad,
+                            8,
+                            hPad,
+                            _loadingMore ? 8 : (isTablet ? 36 : 104),
+                          ),
+                          sliver: SliverPrototypeExtentList.builder(
+                            prototypeItem: _buildArtistRow(
+                              context,
+                              _items.first,
+                            ),
+                            itemCount: _items.length,
+                            itemBuilder: (context, index) =>
+                                _buildArtistRow(context, _items[index]),
+                          ),
+                        ),
+                        if (_loadingMore)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                0,
+                                12,
+                                0,
+                                isTablet ? 36 : 104,
+                              ),
+                              child: const Center(
+                                child: SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
                                 ),
                               ),
                             ),
-                          );
-                        }
-                        final artist = _items[index];
-                        return TacetListRow(
-                          horizontalPadding: 6,
-                          verticalPadding: 8,
-                          leading: AlbumArt(
-                            artworkUrl: artist.artworkUrl,
-                            size: 46,
-                            borderRadius: 23,
-                            placeholderIcon: LucideIcons.user,
                           ),
-                          trailing: const Icon(
-                            LucideIcons.chevronRight,
-                            size: 16,
-                            color: TacetColors.subtleForeground,
-                          ),
-                          onTap: () => context.push(
-                            artistDetailPath(artist.name, from: 'Artists'),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                artist.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: TacetColors.foreground,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${artist.albumCount} ${artist.albumCount == 1 ? 'album' : 'albums'} · ${artist.trackCount} ${artist.trackCount == 1 ? 'track' : 'tracks'}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: TacetColors.mutedForeground,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+                      ],
                     ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildArtistRow(BuildContext context, ArtistSummary artist) {
+    return TacetListRow(
+      horizontalPadding: 6,
+      verticalPadding: 8,
+      leading: AlbumArt(
+        artworkUrl: artist.artworkUrl,
+        size: 46,
+        borderRadius: 23,
+        placeholderIcon: LucideIcons.user,
+      ),
+      trailing: const Icon(
+        LucideIcons.chevronRight,
+        size: 16,
+        color: TacetColors.subtleForeground,
+      ),
+      onTap: () => context.push(artistDetailPath(artist.name, from: 'Artists')),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            artist.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w500,
+              color: TacetColors.foreground,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${artist.albumCount} ${artist.albumCount == 1 ? 'album' : 'albums'} · ${artist.trackCount} ${artist.trackCount == 1 ? 'track' : 'tracks'}',
+            style: const TextStyle(
+              fontSize: 12,
+              color: TacetColors.mutedForeground,
             ),
           ),
         ],

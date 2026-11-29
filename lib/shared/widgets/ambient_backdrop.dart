@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -61,6 +62,8 @@ final ambientArtworkOverrideProvider =
       AmbientArtworkOverrideNotifier.new,
     );
 
+final _artworkWidthParamRe = RegExp(r'[?&]w=');
+
 /// Resolves cover art URLs and appends a fixed width bucket (`?w=400` or `?w=1000`)
 /// for server-hosted `/media/art/` endpoints while leaving external URLs untouched.
 String resolveArtworkUrl(
@@ -71,7 +74,7 @@ String resolveArtworkUrl(
   final resolved = resolveBase(artworkUrl);
   if (resolved.isEmpty) return '';
   if (!resolved.contains('/media/art/')) return resolved;
-  if (RegExp(r'[?&]w=').hasMatch(resolved)) return resolved;
+  if (_artworkWidthParamRe.hasMatch(resolved)) return resolved;
   final sep = resolved.contains('?') ? '&' : '?';
   return '$resolved${sep}w=${large ? 1000 : 400}';
 }
@@ -168,7 +171,9 @@ class _AmbientBackdropState extends ConsumerState<AmbientBackdrop>
 
     if (resolvedUrl.isEmpty) {
       if (!_hasInitialPalette) {
-        _hasInitialPalette = true;
+        // Keep _hasInitialPalette false while awaiting the first non-empty
+        // artwork URL (e.g. detail screen FutureProvider loading) so a cached
+        // palette still snaps on frame 0 once the data resolves.
         _fromPalette = UltraBlurPalette.defaultPalette;
         _toPalette = UltraBlurPalette.defaultPalette;
         return;
@@ -222,12 +227,12 @@ class _AmbientBackdropState extends ConsumerState<AmbientBackdrop>
     };
 
     return IgnorePointer(
-      child: RepaintBoundary(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            const ColoredBox(color: TacetColors.background),
-            AnimatedBuilder(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const ColoredBox(color: TacetColors.background),
+          RepaintBoundary(
+            child: AnimatedBuilder(
               animation: _controller,
               builder: (context, _) {
                 final t = Curves.easeOut.transform(_controller.value);
@@ -244,43 +249,49 @@ class _AmbientBackdropState extends ConsumerState<AmbientBackdrop>
                 );
               },
             ),
-            // Smooth vertical obsidian scrim
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: widget.intensity == AmbientIntensity.full
-                      ? const [
-                          Color(0x33000000),
-                          Color(0x6B09090B),
-                          Color(0xC209090B),
-                        ]
-                      : const [
-                          Color(0x26000000),
-                          Color(0x7509090B),
-                          Color(0xC709090B),
-                        ],
+          ),
+          // Smooth vertical obsidian scrim (isolated from mesh crossfade repaints)
+          RepaintBoundary(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: widget.intensity == AmbientIntensity.full
+                          ? const [
+                              Color(0x33000000),
+                              Color(0x6B09090B),
+                              Color(0xC209090B),
+                            ]
+                          : const [
+                              Color(0x26000000),
+                              Color(0x7509090B),
+                              Color(0xC709090B),
+                            ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            // Subtle radial vignette
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment(0, -0.7),
-                  radius: 1.25,
-                  colors: [
-                    Color(0x0009090B),
-                    Color(0x5709090B),
-                    Color(0x9E09090B),
-                  ],
-                  stops: [0.0, 0.72, 1.0],
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment(0, -0.7),
+                      radius: 1.25,
+                      colors: [
+                        Color(0x0009090B),
+                        Color(0x5709090B),
+                        Color(0x9E09090B),
+                      ],
+                      stops: [0.0, 0.72, 1.0],
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -321,17 +332,22 @@ class _UltraBlurMeshPainter extends CustomPainter {
     ];
 
     final rect = Offset.zero & size;
+    canvas.save();
+    canvas.clipRect(rect);
+    final paint = Paint();
     for (final (center, radius, color) in stops) {
-      final paint = Paint()
-        ..shader = RadialGradient(
-          colors: [
-            color.withValues(alpha: opacity),
-            color.withValues(alpha: 0),
-          ],
-          stops: const [0.0, 0.74],
-        ).createShader(Rect.fromCircle(center: center, radius: radius));
-      canvas.drawRect(rect, paint);
+      // Alpha reaches 0 at 0.74 * radius; draw a bounded circle instead of a
+      // full-screen rect to avoid redundant fragment shading outside the blob.
+      final effectiveRadius = radius * 0.74;
+      paint.shader = ui.Gradient.radial(
+        center,
+        effectiveRadius,
+        [color.withValues(alpha: opacity), color.withValues(alpha: 0)],
+        const [0.0, 1.0],
+      );
+      canvas.drawCircle(center, effectiveRadius, paint);
     }
+    canvas.restore();
   }
 
   @override
