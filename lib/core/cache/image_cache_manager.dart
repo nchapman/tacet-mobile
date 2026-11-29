@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 /// Shared disk image cache for album artwork, artist portraits, and UltraBlur
@@ -6,8 +7,9 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 /// The default [DefaultCacheManager] caps disk storage at 200 objects, which
 /// constantly evicts artwork in medium/large music libraries. This manager
 /// retains up to 2,000 covers for 30 days and enforces a minimum 30-day
-/// freshness window (so Qobuz CDN covers with short `max-age` headers don't
-/// re-validate every few hours).
+/// freshness window for immutable artwork URLs (Tacet `/media/art/<hash>` and
+/// Qobuz CDN covers) so short upstream `max-age` headers don't trigger daily
+/// re-downloads.
 class TacetImageCacheManager extends CacheManager with ImageCacheManager {
   TacetImageCacheManager._()
     : super(
@@ -23,11 +25,22 @@ class TacetImageCacheManager extends CacheManager with ImageCacheManager {
   static const Duration _minCacheAge = Duration(days: 30);
 
   static final TacetImageCacheManager instance = TacetImageCacheManager._();
+
+  /// Returns true for content-addressed / immutable artwork URLs whose bytes
+  /// never change for a given URL.
+  @visibleForTesting
+  static bool isImmutableArtworkUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    if (uri.path.contains('/media/art/')) return true;
+    final host = uri.host.toLowerCase();
+    return host == 'static.qobuz.com' || host.endsWith('.qobuz.com');
+  }
 }
 
-/// Wraps [HttpFileService] so immutable artwork URLs (Tacet `/media/art/<hash>`
-/// and Qobuz CDN covers) are retained on disk for at least 30 days even when
-/// upstream CDN headers specify a shorter `Cache-Control: max-age`.
+/// Wraps [HttpFileService] so immutable artwork URLs are retained on disk for
+/// at least 30 days even when upstream CDN headers specify a shorter
+/// `Cache-Control: max-age`. Non-allowlisted URLs honor upstream freshness.
 class _LongLivedArtworkFileService extends FileService {
   _LongLivedArtworkFileService({HttpFileService? inner})
     : _inner = inner ?? HttpFileService();
@@ -40,6 +53,9 @@ class _LongLivedArtworkFileService extends FileService {
     Map<String, String>? headers,
   }) async {
     final response = await _inner.get(url, headers: headers);
+    if (!TacetImageCacheManager.isImmutableArtworkUrl(url)) {
+      return response;
+    }
     return _LongLivedFileServiceResponse(response);
   }
 }
