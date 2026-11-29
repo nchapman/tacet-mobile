@@ -3,12 +3,15 @@ import 'dart:collection';
 
 import 'swr_disk_store.dart';
 
-/// Default staleness windows for Tacet REST endpoints (mirroring web's
-/// TanStack Query staleTime tiers in `web/src/lib/query.ts`).
+/// Default staleness windows for Tacet REST endpoints.
+///
+/// Library endpoints stay fresh for 15 minutes because SSE `library.updated` /
+/// `etag` events and local mutations mark `/api/v1/library` stale immediately
+/// on real changes — avoiding unnecessary double-fetches on prefetched data.
 abstract final class SwrTtl {
-  static const Duration library = Duration(minutes: 2);
-  static const Duration discover = Duration(minutes: 10);
-  static const Duration qobuz = Duration(minutes: 15);
+  static const Duration library = Duration(minutes: 15);
+  static const Duration discover = Duration(minutes: 30);
+  static const Duration qobuz = Duration(minutes: 60);
 }
 
 class _SwrEntry {

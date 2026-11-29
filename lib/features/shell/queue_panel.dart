@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
+import '../../core/cache/prefetcher.dart';
 import '../../core/router/app_router.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
@@ -25,6 +26,7 @@ class QueuePanel extends ConsumerStatefulWidget {
 
 class _QueuePanelState extends ConsumerState<QueuePanel> {
   _QueueTab _tab = _QueueTab.upNext;
+  String? _prefetchedTrackId;
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +43,10 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
     final items = snap.items;
     final currentItemId = snap.currentItemId;
     final currentTrackId = snap.currentTrackId;
+    if (currentTrackId != null && currentTrackId != _prefetchedTrackId) {
+      _prefetchedTrackId = currentTrackId;
+      ref.read(prefetcherProvider)?.prefetchQueueRelated(currentTrackId);
+    }
     final currentIdx = currentItemId == null
         ? -1
         : items.indexWhere((q) => q.itemId == currentItemId);

@@ -180,7 +180,7 @@ void main() {
       },
     );
 
-    test('past 2-min TTL serves disk entry immediately and live-swaps via swrLiveStream', () async {
+    test('past library TTL serves disk entry immediately and live-swaps via swrLiveStream', () async {
       var now = DateTime(2026, 4, 1, 12, 0, 0);
       final store1 = FileSwrDiskStore(
         directoryProvider: () async => tempDir,
@@ -196,8 +196,8 @@ void main() {
       );
       await Future<void>.delayed(const Duration(milliseconds: 50));
 
-      // Simulate app restart 5 minutes later (past 2-min SwrTtl.library).
-      now = now.add(const Duration(minutes: 5));
+      // Simulate app restart 20 minutes later (past 15-min SwrTtl.library).
+      now = now.add(const Duration(minutes: 20));
       final store2 = FileSwrDiskStore(
         directoryProvider: () async => tempDir,
         clock: () => now,

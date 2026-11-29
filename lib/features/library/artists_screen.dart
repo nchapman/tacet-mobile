@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
+import '../../core/cache/prefetcher.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
@@ -246,43 +247,49 @@ class _ArtistsScreenState extends ConsumerState<ArtistsScreen> {
   }
 
   Widget _buildArtistRow(BuildContext context, ArtistSummary artist) {
-    return TacetListRow(
-      horizontalPadding: 6,
-      verticalPadding: 8,
-      leading: AlbumArt(
-        artworkUrl: artist.artworkUrl,
-        size: 46,
-        borderRadius: 23,
-        placeholderIcon: LucideIcons.user,
-      ),
-      trailing: const Icon(
-        LucideIcons.chevronRight,
-        size: 16,
-        color: TacetColors.subtleForeground,
-      ),
-      onTap: () => context.push(artistDetailPath(artist.name, from: 'Artists')),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            artist.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 14.5,
-              fontWeight: FontWeight.w500,
-              color: TacetColors.foreground,
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) =>
+          ref.read(prefetcherProvider)?.prefetchArtist(artist.name),
+      child: TacetListRow(
+        horizontalPadding: 6,
+        verticalPadding: 8,
+        leading: AlbumArt(
+          artworkUrl: artist.artworkUrl,
+          size: 46,
+          borderRadius: 23,
+          placeholderIcon: LucideIcons.user,
+        ),
+        trailing: const Icon(
+          LucideIcons.chevronRight,
+          size: 16,
+          color: TacetColors.subtleForeground,
+        ),
+        onTap: () =>
+            context.push(artistDetailPath(artist.name, from: 'Artists')),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              artist.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w500,
+                color: TacetColors.foreground,
+              ),
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            '${artist.albumCount} ${artist.albumCount == 1 ? 'album' : 'albums'} · ${artist.trackCount} ${artist.trackCount == 1 ? 'track' : 'tracks'}',
-            style: const TextStyle(
-              fontSize: 12,
-              color: TacetColors.mutedForeground,
+            const SizedBox(height: 2),
+            Text(
+              '${artist.albumCount} ${artist.albumCount == 1 ? 'album' : 'albums'} · ${artist.trackCount} ${artist.trackCount == 1 ? 'track' : 'tracks'}',
+              style: const TextStyle(
+                fontSize: 12,
+                color: TacetColors.mutedForeground,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

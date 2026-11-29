@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/cache/prefetcher.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/player/local_player_controller.dart';
 import '../../core/state/playback_clock.dart';
@@ -27,6 +30,8 @@ class _TacetShellState extends ConsumerState<TacetShell> {
   bool _queueOpen = false;
   late final AppLifecycleListener _lifecycleListener;
   DateTime? _backgroundedAt;
+  Timer? _warmupTimer;
+  String? _lastPrefetchedTrackId;
 
   @override
   void initState() {
@@ -36,12 +41,25 @@ class _TacetShellState extends ConsumerState<TacetShell> {
       onPause: _handlePaused,
       onResume: _handleResumed,
     );
+    _scheduleTabWarmup();
   }
 
   @override
   void dispose() {
+    _warmupTimer?.cancel();
     _lifecycleListener.dispose();
     super.dispose();
+  }
+
+  void _scheduleTabWarmup() {
+    _warmupTimer?.cancel();
+    _warmupTimer = Timer(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      final groupVersions = ref.read(groupVersionsProvider);
+      ref
+          .read(prefetcherProvider)
+          ?.warmPrimaryTabs(groupVersions: groupVersions);
+    });
   }
 
   void _handleHidden() {
@@ -102,6 +120,28 @@ class _TacetShellState extends ConsumerState<TacetShell> {
     // Keep the on-device player registered while the app shell is active
     // without rebuilding the shell on local player status updates.
     ref.listen(localPlayerProvider, (_, _) {});
+    // Warm primary tabs once the session connects, and prefetch the active
+    // track's album/artist so jumping from Now Playing is instant.
+    ref.listen<bool>(tacetSessionProvider.select((s) => s.connected), (
+      prev,
+      next,
+    ) {
+      if (next && prev != true) {
+        _scheduleTabWarmup();
+      }
+    });
+    ref.listen<String?>(
+      tacetSessionProvider.select((s) => s.activeZone?.currentTrack?.id),
+      (prev, next) {
+        if (next != null && next != _lastPrefetchedTrackId) {
+          _lastPrefetchedTrackId = next;
+          final track = ref.read(tacetSessionProvider).activeZone?.currentTrack;
+          if (track != null) {
+            ref.read(prefetcherProvider)?.prefetchNowPlaying(track);
+          }
+        }
+      },
+    );
     final shellState = ref.watch(
       tacetSessionProvider.select(
         (s) => (

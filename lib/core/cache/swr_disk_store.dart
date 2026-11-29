@@ -72,7 +72,7 @@ class _DiskIndexEntry {
 class FileSwrDiskStore implements SwrDiskStore {
   FileSwrDiskStore({
     required this._directoryProvider,
-    this.maxEntries = 150,
+    this.maxEntries = 300,
     this.maxAge = const Duration(days: 7),
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
@@ -80,7 +80,7 @@ class FileSwrDiskStore implements SwrDiskStore {
   /// Creates a per-server disk store under the platform application cache dir.
   factory FileSwrDiskStore.forServer(
     String serverUrl, {
-    int maxEntries = 150,
+    int maxEntries = 300,
     Duration maxAge = const Duration(days: 7),
   }) {
     final hash = _fnv1a64Hex(serverUrl);
