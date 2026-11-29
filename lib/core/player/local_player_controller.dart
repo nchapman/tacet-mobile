@@ -207,7 +207,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
 
     if (state.status == LocalPlayerStatus.connected && state.zoneId != null) {
       if (selectAfter) {
-        ref.read(tacetSessionProvider.notifier).selectZone(state.zoneId!);
+        await ref.read(tacetSessionProvider.notifier).selectZone(state.zoneId!);
       }
       return;
     }
@@ -299,7 +299,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
     _commandSse = null;
 
     var playerId = _loadOrCreatePlayerId();
-    var existingToken = _token ?? _prefs.getString(kMobilePlayerTokenPrefKey);
+    final existingToken = _token ?? _prefs.getString(kMobilePlayerTokenPrefKey);
 
     PlayerRegistration registration;
     try {

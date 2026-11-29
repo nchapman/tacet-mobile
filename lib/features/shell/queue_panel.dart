@@ -103,7 +103,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
                 TacetButton.ghost(
                   label: 'Clear',
                   compact: true,
-                  onPressed: () => notifier.clearQueue(),
+                  onPressed: notifier.clearQueue,
                 ),
               if (widget.onClose != null)
                 TacetIconButton.ghost(

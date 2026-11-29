@@ -131,13 +131,12 @@ class SseConnection {
         _inactivityTimer = null;
       }
       localInactivityTimer = null;
-      final sub = localSub;
-      localSub = null;
-      if (identical(_sub, sub)) {
+      if (identical(_sub, localSub)) {
         _sub = null;
       }
-      if (sub != null) {
-        unawaited(sub.cancel());
+      if (localSub != null) {
+        unawaited(localSub!.cancel());
+        localSub = null;
       }
     }
 

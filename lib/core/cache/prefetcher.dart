@@ -118,7 +118,7 @@ class Prefetcher {
 
     schedule(
       SwrCache.keyFor('/api/v1/library/genres'),
-      () => _client.listLibraryGenres(),
+      _client.listLibraryGenres,
     );
   }
 

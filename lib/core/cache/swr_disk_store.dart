@@ -137,7 +137,7 @@ class FileSwrDiskStore implements SwrDiskStore {
   Future<void> _init() async {
     try {
       final dir = await _directoryProvider();
-      if (!await dir.exists()) {
+      if (!dir.existsSync()) {
         await dir.create(recursive: true);
       }
       _dir = dir;
@@ -150,7 +150,7 @@ class FileSwrDiskStore implements SwrDiskStore {
 
   Future<void> _loadIndex(Directory dir) async {
     final file = File('${dir.path}/index.json');
-    if (!await file.exists()) return;
+    if (!file.existsSync()) return;
     try {
       final raw = await file.readAsString();
       final decoded = jsonDecode(raw);
@@ -199,7 +199,7 @@ class FileSwrDiskStore implements SwrDiskStore {
       _index[key] = meta; // refresh LRU
     }
 
-    if (!await file.exists()) {
+    if (!file.existsSync()) {
       if (meta != null) {
         _index.remove(key);
         _scheduleIndexSave();
@@ -362,7 +362,7 @@ class FileSwrDiskStore implements SwrDiskStore {
       _index.clear();
       if (dir == null || _disposed) return;
       try {
-        if (await dir.exists()) {
+        if (dir.existsSync()) {
           await for (final entity in dir.list()) {
             if (entity is File) {
               await _deleteFileQuietly(entity);
@@ -434,7 +434,7 @@ class FileSwrDiskStore implements SwrDiskStore {
 
   Future<void> _deleteFileQuietly(File file) async {
     try {
-      if (await file.exists()) {
+      if (file.existsSync()) {
         await file.delete();
       }
     } catch (_) {}

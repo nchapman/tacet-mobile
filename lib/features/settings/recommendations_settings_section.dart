@@ -373,7 +373,7 @@ class _RecommendationsSettingsSectionState
                 const SizedBox(width: 12),
                 TacetSwitch(
                   value: sonic?.enabled ?? false,
-                  onChanged: _sonicBusy ? (_) {} : (v) => _toggleSonic(v),
+                  onChanged: _sonicBusy ? (_) {} : _toggleSonic,
                   semanticLabel: 'Sonic Audio Analysis',
                 ),
               ],

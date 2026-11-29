@@ -155,7 +155,12 @@ void main() {
         final mockHttp = MockClient((req) async {
           requestedPaths.add(req.url.path);
           return http.Response(
-            jsonEncode({'items': [], 'total': 0, 'limit': 80, 'offset': 0}),
+            jsonEncode({
+              'items': const <Object?>[],
+              'total': 0,
+              'limit': 80,
+              'offset': 0,
+            }),
             200,
           );
         });

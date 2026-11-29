@@ -118,7 +118,7 @@ class _ZonePickerSheetState extends ConsumerState<ZonePickerSheet> {
                     label: 'Discover',
                     leadingIcon: LucideIcons.refreshCw,
                     compact: true,
-                    onPressed: () => notifier.discoverZones(),
+                    onPressed: notifier.discoverZones,
                   ),
                 ],
               ),

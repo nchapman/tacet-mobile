@@ -131,7 +131,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
         onError: (err) {
           state = state.copyWith(connected: false, lastError: err.toString());
         },
-        onResync: () => resync(),
+        onResync: resync,
         onSnapshot: (snap) {
           final prevEtag = state.libraryStatus?.etag;
           final nextEtag = snap.library.etag;
@@ -558,7 +558,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     final zone = await client.connectRenderer(location);
     if (!ref.mounted) return;
     _replaceZone(zone);
-    selectZone(zone.zoneId);
+    await selectZone(zone.zoneId);
   }
 
   Future<void> rescanLibrary() async {
