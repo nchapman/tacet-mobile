@@ -45,10 +45,14 @@ class TacetEventHandlers {
     this.onPlayback,
     this.onVolume,
     this.onQueue,
+    this.onZoneError,
     this.onZonesUpdated,
     this.onSettingsUpdated,
     this.onQobuzStatus,
     this.onLibraryUpdated,
+    this.onSonicStatus,
+    this.onEnrichmentStatus,
+    this.onRecommendStatus,
     this.onResync,
     this.onOpen,
     this.onError,
@@ -58,10 +62,14 @@ class TacetEventHandlers {
   final void Function(PlaybackEvent event)? onPlayback;
   final void Function(VolumeEvent event)? onVolume;
   final void Function(QueueEvent event)? onQueue;
+  final void Function(ZoneErrorEvent event)? onZoneError;
   final void Function(List<ZoneSnapshot> zones)? onZonesUpdated;
   final void Function(TacetSettings settings)? onSettingsUpdated;
   final void Function(QobuzStatus status)? onQobuzStatus;
   final void Function(LibraryStatus status)? onLibraryUpdated;
+  final void Function(SonicStatus status)? onSonicStatus;
+  final void Function(EnrichmentStatus status)? onEnrichmentStatus;
+  final void Function(RecommendStatus status)? onRecommendStatus;
   final void Function()? onResync;
   final void Function()? onOpen;
   final void Function(Object error)? onError;
@@ -194,6 +202,38 @@ class ZoneClient {
       body: {'mode': mode.name},
     );
     return ZoneSnapshot.fromJson(json);
+  }
+
+  Future<ZoneSnapshot> setQuality(String quality) async {
+    final json = await _client.requestJson(
+      _zonePath('/quality'),
+      method: 'PUT',
+      body: {'quality': quality},
+    );
+    return ZoneSnapshot.fromJson(json);
+  }
+
+  Future<StartRadioResponse> startRadio({
+    required RadioSeedKind kind,
+    required String id,
+    int? limit,
+    RadioScope? scope,
+  }) async {
+    final json = await _client.requestJson(
+      _zonePath('/radio'),
+      method: 'POST',
+      body: {
+        'kind': kind.name,
+        'id': id,
+        'limit': ?limit,
+        if (scope != null) 'scope': scope.name,
+      },
+    );
+    return StartRadioResponse.fromJson(json);
+  }
+
+  Future<void> remove() async {
+    await _client.requestJson(_zonePath(), method: 'DELETE');
   }
 }
 
@@ -350,7 +390,14 @@ class TacetClient {
       body: {'url': url},
     );
     return ZoneSnapshot.fromJson(
-      (json['zone'] as Map<String, dynamic>?) ?? const {},
+      (json['zone'] as Map<String, dynamic>?) ?? json,
+    );
+  }
+
+  Future<void> removeZone(String zoneId) async {
+    await requestJson(
+      '/api/v1/zones/${Uri.encodeComponent(zoneId)}',
+      method: 'DELETE',
     );
   }
 
@@ -576,24 +623,160 @@ class TacetClient {
   Future<List<Album>> getSimilarAlbums(
     String albumId, {
     int limit = 12,
+    SimilarMode? mode,
     bool forceRefresh = false,
     void Function(List<Album> fresh)? onRevalidated,
+  }) async {
+    final res = await getUnifiedSimilarAlbums(
+      albumId,
+      limit: limit,
+      mode: mode,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated == null
+          ? null
+          : (fresh) => onRevalidated(fresh.items),
+    );
+    return res.items;
+  }
+
+  Future<UnifiedAlbumsResponse> getUnifiedSimilarAlbums(
+    String albumId, {
+    int limit = 12,
+    SimilarMode? mode,
+    bool forceRefresh = false,
+    void Function(UnifiedAlbumsResponse fresh)? onRevalidated,
   }) {
     final path = '/api/v1/albums/${Uri.encodeComponent(albumId)}/similar';
-    final query = <String, Object?>{'limit': limit};
-    return cache.fetch<List<Album>>(
+    final query = <String, Object?>{
+      'limit': limit,
+      if (mode != null && mode != SimilarMode.personalized) 'mode': mode.name,
+    };
+    return cache.fetch<UnifiedAlbumsResponse>(
       SwrCache.keyFor(path, query),
       () async {
         final json = await requestJson(path, query: query);
-        return ((json['items'] as List<dynamic>?) ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(Album.fromJson)
-            .toList(growable: false);
+        return UnifiedAlbumsResponse.fromJson(json);
       },
       staleAfter: SwrTtl.discover,
       forceRefresh: forceRefresh,
       onRevalidated: onRevalidated,
     );
+  }
+
+  Future<UnifiedArtistsResponse> getUnifiedSimilarArtists(
+    String name, {
+    int? qobuzId,
+    int limit = 10,
+    SimilarMode? mode,
+    bool forceRefresh = false,
+    void Function(UnifiedArtistsResponse fresh)? onRevalidated,
+  }) {
+    const path = '/api/v1/artists/similar';
+    final query = <String, Object?>{
+      'name': name,
+      'qobuzId': qobuzId,
+      'limit': limit,
+      if (mode != null && mode != SimilarMode.personalized) 'mode': mode.name,
+    };
+    return cache.fetch<UnifiedArtistsResponse>(
+      SwrCache.keyFor(path, query),
+      () async {
+        final json = await requestJson(path, query: query);
+        return UnifiedArtistsResponse.fromJson(json);
+      },
+      staleAfter: SwrTtl.discover,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
+    );
+  }
+
+  Future<UnifiedTracksResponse> getUnifiedSimilarTracks(
+    String trackId, {
+    int limit = 20,
+    SimilarMode? mode,
+    bool forceRefresh = false,
+    void Function(UnifiedTracksResponse fresh)? onRevalidated,
+  }) {
+    final path = '/api/v1/tracks/${Uri.encodeComponent(trackId)}/similar';
+    final query = <String, Object?>{
+      'limit': limit,
+      if (mode != null && mode != SimilarMode.personalized) 'mode': mode.name,
+    };
+    return cache.fetch<UnifiedTracksResponse>(
+      SwrCache.keyFor(path, query),
+      () async {
+        final json = await requestJson(path, query: query);
+        return UnifiedTracksResponse.fromJson(json);
+      },
+      staleAfter: SwrTtl.discover,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
+    );
+  }
+
+  Future<RadioPreviewResponse> previewRadio({
+    required RadioSeedKind kind,
+    required String id,
+    int? limit,
+    RadioScope? scope,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/radio/preview',
+      method: 'POST',
+      body: {
+        'kind': kind.name,
+        'id': id,
+        'limit': ?limit,
+        if (scope != null) 'scope': scope.name,
+      },
+    );
+    return RadioPreviewResponse.fromJson(json);
+  }
+
+  // Library Intelligence & Recommendations
+  Future<SonicStatus> getSonicStatus() async {
+    final json = await requestJson('/api/v1/library/sonic');
+    return SonicStatus.fromJson(json);
+  }
+
+  Future<SonicStatus> runSonic({bool? enable}) async {
+    final json = await requestJson(
+      '/api/v1/library/sonic/run',
+      method: 'POST',
+      query: enable == null ? null : {'enable': enable ? 'true' : 'false'},
+    );
+    return SonicStatus.fromJson(json);
+  }
+
+  Future<EnrichmentStatus> getEnrichmentStatus() async {
+    final json = await requestJson('/api/v1/library/enrichment');
+    return EnrichmentStatus.fromJson(json);
+  }
+
+  Future<EnrichmentStatus> runEnrichment({bool retryFailed = false}) async {
+    final json = await requestJson(
+      '/api/v1/library/enrichment/run',
+      method: 'POST',
+      query: retryFailed ? {'retryFailed': 'true'} : null,
+    );
+    return EnrichmentStatus.fromJson(json);
+  }
+
+  Future<RecommendStatus> getRecommendStatus() async {
+    final json = await requestJson('/api/v1/recommendations/status');
+    return RecommendStatus.fromJson(json);
+  }
+
+  Future<RecommendStatus> updateRecommendConfig({
+    bool? enabled,
+    RecommendBundleVariant? variant,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/recommendations/config',
+      method: 'PUT',
+      body: {'enabled': ?enabled, if (variant != null) 'variant': variant.name},
+    );
+    return RecommendStatus.fromJson(json);
   }
 
   // Qobuz & remote library
@@ -726,16 +909,33 @@ class TacetClient {
     return Album.fromJson(json);
   }
 
-  Future<List<String>> listLibraryGenres({
+  Future<List<GenreSummary>> listLibraryGenres({
+    String? source,
+    String? provider,
     bool forceRefresh = false,
-    void Function(List<String> fresh)? onRevalidated,
+    void Function(List<GenreSummary> fresh)? onRevalidated,
   }) {
-    return cache.fetch<List<String>>(
-      SwrCache.keyFor('/api/v1/library/genres'),
+    final query = <String, Object?>{
+      if (source != null && source != 'all') 'source': source,
+      'provider': provider,
+    };
+    return cache.fetch<List<GenreSummary>>(
+      SwrCache.keyFor('/api/v1/library/genres', query),
       () async {
-        final json = await requestJson('/api/v1/library/genres');
-        return ((json['items'] as List<dynamic>?) ?? const [])
-            .whereType<String>()
+        final json = await requestJson('/api/v1/library/genres', query: query);
+        final items = (json['items'] as List<dynamic>?) ?? const [];
+        return items
+            .map((raw) {
+              if (raw is Map<String, dynamic>) {
+                return GenreSummary.fromJson(raw);
+              }
+              if (raw is String && raw.isNotEmpty) {
+                return GenreSummary(name: raw, albumCount: 0, trackCount: 0);
+              }
+              return null;
+            })
+            .whereType<GenreSummary>()
+            .where((g) => g.name.isNotEmpty)
             .toList(growable: false);
       },
       staleAfter: SwrTtl.library,
@@ -744,14 +944,7 @@ class TacetClient {
     );
   }
 
-  Future<ZoneSnapshot> connectRenderer(String location) async {
-    final json = await requestJson(
-      '/api/v1/zones/connect',
-      method: 'POST',
-      body: {'location': location},
-    );
-    return ZoneSnapshot.fromJson(json);
-  }
+  Future<ZoneSnapshot> connectRenderer(String url) => connectZone(url);
 
   // Live SSE events
   SseConnection subscribeEvents(TacetEventHandlers handlers) {
@@ -786,6 +979,8 @@ class TacetClient {
             handlers.onVolume?.call(VolumeEvent.fromJson(data));
           case 'zone.queue':
             handlers.onQueue?.call(QueueEvent.fromJson(data));
+          case 'zone.error':
+            handlers.onZoneError?.call(ZoneErrorEvent.fromJson(data));
           case 'zones.updated':
             final zones = ((data['zones'] as List<dynamic>?) ?? const [])
                 .whereType<Map<String, dynamic>>()
@@ -798,6 +993,12 @@ class TacetClient {
             handlers.onQobuzStatus?.call(QobuzStatus.fromJson(data));
           case 'library.updated':
             handlers.onLibraryUpdated?.call(LibraryStatus.fromJson(data));
+          case 'sonic.status':
+            handlers.onSonicStatus?.call(SonicStatus.fromJson(data));
+          case 'enrichment.status':
+            handlers.onEnrichmentStatus?.call(EnrichmentStatus.fromJson(data));
+          case 'recommendations.status':
+            handlers.onRecommendStatus?.call(RecommendStatus.fromJson(data));
         }
       },
     );

@@ -16,10 +16,12 @@ import '../../shared/widgets/page_header.dart';
 
 const _kSongsPageSize = 80;
 
-final _libraryGenresProvider = FutureProvider<List<String>>((ref) async {
+final _libraryGenresProvider = FutureProvider.autoDispose<List<GenreSummary>>((
+  ref,
+) async {
   final client = ref.watch(tacetClientProvider);
   if (client == null) return const [];
-  return client.listLibraryGenres().catchError((_) => const <String>[]);
+  return client.listLibraryGenres().catchError((_) => const <GenreSummary>[]);
 });
 
 class SongsScreen extends ConsumerStatefulWidget {
@@ -170,7 +172,8 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
         }
       },
     );
-    final genres = ref.watch(_libraryGenresProvider).value ?? const <String>[];
+    final genres =
+        ref.watch(_libraryGenresProvider).value ?? const <GenreSummary>[];
     final currentTrackId = ref.watch(
       tacetSessionProvider.select((s) => s.activeZone?.currentTrack?.id),
     );
@@ -194,7 +197,13 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
                     value: _genre,
                     items: [
                       const (null, 'All genres'),
-                      for (final g in genres) (g, g),
+                      for (final g in genres)
+                        (
+                          g.name,
+                          g.trackCount > 0
+                              ? '${g.name} (${g.trackCount})'
+                              : g.name,
+                        ),
                     ],
                     onSelected: (next) {
                       if (next == _genre) return;

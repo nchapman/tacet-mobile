@@ -178,6 +178,8 @@ class LibraryStatus {
     this.localAlbums,
     this.remoteTracks,
     this.remoteAlbums,
+    this.missingTracks,
+    this.missingAlbums,
     this.providers = const [],
   });
 
@@ -189,6 +191,8 @@ class LibraryStatus {
   final int? localAlbums;
   final int? remoteTracks;
   final int? remoteAlbums;
+  final int? missingTracks;
+  final int? missingAlbums;
   final List<ProviderSyncStatus> providers;
   final String etag;
 
@@ -202,6 +206,8 @@ class LibraryStatus {
       localAlbums: (json['localAlbums'] as num?)?.toInt(),
       remoteTracks: (json['remoteTracks'] as num?)?.toInt(),
       remoteAlbums: (json['remoteAlbums'] as num?)?.toInt(),
+      missingTracks: (json['missingTracks'] as num?)?.toInt(),
+      missingAlbums: (json['missingAlbums'] as num?)?.toInt(),
       providers: ((json['providers'] as List<dynamic>?) ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(ProviderSyncStatus.fromJson)
@@ -233,8 +239,12 @@ class Track {
     this.sampleRate,
     this.bitDepth,
     this.channels,
+    this.size,
     this.artworkUrl,
     this.playCount,
+    this.lastPlayedAt,
+    this.addedAt,
+    this.loved,
     this.available,
     this.inLibrary,
     this.explicit,
@@ -258,10 +268,14 @@ class Track {
   final int? sampleRate;
   final int? bitDepth;
   final int? channels;
+  final int? size;
   final String mime;
   final String ext;
   final String? artworkUrl;
   final int? playCount;
+  final String? lastPlayedAt;
+  final String? addedAt;
+  final bool? loved;
   final bool? available;
   final bool? inLibrary;
   final bool? explicit;
@@ -286,10 +300,14 @@ class Track {
       sampleRate: (json['sampleRate'] as num?)?.toInt(),
       bitDepth: (json['bitDepth'] as num?)?.toInt(),
       channels: (json['channels'] as num?)?.toInt(),
+      size: (json['size'] as num?)?.toInt(),
       mime: json['mime'] as String? ?? '',
       ext: json['ext'] as String? ?? '',
       artworkUrl: json['artworkUrl'] as String?,
       playCount: (json['playCount'] as num?)?.toInt(),
+      lastPlayedAt: json['lastPlayedAt'] as String?,
+      addedAt: json['addedAt'] as String?,
+      loved: json['loved'] as bool?,
       available: json['available'] as bool?,
       inLibrary: json['inLibrary'] as bool?,
       explicit: json['explicit'] as bool?,
@@ -380,7 +398,13 @@ class Album {
     this.primaryFormat,
     this.maxSampleRate,
     this.maxBitDepth,
+    this.copyright,
+    this.awards,
+    this.bookletUrl,
+    this.versionGroupId,
     this.versionCount,
+    this.isPrimary,
+    this.isPartial,
     this.playCount,
     this.addedAt,
     this.available,
@@ -408,7 +432,13 @@ class Album {
   final String? primaryFormat;
   final int? maxSampleRate;
   final int? maxBitDepth;
+  final String? copyright;
+  final List<String>? awards;
+  final String? bookletUrl;
+  final String? versionGroupId;
   final int? versionCount;
+  final bool? isPrimary;
+  final bool? isPartial;
   final int? playCount;
   final String? addedAt;
   final bool? available;
@@ -437,7 +467,15 @@ class Album {
       primaryFormat: json['primaryFormat'] as String?,
       maxSampleRate: (json['maxSampleRate'] as num?)?.toInt(),
       maxBitDepth: (json['maxBitDepth'] as num?)?.toInt(),
+      copyright: json['copyright'] as String?,
+      awards: (json['awards'] as List<dynamic>?)?.whereType<String>().toList(
+        growable: false,
+      ),
+      bookletUrl: json['bookletUrl'] as String?,
+      versionGroupId: json['versionGroupId'] as String?,
       versionCount: (json['versionCount'] as num?)?.toInt(),
+      isPrimary: json['isPrimary'] as bool?,
+      isPartial: json['isPartial'] as bool?,
       playCount: (json['playCount'] as num?)?.toInt(),
       addedAt: json['addedAt'] as String?,
       available: json['available'] as bool?,
@@ -723,6 +761,8 @@ class RendererInfo {
     this.kind,
     this.manufacturer,
     this.model,
+    this.supportsQueue,
+    this.sinkProtocols,
   });
 
   final String id;
@@ -736,6 +776,8 @@ class RendererInfo {
   final bool supportsSetNext;
   final bool supportsSeek;
   final bool supportsEvents;
+  final bool? supportsQueue;
+  final List<String>? sinkProtocols;
 
   factory RendererInfo.fromJson(Map<String, dynamic> json) {
     return RendererInfo(
@@ -750,6 +792,10 @@ class RendererInfo {
       supportsSetNext: json['supportsSetNext'] as bool? ?? false,
       supportsSeek: json['supportsSeek'] as bool? ?? true,
       supportsEvents: json['supportsEvents'] as bool? ?? false,
+      supportsQueue: json['supportsQueue'] as bool?,
+      sinkProtocols: (json['sinkProtocols'] as List<dynamic>?)
+          ?.whereType<String>()
+          .toList(growable: false),
     );
   }
 }
@@ -1015,6 +1061,9 @@ class SnapshotEvent {
     required this.qobuz,
     required this.library,
     this.serverTime,
+    this.sonic,
+    this.enrichment,
+    this.recommendations,
   });
 
   final String? serverTime;
@@ -1022,8 +1071,14 @@ class SnapshotEvent {
   final TacetSettings settings;
   final QobuzStatus qobuz;
   final LibraryStatus library;
+  final SonicStatus? sonic;
+  final EnrichmentStatus? enrichment;
+  final RecommendStatus? recommendations;
 
   factory SnapshotEvent.fromJson(Map<String, dynamic> json) {
+    final sonicMap = json['sonic'] as Map<String, dynamic>?;
+    final enrichmentMap = json['enrichment'] as Map<String, dynamic>?;
+    final recMap = json['recommendations'] as Map<String, dynamic>?;
     return SnapshotEvent(
       serverTime: json['serverTime'] as String?,
       zones: ((json['zones'] as List<dynamic>?) ?? const [])
@@ -1039,6 +1094,11 @@ class SnapshotEvent {
       library: LibraryStatus.fromJson(
         (json['library'] as Map<String, dynamic>?) ?? const {},
       ),
+      sonic: sonicMap != null ? SonicStatus.fromJson(sonicMap) : null,
+      enrichment: enrichmentMap != null
+          ? EnrichmentStatus.fromJson(enrichmentMap)
+          : null,
+      recommendations: recMap != null ? RecommendStatus.fromJson(recMap) : null,
     );
   }
 }
@@ -1054,6 +1114,7 @@ class PlaybackEvent {
     required this.currentIndex,
     required this.gaplessArmed,
     required this.eventsActive,
+    this.serverTime,
     this.currentItemId,
     this.currentTrack,
     this.audioQuality,
@@ -1067,6 +1128,7 @@ class PlaybackEvent {
   final PlaybackState state;
   final double positionSec;
   final String positionUpdatedAt;
+  final String? serverTime;
   final double durationSec;
   final int currentIndex;
   final String? currentItemId;
@@ -1086,6 +1148,7 @@ class PlaybackEvent {
       state: PlaybackState.fromJson(json['state'] as String?),
       positionSec: (json['positionSec'] as num?)?.toDouble() ?? 0,
       positionUpdatedAt: json['positionUpdatedAt'] as String? ?? '',
+      serverTime: json['serverTime'] as String?,
       durationSec: (json['durationSec'] as num?)?.toDouble() ?? 0,
       currentIndex: (json['currentIndex'] as num?)?.toInt() ?? -1,
       currentItemId: json['currentItemId'] as String?,
@@ -1334,5 +1397,569 @@ class PlayerStateReport {
       if (volume != null) 'volume': volume,
       if (muted != null) 'muted': muted,
     };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Genres, Zone Errors, Radio, Unified Similarity & Library Intelligence
+// ---------------------------------------------------------------------------
+
+class GenreSummary {
+  const GenreSummary({
+    required this.name,
+    required this.albumCount,
+    required this.trackCount,
+  });
+
+  final String name;
+  final int albumCount;
+  final int trackCount;
+
+  factory GenreSummary.fromJson(Map<String, dynamic> json) {
+    return GenreSummary(
+      name: json['name'] as String? ?? '',
+      albumCount: (json['albumCount'] as num?)?.toInt() ?? 0,
+      trackCount: (json['trackCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class ZoneErrorEvent {
+  const ZoneErrorEvent({
+    required this.id,
+    required this.zoneId,
+    required this.code,
+    required this.message,
+    required this.occurredAt,
+  });
+
+  final String id;
+  final String zoneId;
+  final String code;
+  final String message;
+  final String occurredAt;
+
+  factory ZoneErrorEvent.fromJson(Map<String, dynamic> json) {
+    final rawErr = json['error'];
+    final errMap = rawErr is Map<String, dynamic> ? rawErr : null;
+    final message = errMap != null
+        ? (errMap['message'] as String? ?? 'Playback error')
+        : (rawErr is String && rawErr.isNotEmpty ? rawErr : 'Playback error');
+    return ZoneErrorEvent(
+      id: json['id'] as String? ?? '',
+      zoneId: json['zoneId'] as String? ?? '',
+      code: errMap?['code'] as String? ?? 'ZONE_ERROR',
+      message: message,
+      occurredAt: json['occurredAt'] as String? ?? '',
+    );
+  }
+}
+
+enum RadioSeedKind {
+  track,
+  album,
+  artist;
+
+  static RadioSeedKind fromJson(String? value) {
+    return switch (value) {
+      'album' => RadioSeedKind.album,
+      'artist' => RadioSeedKind.artist,
+      _ => RadioSeedKind.track,
+    };
+  }
+}
+
+enum RadioScope { all, local }
+
+class RadioStationSummary {
+  const RadioStationSummary({
+    required this.seedKind,
+    required this.seedLabel,
+    required this.trackCount,
+    this.seedTrackId,
+    this.sourceCounts = const {},
+  });
+
+  final RadioSeedKind seedKind;
+  final String seedLabel;
+  final String? seedTrackId;
+  final int trackCount;
+  final Map<String, int> sourceCounts;
+
+  factory RadioStationSummary.fromJson(Map<String, dynamic> json) {
+    final rawCounts = json['sourceCounts'] as Map<String, dynamic>?;
+    final counts = <String, int>{};
+    if (rawCounts != null) {
+      for (final entry in rawCounts.entries) {
+        final v = entry.value;
+        if (v is num) counts[entry.key] = v.toInt();
+      }
+    }
+    return RadioStationSummary(
+      seedKind: RadioSeedKind.fromJson(json['seedKind'] as String?),
+      seedLabel: json['seedLabel'] as String? ?? '',
+      seedTrackId: json['seedTrackId'] as String?,
+      trackCount: (json['trackCount'] as num?)?.toInt() ?? 0,
+      sourceCounts: counts,
+    );
+  }
+}
+
+class StartRadioResponse {
+  const StartRadioResponse({required this.zone, required this.station});
+
+  final ZoneSnapshot zone;
+  final RadioStationSummary station;
+
+  factory StartRadioResponse.fromJson(Map<String, dynamic> json) {
+    final rawZone = json['zone'];
+    if (rawZone is! Map<String, dynamic>) {
+      throw const TacetApiException(
+        status: 500,
+        code: 'INVALID_RESPONSE',
+        message: 'Radio response missing zone payload',
+      );
+    }
+    final zone = ZoneSnapshot.fromJson(rawZone);
+    if (zone.zoneId.isEmpty) {
+      throw const TacetApiException(
+        status: 500,
+        code: 'INVALID_RESPONSE',
+        message: 'Radio response zone missing zoneId',
+      );
+    }
+    final rawStation = json['station'];
+    return StartRadioResponse(
+      zone: zone,
+      station: RadioStationSummary.fromJson(
+        rawStation is Map<String, dynamic> ? rawStation : const {},
+      ),
+    );
+  }
+}
+
+class RadioPreviewResponse {
+  const RadioPreviewResponse({
+    required this.seedKind,
+    required this.seedLabel,
+    required this.tracks,
+    this.seedTrackId,
+    this.sourceCounts = const {},
+  });
+
+  final RadioSeedKind seedKind;
+  final String seedLabel;
+  final String? seedTrackId;
+  final List<Track> tracks;
+  final Map<String, int> sourceCounts;
+
+  factory RadioPreviewResponse.fromJson(Map<String, dynamic> json) {
+    final rawCounts = json['sourceCounts'] as Map<String, dynamic>?;
+    final counts = <String, int>{};
+    if (rawCounts != null) {
+      for (final entry in rawCounts.entries) {
+        final v = entry.value;
+        if (v is num) counts[entry.key] = v.toInt();
+      }
+    }
+    return RadioPreviewResponse(
+      seedKind: RadioSeedKind.fromJson(json['seedKind'] as String?),
+      seedLabel: json['seedLabel'] as String? ?? '',
+      seedTrackId: json['seedTrackId'] as String?,
+      tracks: ((json['tracks'] as List<dynamic>?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(Track.fromJson)
+          .toList(growable: false),
+      sourceCounts: counts,
+    );
+  }
+}
+
+enum SimilarMode {
+  personalized,
+  smart,
+  sonic,
+  qobuz;
+
+  static SimilarMode? tryFromJson(String? value) {
+    return switch (value) {
+      'personalized' => SimilarMode.personalized,
+      'smart' => SimilarMode.smart,
+      'sonic' => SimilarMode.sonic,
+      'qobuz' => SimilarMode.qobuz,
+      _ => null,
+    };
+  }
+}
+
+class UnifiedArtistItem {
+  const UnifiedArtistItem({
+    required this.name,
+    required this.inLibrary,
+    required this.albumCount,
+    required this.trackCount,
+    required this.score,
+    this.qobuzId,
+    this.artworkUrl,
+    this.sources = const [],
+  });
+
+  final String name;
+  final int? qobuzId;
+  final String? artworkUrl;
+  final bool inLibrary;
+  final int albumCount;
+  final int trackCount;
+  final double score;
+  final List<String> sources;
+
+  factory UnifiedArtistItem.fromJson(Map<String, dynamic> json) {
+    return UnifiedArtistItem(
+      name: json['name'] as String? ?? '',
+      qobuzId: (json['qobuzId'] as num?)?.toInt(),
+      artworkUrl: json['artworkUrl'] as String?,
+      inLibrary: json['inLibrary'] as bool? ?? false,
+      albumCount: (json['albumCount'] as num?)?.toInt() ?? 0,
+      trackCount: (json['trackCount'] as num?)?.toInt() ?? 0,
+      score: (json['score'] as num?)?.toDouble() ?? 0,
+      sources: ((json['sources'] as List<dynamic>?) ?? const [])
+          .whereType<String>()
+          .toList(growable: false),
+    );
+  }
+}
+
+class UnifiedTrackItem {
+  const UnifiedTrackItem({
+    required this.track,
+    required this.score,
+    this.sources = const [],
+  });
+
+  final Track track;
+  final double score;
+  final List<String> sources;
+
+  factory UnifiedTrackItem.fromJson(Map<String, dynamic> json) {
+    return UnifiedTrackItem(
+      track: Track.fromJson(
+        (json['track'] as Map<String, dynamic>?) ?? const {},
+      ),
+      score: (json['score'] as num?)?.toDouble() ?? 0,
+      sources: ((json['sources'] as List<dynamic>?) ?? const [])
+          .whereType<String>()
+          .toList(growable: false),
+    );
+  }
+}
+
+class UnifiedAlbumsResponse {
+  const UnifiedAlbumsResponse({
+    required this.items,
+    this.signals = const [],
+    this.availableModes = const [],
+  });
+
+  final List<Album> items;
+  final List<String> signals;
+  final List<SimilarMode> availableModes;
+
+  factory UnifiedAlbumsResponse.fromJson(Map<String, dynamic> json) {
+    return UnifiedAlbumsResponse(
+      items: ((json['items'] as List<dynamic>?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(Album.fromJson)
+          .toList(growable: false),
+      signals: ((json['signals'] as List<dynamic>?) ?? const [])
+          .whereType<String>()
+          .toList(growable: false),
+      availableModes: ((json['availableModes'] as List<dynamic>?) ?? const [])
+          .whereType<String>()
+          .map(SimilarMode.tryFromJson)
+          .whereType<SimilarMode>()
+          .toList(growable: false),
+    );
+  }
+}
+
+class UnifiedArtistsResponse {
+  const UnifiedArtistsResponse({
+    required this.items,
+    this.signals = const [],
+    this.availableModes = const [],
+  });
+
+  final List<UnifiedArtistItem> items;
+  final List<String> signals;
+  final List<SimilarMode> availableModes;
+
+  factory UnifiedArtistsResponse.fromJson(Map<String, dynamic> json) {
+    return UnifiedArtistsResponse(
+      items: ((json['items'] as List<dynamic>?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(UnifiedArtistItem.fromJson)
+          .toList(growable: false),
+      signals: ((json['signals'] as List<dynamic>?) ?? const [])
+          .whereType<String>()
+          .toList(growable: false),
+      availableModes: ((json['availableModes'] as List<dynamic>?) ?? const [])
+          .whereType<String>()
+          .map(SimilarMode.tryFromJson)
+          .whereType<SimilarMode>()
+          .toList(growable: false),
+    );
+  }
+}
+
+class UnifiedTracksResponse {
+  const UnifiedTracksResponse({
+    required this.items,
+    this.signals = const [],
+    this.availableModes = const [],
+  });
+
+  final List<UnifiedTrackItem> items;
+  final List<String> signals;
+  final List<SimilarMode> availableModes;
+
+  factory UnifiedTracksResponse.fromJson(Map<String, dynamic> json) {
+    return UnifiedTracksResponse(
+      items: ((json['items'] as List<dynamic>?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(UnifiedTrackItem.fromJson)
+          .toList(growable: false),
+      signals: ((json['signals'] as List<dynamic>?) ?? const [])
+          .whereType<String>()
+          .toList(growable: false),
+      availableModes: ((json['availableModes'] as List<dynamic>?) ?? const [])
+          .whereType<String>()
+          .map(SimilarMode.tryFromJson)
+          .whereType<SimilarMode>()
+          .toList(growable: false),
+    );
+  }
+}
+
+class SonicStatus {
+  const SonicStatus({
+    required this.enabled,
+    required this.modelsReady,
+    required this.downloading,
+    required this.running,
+    required this.ffmpegAvailable,
+    required this.indexedTracks,
+    required this.totalLocalTracks,
+    required this.analyzedTracks,
+    required this.headsComputedTracks,
+    required this.pendingTracks,
+    this.lastRunAt,
+    this.lastError,
+  });
+
+  final bool enabled;
+  final bool modelsReady;
+  final bool downloading;
+  final bool running;
+  final bool ffmpegAvailable;
+  final int indexedTracks;
+  final int totalLocalTracks;
+  final int analyzedTracks;
+  final int headsComputedTracks;
+  final int pendingTracks;
+  final String? lastRunAt;
+  final String? lastError;
+
+  factory SonicStatus.fromJson(Map<String, dynamic> json) {
+    return SonicStatus(
+      enabled: json['enabled'] as bool? ?? false,
+      modelsReady: json['modelsReady'] as bool? ?? false,
+      downloading: json['downloading'] as bool? ?? false,
+      running: json['running'] as bool? ?? false,
+      ffmpegAvailable: json['ffmpegAvailable'] as bool? ?? false,
+      indexedTracks: (json['indexedTracks'] as num?)?.toInt() ?? 0,
+      totalLocalTracks: (json['totalLocalTracks'] as num?)?.toInt() ?? 0,
+      analyzedTracks: (json['analyzedTracks'] as num?)?.toInt() ?? 0,
+      headsComputedTracks: (json['headsComputedTracks'] as num?)?.toInt() ?? 0,
+      pendingTracks: (json['pendingTracks'] as num?)?.toInt() ?? 0,
+      lastRunAt: json['lastRunAt'] as String?,
+      lastError: json['lastError'] as String?,
+    );
+  }
+}
+
+class EnrichmentStatus {
+  const EnrichmentStatus({
+    required this.enabled,
+    required this.running,
+    required this.totalAlbums,
+    required this.matchedAlbums,
+    required this.partialAlbums,
+    required this.unmatchedAlbums,
+    required this.failedAlbums,
+    required this.pendingAlbums,
+    this.lastRunAt,
+    this.lastError,
+  });
+
+  final bool enabled;
+  final bool running;
+  final int totalAlbums;
+  final int matchedAlbums;
+  final int partialAlbums;
+  final int unmatchedAlbums;
+  final int failedAlbums;
+  final int pendingAlbums;
+  final String? lastRunAt;
+  final String? lastError;
+
+  factory EnrichmentStatus.fromJson(Map<String, dynamic> json) {
+    return EnrichmentStatus(
+      enabled: json['enabled'] as bool? ?? false,
+      running: json['running'] as bool? ?? false,
+      totalAlbums: (json['totalAlbums'] as num?)?.toInt() ?? 0,
+      matchedAlbums: (json['matchedAlbums'] as num?)?.toInt() ?? 0,
+      partialAlbums: (json['partialAlbums'] as num?)?.toInt() ?? 0,
+      unmatchedAlbums: (json['unmatchedAlbums'] as num?)?.toInt() ?? 0,
+      failedAlbums: (json['failedAlbums'] as num?)?.toInt() ?? 0,
+      pendingAlbums: (json['pendingAlbums'] as num?)?.toInt() ?? 0,
+      lastRunAt: json['lastRunAt'] as String?,
+      lastError: json['lastError'] as String?,
+    );
+  }
+}
+
+enum RecommendBundleVariant {
+  mini,
+  lite,
+  full;
+
+  static RecommendBundleVariant fromJson(String? value) {
+    return switch (value) {
+      'mini' => RecommendBundleVariant.mini,
+      'full' => RecommendBundleVariant.full,
+      _ => RecommendBundleVariant.lite,
+    };
+  }
+}
+
+class RecommendDownloadProgress {
+  const RecommendDownloadProgress({
+    required this.currentFile,
+    required this.completedFiles,
+    required this.totalFiles,
+    required this.downloadedBytes,
+    required this.totalBytes,
+  });
+
+  final String currentFile;
+  final int completedFiles;
+  final int totalFiles;
+  final int downloadedBytes;
+  final int totalBytes;
+
+  factory RecommendDownloadProgress.fromJson(Map<String, dynamic> json) {
+    return RecommendDownloadProgress(
+      currentFile: json['currentFile'] as String? ?? '',
+      completedFiles: (json['completedFiles'] as num?)?.toInt() ?? 0,
+      totalFiles: (json['totalFiles'] as num?)?.toInt() ?? 0,
+      downloadedBytes: (json['downloadedBytes'] as num?)?.toInt() ?? 0,
+      totalBytes: (json['totalBytes'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class TasteClusterSummary {
+  const TasteClusterSummary({
+    required this.weight,
+    required this.itemCount,
+    this.topGenres = const [],
+  });
+
+  final double weight;
+  final int itemCount;
+  final List<String> topGenres;
+
+  factory TasteClusterSummary.fromJson(Map<String, dynamic> json) {
+    return TasteClusterSummary(
+      weight: (json['weight'] as num?)?.toDouble() ?? 0,
+      itemCount: (json['itemCount'] as num?)?.toInt() ?? 0,
+      topGenres: ((json['topGenres'] as List<dynamic>?) ?? const [])
+          .whereType<String>()
+          .toList(growable: false),
+    );
+  }
+}
+
+class TasteProfileSummary {
+  const TasteProfileSummary({
+    required this.itemCount,
+    this.clusters = const [],
+  });
+
+  final int itemCount;
+  final List<TasteClusterSummary> clusters;
+
+  factory TasteProfileSummary.fromJson(Map<String, dynamic> json) {
+    return TasteProfileSummary(
+      itemCount: (json['itemCount'] as num?)?.toInt() ?? 0,
+      clusters: ((json['clusters'] as List<dynamic>?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(TasteClusterSummary.fromJson)
+          .toList(growable: false),
+    );
+  }
+}
+
+class RecommendStatus {
+  const RecommendStatus({
+    required this.enabled,
+    required this.variant,
+    required this.approxSizeMb,
+    required this.bundleReady,
+    required this.loaded,
+    required this.loading,
+    required this.downloading,
+    required this.hasVibe,
+    required this.hasAcarec,
+    this.modelVersion,
+    this.downloadProgress,
+    this.tasteProfile,
+    this.lastError,
+  });
+
+  final bool enabled;
+  final RecommendBundleVariant variant;
+  final int approxSizeMb;
+  final bool bundleReady;
+  final bool loaded;
+  final bool loading;
+  final bool downloading;
+  final bool hasVibe;
+  final bool hasAcarec;
+  final String? modelVersion;
+  final RecommendDownloadProgress? downloadProgress;
+  final TasteProfileSummary? tasteProfile;
+  final String? lastError;
+
+  factory RecommendStatus.fromJson(Map<String, dynamic> json) {
+    final dlMap = json['downloadProgress'] as Map<String, dynamic>?;
+    final tpMap = json['tasteProfile'] as Map<String, dynamic>?;
+    return RecommendStatus(
+      enabled: json['enabled'] as bool? ?? false,
+      variant: RecommendBundleVariant.fromJson(json['variant'] as String?),
+      approxSizeMb: (json['approxSizeMb'] as num?)?.toInt() ?? 0,
+      bundleReady: json['bundleReady'] as bool? ?? false,
+      loaded: json['loaded'] as bool? ?? false,
+      loading: json['loading'] as bool? ?? false,
+      downloading: json['downloading'] as bool? ?? false,
+      hasVibe: json['hasVibe'] as bool? ?? false,
+      hasAcarec: json['hasAcarec'] as bool? ?? false,
+      modelVersion: json['modelVersion'] as String?,
+      downloadProgress: dlMap != null
+          ? RecommendDownloadProgress.fromJson(dlMap)
+          : null,
+      tasteProfile: tpMap != null ? TasteProfileSummary.fromJson(tpMap) : null,
+      lastError: json['lastError'] as String?,
+    );
   }
 }

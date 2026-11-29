@@ -114,6 +114,204 @@ void main() {
         ),
       );
     });
+
+    test('parses GenreSummary objects in listLibraryGenres', () async {
+      final mock = MockClient((req) async {
+        expect(req.url.path, '/api/v1/library/genres');
+        return http.Response(
+          jsonEncode({
+            'items': [
+              {'name': 'Jazz', 'albumCount': 14, 'trackCount': 142},
+              {'name': 'Electronic', 'albumCount': 8, 'trackCount': 91},
+            ],
+          }),
+          200,
+        );
+      });
+      final client = TacetClient(
+        baseUrl: 'http://127.0.0.1:4320',
+        httpClient: mock,
+      );
+      final genres = await client.listLibraryGenres();
+      expect(genres, hasLength(2));
+      expect(genres[0].name, 'Jazz');
+      expect(genres[0].albumCount, 14);
+      expect(genres[0].trackCount, 142);
+    });
+
+    test('starts radio and parses StartRadioResponse', () async {
+      final mock = MockClient((req) async {
+        expect(req.method, 'POST');
+        expect(req.url.path, '/api/v1/zones/z1/radio');
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        expect(body['kind'], 'album');
+        expect(body['id'], 'local:abc');
+        return http.Response(
+          jsonEncode({
+            'zone': {
+              'zoneId': 'z1',
+              'renderer': {
+                'id': 'r1',
+                'name': 'Living Room',
+                'location': 'http://10.0.0.2',
+                'host': '10.0.0.2',
+                'hasVolume': true,
+                'supportsSetNext': true,
+                'supportsSeek': true,
+                'supportsEvents': true,
+              },
+              'revision': 5,
+              'state': 'playing',
+              'positionSec': 0,
+              'positionUpdatedAt': '2026-01-01T00:00:00Z',
+              'durationSec': 210,
+              'volume': 50,
+              'muted': false,
+              'queue': <dynamic>[],
+              'currentIndex': 0,
+              'gaplessArmed': false,
+              'eventsActive': true,
+            },
+            'station': {
+              'seedKind': 'album',
+              'seedLabel': 'Kind of Blue',
+              'trackCount': 30,
+              'sourceCounts': {'local': 22, 'qobuz': 8},
+            },
+          }),
+          200,
+        );
+      });
+      final client = TacetClient(
+        baseUrl: 'http://127.0.0.1:4320',
+        httpClient: mock,
+      );
+      final res = await client
+          .zone('z1')
+          .startRadio(kind: RadioSeedKind.album, id: 'local:abc');
+      expect(res.zone.zoneId, 'z1');
+      expect(res.station.seedKind, RadioSeedKind.album);
+      expect(res.station.seedLabel, 'Kind of Blue');
+      expect(res.station.trackCount, 30);
+      expect(res.station.sourceCounts['local'], 22);
+    });
+
+    test(
+      'parses unified similarity, sonic, enrichment, and recommend status',
+      () async {
+        final mock = MockClient((req) async {
+          if (req.url.path == '/api/v1/tracks/t1/similar') {
+            expect(req.url.queryParameters['mode'], 'sonic');
+            return http.Response(
+              jsonEncode({
+                'items': [
+                  {
+                    'track': {
+                      'id': 't2',
+                      'source': 'local',
+                      'title': 'So What',
+                      'artist': 'Miles Davis',
+                      'album': 'Kind of Blue',
+                      'durationSec': 562,
+                      'mime': 'audio/flac',
+                      'ext': 'flac',
+                    },
+                    'score': 0.91,
+                    'sources': ['sonic'],
+                  },
+                ],
+                'signals': ['sonic'],
+                'availableModes': ['personalized', 'smart', 'sonic'],
+              }),
+              200,
+            );
+          }
+          if (req.url.path == '/api/v1/recommendations/status') {
+            return http.Response(
+              jsonEncode({
+                'enabled': true,
+                'variant': 'lite',
+                'approxSizeMb': 140,
+                'bundleReady': true,
+                'loaded': true,
+                'loading': false,
+                'downloading': false,
+                'hasVibe': true,
+                'hasAcarec': true,
+                'tasteProfile': {
+                  'itemCount': 320,
+                  'clusters': [
+                    {
+                      'weight': 0.45,
+                      'itemCount': 144,
+                      'topGenres': ['Jazz', 'Soul'],
+                    },
+                  ],
+                },
+              }),
+              200,
+            );
+          }
+          if (req.url.path == '/api/v1/zones/connect') {
+            final body = jsonDecode(req.body) as Map<String, dynamic>;
+            expect(body['url'], 'http://10.0.0.5:8080/desc.xml');
+            return http.Response(
+              jsonEncode({
+                'zone': {
+                  'zoneId': 'z2',
+                  'renderer': {
+                    'id': 'r2',
+                    'name': 'Office',
+                    'location': 'http://10.0.0.5:8080/desc.xml',
+                    'host': '10.0.0.5',
+                    'hasVolume': true,
+                    'supportsSetNext': false,
+                    'supportsSeek': true,
+                    'supportsEvents': false,
+                  },
+                  'revision': 1,
+                  'state': 'idle',
+                  'positionSec': 0,
+                  'positionUpdatedAt': '',
+                  'durationSec': 0,
+                  'volume': 40,
+                  'muted': false,
+                  'queue': <dynamic>[],
+                  'currentIndex': -1,
+                  'gaplessArmed': false,
+                  'eventsActive': false,
+                },
+                'zones': <dynamic>[],
+              }),
+              200,
+            );
+          }
+          return http.Response('{}', 404);
+        });
+
+        final client = TacetClient(
+          baseUrl: 'http://127.0.0.1:4320',
+          httpClient: mock,
+        );
+        final tracks = await client.getUnifiedSimilarTracks(
+          't1',
+          mode: SimilarMode.sonic,
+        );
+        expect(tracks.items, hasLength(1));
+        expect(tracks.items.first.track.title, 'So What');
+        expect(tracks.availableModes, contains(SimilarMode.sonic));
+
+        final rec = await client.getRecommendStatus();
+        expect(rec.loaded, isTrue);
+        expect(rec.variant, RecommendBundleVariant.lite);
+        expect(rec.tasteProfile?.clusters.first.topGenres, ['Jazz', 'Soul']);
+
+        final connected = await client.connectRenderer(
+          'http://10.0.0.5:8080/desc.xml',
+        );
+        expect(connected.zoneId, 'z2');
+      },
+    );
   });
 
   group('parseSseLines', () {

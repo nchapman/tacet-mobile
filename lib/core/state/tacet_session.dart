@@ -15,6 +15,10 @@ class TacetSessionState {
     this.settings,
     this.qobuzStatus,
     this.libraryStatus,
+    this.sonicStatus,
+    this.enrichmentStatus,
+    this.recommendStatus,
+    this.startingRadioKey,
     this.lastError,
   });
 
@@ -24,6 +28,10 @@ class TacetSessionState {
   final TacetSettings? settings;
   final QobuzStatus? qobuzStatus;
   final LibraryStatus? libraryStatus;
+  final SonicStatus? sonicStatus;
+  final EnrichmentStatus? enrichmentStatus;
+  final RecommendStatus? recommendStatus;
+  final String? startingRadioKey;
   final String? lastError;
 
   ZoneSnapshot? get activeZone {
@@ -43,6 +51,11 @@ class TacetSessionState {
     TacetSettings? settings,
     QobuzStatus? qobuzStatus,
     LibraryStatus? libraryStatus,
+    SonicStatus? sonicStatus,
+    EnrichmentStatus? enrichmentStatus,
+    RecommendStatus? recommendStatus,
+    String? startingRadioKey,
+    bool clearStartingRadio = false,
     String? lastError,
     bool clearError = false,
   }) {
@@ -53,6 +66,12 @@ class TacetSessionState {
       settings: settings ?? this.settings,
       qobuzStatus: qobuzStatus ?? this.qobuzStatus,
       libraryStatus: libraryStatus ?? this.libraryStatus,
+      sonicStatus: sonicStatus ?? this.sonicStatus,
+      enrichmentStatus: enrichmentStatus ?? this.enrichmentStatus,
+      recommendStatus: recommendStatus ?? this.recommendStatus,
+      startingRadioKey: clearStartingRadio
+          ? null
+          : (startingRadioKey ?? this.startingRadioKey),
       lastError: clearError ? null : (lastError ?? this.lastError),
     );
   }
@@ -102,6 +121,9 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
             settings: snap.settings,
             qobuzStatus: snap.qobuz,
             libraryStatus: snap.library,
+            sonicStatus: snap.sonic,
+            enrichmentStatus: snap.enrichment,
+            recommendStatus: snap.recommendations,
             selectedZoneId: _resolveSelectedZone(
               snap.zones,
               state.selectedZoneId,
@@ -153,6 +175,15 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
               queue: ev.items,
             ),
           );
+          if (state.startingRadioKey != null &&
+              ev.zoneId == state.activeZone?.zoneId) {
+            state = state.copyWith(clearStartingRadio: true);
+          }
+        },
+        onZoneError: (ev) {
+          if (ev.zoneId == state.activeZone?.zoneId) {
+            state = state.copyWith(lastError: ev.message);
+          }
         },
         onZonesUpdated: (zones) {
           state = state.copyWith(
@@ -180,6 +211,24 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
             client.cache.markStaleByPrefix('/api/v1/library');
           }
           state = state.copyWith(libraryStatus: library);
+        },
+        onSonicStatus: (sonic) {
+          state = state.copyWith(sonicStatus: sonic);
+        },
+        onEnrichmentStatus: (enrichment) {
+          state = state.copyWith(enrichmentStatus: enrichment);
+        },
+        onRecommendStatus: (recommend) {
+          final prev = state.recommendStatus;
+          if (prev != null &&
+              (prev.loaded != recommend.loaded ||
+                  prev.enabled != recommend.enabled ||
+                  prev.variant != recommend.variant)) {
+            client.cache.invalidateByPrefix('/api/v1/albums');
+            client.cache.invalidateByPrefix('/api/v1/artists');
+            client.cache.invalidateByPrefix('/api/v1/tracks');
+          }
+          state = state.copyWith(recommendStatus: recommend);
         },
       ),
     );
@@ -222,6 +271,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
   }
 
   void _replaceZone(ZoneSnapshot updated) {
+    if (updated.zoneId.isEmpty) return;
     final idx = state.zones.indexWhere((z) => z.zoneId == updated.zoneId);
     final next = List<ZoneSnapshot>.of(state.zones);
     if (idx == -1) {
@@ -310,6 +360,77 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     if (client == null || zone == null) return;
     final updated = await client.zone(zone.zoneId).setRepeat(mode);
     _replaceZone(updated);
+  }
+
+  Future<void> setZoneQuality(String zoneId, String quality) async {
+    final client = ref.read(tacetClientProvider);
+    if (client == null) return;
+    final updated = await client.zone(zoneId).setQuality(quality);
+    _replaceZone(updated);
+  }
+
+  Future<void> removeZone(String zoneId) async {
+    final client = ref.read(tacetClientProvider);
+    if (client == null) return;
+    await client.removeZone(zoneId);
+    final next = state.zones.where((z) => z.zoneId != zoneId).toList();
+    state = state.copyWith(
+      zones: next,
+      selectedZoneId: _resolveSelectedZone(next, state.selectedZoneId),
+    );
+  }
+
+  /// Starts an infinite radio station seeded from a track, album, or artist.
+  /// Returns the [RadioStationSummary] for toast feedback.
+  Future<RadioStationSummary?> startRadio({
+    required RadioSeedKind kind,
+    required String id,
+    int? limit,
+    RadioScope? scope,
+  }) async {
+    final client = ref.read(tacetClientProvider);
+    final zone = state.activeZone;
+    if (client == null || zone == null) return null;
+    final seedKey = '${kind.name}:$id';
+    state = state.copyWith(startingRadioKey: seedKey);
+    try {
+      final res = await client
+          .zone(zone.zoneId)
+          .startRadio(kind: kind, id: id, limit: limit, scope: scope);
+      _replaceZone(res.zone);
+      return res.station;
+    } finally {
+      if (state.startingRadioKey == seedKey) {
+        state = state.copyWith(clearStartingRadio: true);
+      }
+    }
+  }
+
+  Future<void> runSonic({bool? enable}) async {
+    final client = ref.read(tacetClientProvider);
+    if (client == null) return;
+    final status = await client.runSonic(enable: enable);
+    state = state.copyWith(sonicStatus: status);
+  }
+
+  Future<void> runEnrichment({bool retryFailed = false}) async {
+    final client = ref.read(tacetClientProvider);
+    if (client == null) return;
+    final status = await client.runEnrichment(retryFailed: retryFailed);
+    state = state.copyWith(enrichmentStatus: status);
+  }
+
+  Future<void> updateRecommendConfig({
+    bool? enabled,
+    RecommendBundleVariant? variant,
+  }) async {
+    final client = ref.read(tacetClientProvider);
+    if (client == null) return;
+    final status = await client.updateRecommendConfig(
+      enabled: enabled,
+      variant: variant,
+    );
+    state = state.copyWith(recommendStatus: status);
   }
 
   Future<void> jumpItem(String itemId) async {
