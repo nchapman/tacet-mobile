@@ -7,6 +7,7 @@ import '../../core/player/local_player_controller.dart';
 import '../../core/state/playback_clock.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/ambient_backdrop.dart';
 import 'mobile_bottom_nav.dart';
 import 'player_bar.dart';
@@ -129,6 +130,7 @@ class _TacetShellState extends ConsumerState<TacetShell> {
                 bottom: 0,
                 child: MobileMiniPlayer(),
               ),
+            TacetToaster(bottomOffset: shellState.hasTrack ? 80 : 12),
           ],
         ),
         bottomNavigationBar: MobileBottomNav(
@@ -181,6 +183,7 @@ class _TacetShellState extends ConsumerState<TacetShell> {
               ),
             ],
           ),
+          const TacetToaster(bottomOffset: 94),
         ],
       ),
     );
