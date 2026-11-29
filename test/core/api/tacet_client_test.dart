@@ -312,6 +312,112 @@ void main() {
         expect(connected.zoneId, 'z2');
       },
     );
+
+    test('supports qobuzLogin, removeRemoteTrack, version grouping, and track/artist filters', () async {
+      final seenRequests = <String>[];
+      final mock = MockClient((req) async {
+        seenRequests.add('${req.method} ${req.url.path}?${req.url.query}');
+        if (req.url.path == '/api/v1/qobuz/login' && req.method == 'POST') {
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          expect(body['email'], 'user@example.com');
+          expect(body['password'], 'secret');
+          return http.Response(
+            jsonEncode({
+              'authenticated': true,
+              'userName': 'Listener',
+              'subscription': 'Studio',
+            }),
+            200,
+          );
+        }
+        if (req.url.path == '/api/v1/library/remote/tracks/qobuz%3A99' &&
+            req.method == 'DELETE') {
+          return http.Response('{}', 200);
+        }
+        if (req.url.path == '/api/v1/library/versions/group' &&
+            req.method == 'POST') {
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          expect(body['albumIds'], ['local:a1', 'qobuz:a2']);
+          return http.Response('{}', 200);
+        }
+        if (req.url.path == '/api/v1/library/albums/local%3Aa1/version-group' &&
+            req.method == 'DELETE') {
+          return http.Response('{}', 200);
+        }
+        if (req.url.path == '/api/v1/library/tracks') {
+          expect(req.url.queryParameters['provider'], 'qobuz');
+          expect(req.url.queryParameters['album'], 'Kind of Blue');
+          return http.Response(
+            jsonEncode({'items': <dynamic>[], 'total': 0}),
+            200,
+          );
+        }
+        if (req.url.path == '/api/v1/library/artists') {
+          expect(req.url.queryParameters['source'], 'local');
+          expect(req.url.queryParameters['provider'], 'local');
+          expect(req.url.queryParameters['genre'], 'Jazz');
+          return http.Response(
+            jsonEncode({'items': <dynamic>[], 'total': 0}),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final client = TacetClient(
+        baseUrl: 'http://127.0.0.1:4320',
+        httpClient: mock,
+      );
+
+      final status = await client.qobuzLogin(
+        email: 'user@example.com',
+        password: 'secret',
+      );
+      expect(status.authenticated, isTrue);
+      expect(status.userName, 'Listener');
+
+      await client.removeRemoteTrack('qobuz:99');
+      await client.groupVersions(['local:a1', 'qobuz:a2']);
+      await client.ungroupVersion('local:a1');
+
+      final tracks = await client.listLibraryTracks(
+        provider: 'qobuz',
+        album: 'Kind of Blue',
+      );
+      expect(tracks.total, 0);
+
+      final artists = await client.listLibraryArtists(
+        source: 'local',
+        provider: 'local',
+        genre: 'Jazz',
+      );
+      expect(artists.total, 0);
+      expect(seenRequests, hasLength(6));
+    });
+
+    test(
+      'ZoneErrorEvent and StartRadioResponse handle malformed payloads safely',
+      () {
+        final structured = ZoneErrorEvent.fromJson({
+          'zoneId': 'z1',
+          'error': {'code': 'upnp_timeout', 'message': 'Renderer timed out'},
+        });
+        expect(structured.zoneId, 'z1');
+        expect(structured.code, 'upnp_timeout');
+        expect(structured.message, 'Renderer timed out');
+
+        final stringErr = ZoneErrorEvent.fromJson({
+          'zoneId': 'z1',
+          'error': 'Connection refused',
+        });
+        expect(stringErr.message, 'Connection refused');
+
+        expect(
+          () => StartRadioResponse.fromJson({'zone': <String, dynamic>{}}),
+          throwsA(isA<TacetApiException>()),
+        );
+      },
+    );
   });
 
   group('parseSseLines', () {

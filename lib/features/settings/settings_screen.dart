@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api/models.dart';
 import '../../core/layout/breakpoints.dart';
@@ -79,6 +80,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await _runAction(
       () => ref.read(tacetSessionProvider.notifier).connectRenderer(url),
       successMessage: 'Connected renderer.',
+    );
+  }
+
+  Future<void> _showQobuzLoginDialog(BuildContext context) async {
+    final creds = await showDialog<({String email, String password})>(
+      context: context,
+      builder: (_) => const _QobuzLoginDialog(),
+    );
+    if (creds == null || !mounted) return;
+    final client = ref.read(tacetClientProvider);
+    if (client == null) return;
+    await _runAction(
+      () => client.qobuzLogin(email: creds.email, password: creds.password),
+      successMessage: 'Connected to Qobuz.',
     );
   }
 
@@ -443,6 +458,50 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 foregroundColor: TacetColors.mutedForeground,
                               ),
                               child: const Text('Sign Out'),
+                            ),
+                          ],
+                        ),
+                      ] else ...[
+                        const SizedBox(height: 14),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 8,
+                          children: [
+                            _SubtleActionButton(
+                              icon: LucideIcons.externalLink,
+                              label: 'Connect Qobuz',
+                              onTap: _syncing
+                                  ? null
+                                  : () async {
+                                      final client = ref.read(
+                                        tacetClientProvider,
+                                      );
+                                      if (client == null) return;
+                                      final uri = client.qobuzOAuthStartUri();
+                                      final launched = await launchUrl(
+                                        uri,
+                                        mode: LaunchMode.externalApplication,
+                                      );
+                                      if (!launched && context.mounted) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'Could not open Qobuz sign-in in browser.',
+                                                ),
+                                              ),
+                                            );
+                                      }
+                                    },
+                            ),
+                            TextButton(
+                              onPressed: _syncing
+                                  ? null
+                                  : () => _showQobuzLoginDialog(context),
+                              style: TextButton.styleFrom(
+                                foregroundColor: TacetColors.mutedForeground,
+                              ),
+                              child: const Text('Sign in with Email'),
                             ),
                           ],
                         ),
@@ -990,6 +1049,71 @@ class _ConnectRendererDialogState extends State<_ConnectRendererDialog> {
         FilledButton(
           onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
           child: const Text('Connect'),
+        ),
+      ],
+    );
+  }
+}
+
+class _QobuzLoginDialog extends StatefulWidget {
+  const _QobuzLoginDialog();
+
+  @override
+  State<_QobuzLoginDialog> createState() => _QobuzLoginDialogState();
+}
+
+class _QobuzLoginDialogState extends State<_QobuzLoginDialog> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: TacetColors.popover,
+      title: const Text('Sign in to Qobuz'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Enter your Qobuz account credentials. They are sent directly to your Tacet server.',
+            style: TextStyle(fontSize: 13, color: TacetColors.mutedForeground),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _emailController,
+            autofocus: true,
+            keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(hintText: 'Email'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _passwordController,
+            obscureText: true,
+            decoration: const InputDecoration(hintText: 'Password'),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final email = _emailController.text.trim();
+            final password = _passwordController.text;
+            if (email.isEmpty || password.isEmpty) return;
+            Navigator.of(context).pop((email: email, password: password));
+          },
+          child: const Text('Sign In'),
         ),
       ],
     );

@@ -464,7 +464,9 @@ class TacetClient {
   Future<PagedResponse<Track>> listLibraryTracks({
     String? q,
     String? source,
+    String? provider,
     String? artist,
+    String? album,
     String? albumId,
     String? genre,
     String? sort,
@@ -477,7 +479,9 @@ class TacetClient {
     final query = <String, Object?>{
       'q': q,
       if (source != null && source != 'all') 'source': source,
+      'provider': provider,
       'artist': artist,
+      'album': album,
       'albumId': albumId,
       'genre': genre,
       'sort': sort,
@@ -499,12 +503,22 @@ class TacetClient {
 
   Future<PagedResponse<ArtistSummary>> listLibraryArtists({
     String? q,
+    String? source,
+    String? provider,
+    String? genre,
     int? limit,
     int? offset,
     bool forceRefresh = false,
     void Function(PagedResponse<ArtistSummary> fresh)? onRevalidated,
   }) {
-    final query = <String, Object?>{'q': q, 'limit': limit, 'offset': offset};
+    final query = <String, Object?>{
+      'q': q,
+      if (source != null && source != 'all') 'source': source,
+      'provider': provider,
+      'genre': genre,
+      'limit': limit,
+      'offset': offset,
+    };
     return cache.fetch<PagedResponse<ArtistSummary>>(
       SwrCache.keyFor('/api/v1/library/artists', query),
       () async {
@@ -787,6 +801,30 @@ class TacetClient {
     return QobuzStatus.fromJson(json);
   }
 
+  Future<QobuzStatus> qobuzLogin({
+    String? authToken,
+    String? email,
+    String? password,
+    String? appId,
+    String? appSecret,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/qobuz/login',
+      method: 'POST',
+      body: {
+        if (authToken != null && authToken.isNotEmpty) 'authToken': authToken,
+        if (email != null && email.isNotEmpty) 'email': email,
+        if (password != null && password.isNotEmpty) 'password': password,
+        if (appId != null && appId.isNotEmpty) 'appId': appId,
+        if (appSecret != null && appSecret.isNotEmpty) 'appSecret': appSecret,
+      },
+    );
+    cache.invalidateByPrefix('/api/v1/qobuz');
+    cache.invalidateByPrefix('/api/v1/discover');
+    cache.markStaleByPrefix('/api/v1/library');
+    return QobuzStatus.fromJson(json);
+  }
+
   Future<QobuzStatus> qobuzLogout() async {
     final json = await requestJson('/api/v1/qobuz/session', method: 'DELETE');
     cache.invalidateByPrefix('/api/v1/qobuz');
@@ -898,6 +936,31 @@ class TacetClient {
     );
     cache.invalidateByPrefix('/api/v1/library');
     return Track.fromJson(json);
+  }
+
+  Future<void> removeRemoteTrack(String id) async {
+    await requestJson(
+      '/api/v1/library/remote/tracks/${Uri.encodeComponent(id)}',
+      method: 'DELETE',
+    );
+    cache.invalidateByPrefix('/api/v1/library');
+  }
+
+  Future<void> groupVersions(List<String> albumIds) async {
+    await requestJson(
+      '/api/v1/library/versions/group',
+      method: 'POST',
+      body: {'albumIds': albumIds},
+    );
+    cache.invalidateByPrefix('/api/v1/library');
+  }
+
+  Future<void> ungroupVersion(String albumId) async {
+    await requestJson(
+      '/api/v1/library/albums/${Uri.encodeComponent(albumId)}/version-group',
+      method: 'DELETE',
+    );
+    cache.invalidateByPrefix('/api/v1/library');
   }
 
   Future<Album> setPrimaryVersion(String albumId) async {

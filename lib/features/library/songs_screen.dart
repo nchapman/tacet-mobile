@@ -420,21 +420,51 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
                                             TracksQueueSource([track.id]),
                                             position: QueuePosition.end,
                                           );
+                                        case 'album':
+                                          final albumId = track.albumId;
+                                          if (albumId != null &&
+                                              albumId.isNotEmpty) {
+                                            context.push(
+                                              albumDetailPath(
+                                                albumId,
+                                                from: 'Songs',
+                                              ),
+                                            );
+                                          }
+                                        case 'artist':
+                                          if (track.artist.isNotEmpty) {
+                                            context.push(
+                                              artistDetailPath(
+                                                track.artist,
+                                                from: 'Songs',
+                                              ),
+                                            );
+                                          }
                                       }
                                     },
-                                    itemBuilder: (_) => const [
-                                      PopupMenuItem(
+                                    itemBuilder: (_) => [
+                                      const PopupMenuItem(
                                         value: 'radio',
                                         child: Text('Start Track Radio'),
                                       ),
-                                      PopupMenuItem(
+                                      const PopupMenuItem(
                                         value: 'next',
                                         child: Text('Play Next'),
                                       ),
-                                      PopupMenuItem(
+                                      const PopupMenuItem(
                                         value: 'end',
                                         child: Text('Append to Queue'),
                                       ),
+                                      if ((track.albumId ?? '').isNotEmpty)
+                                        const PopupMenuItem(
+                                          value: 'album',
+                                          child: Text('Go to Album'),
+                                        ),
+                                      if (track.artist.isNotEmpty)
+                                        const PopupMenuItem(
+                                          value: 'artist',
+                                          child: Text('Go to Artist'),
+                                        ),
                                     ],
                                   ),
                                 ],

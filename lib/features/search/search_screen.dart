@@ -17,6 +17,89 @@ import '../../shared/widgets/album_art.dart';
 import '../../shared/widgets/album_card.dart';
 import '../../shared/widgets/section_header.dart';
 
+/// Normalizes a search string for cross-source deduplication (lowercase,
+/// collapses non-alphanumeric punctuation to single spaces), matching
+/// `web/src/components/SearchView.tsx`.
+String normalizeSearchKey(String raw) => raw
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+    .trim();
+
+/// Deduplicates Qobuz artists against library artists using normalized names.
+List<QobuzArtist> deduplicateQobuzArtists(
+  List<QobuzArtist> qobuzArtists,
+  List<ArtistSummary> libraryArtists, {
+  int limit = 6,
+}) {
+  final seen = libraryArtists
+      .map((a) => normalizeSearchKey(a.name))
+      .where((k) => k.isNotEmpty)
+      .toSet();
+  return qobuzArtists
+      .where((a) {
+        final key = normalizeSearchKey(a.name);
+        return key.isEmpty || !seen.contains(key);
+      })
+      .take(limit)
+      .toList(growable: false);
+}
+
+/// Deduplicates Qobuz albums against library albums by ID, `inLibrary`, and
+/// normalized `artist::title` key.
+List<Album> deduplicateQobuzAlbums(
+  List<Album> qobuzAlbums,
+  List<Album> libraryAlbums, {
+  int limit = 12,
+}) {
+  final ids = libraryAlbums.map((a) => a.id).toSet();
+  final pairs = <String>{};
+  for (final a in libraryAlbums) {
+    final artist = normalizeSearchKey(a.artist);
+    final title = normalizeSearchKey(a.title);
+    if (artist.isNotEmpty && title.isNotEmpty) {
+      pairs.add('$artist::$title');
+    }
+  }
+  return qobuzAlbums
+      .where((a) {
+        if (a.inLibrary == true || ids.contains(a.id)) return false;
+        final artist = normalizeSearchKey(a.artist);
+        final title = normalizeSearchKey(a.title);
+        if (artist.isEmpty || title.isEmpty) return true;
+        return !pairs.contains('$artist::$title');
+      })
+      .take(limit)
+      .toList(growable: false);
+}
+
+/// Deduplicates Qobuz tracks against library tracks by ID and normalized
+/// `artist::title` key.
+List<Track> deduplicateQobuzTracks(
+  List<Track> qobuzTracks,
+  List<Track> libraryTracks, {
+  int limit = 6,
+}) {
+  final ids = libraryTracks.map((t) => t.id).toSet();
+  final pairs = <String>{};
+  for (final t in libraryTracks) {
+    final artist = normalizeSearchKey(t.artist);
+    final title = normalizeSearchKey(t.title);
+    if (artist.isNotEmpty && title.isNotEmpty) {
+      pairs.add('$artist::$title');
+    }
+  }
+  return qobuzTracks
+      .where((t) {
+        if (ids.contains(t.id)) return false;
+        final artist = normalizeSearchKey(t.artist);
+        final title = normalizeSearchKey(t.title);
+        if (artist.isEmpty || title.isEmpty) return true;
+        return !pairs.contains('$artist::$title');
+      })
+      .take(limit)
+      .toList(growable: false);
+}
+
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
 
@@ -34,6 +117,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   bool _loadingLibrary = false;
   bool _loadingQobuz = false;
   String? _libraryError;
+  String? _qobuzError;
 
   @override
   void dispose() {
@@ -55,6 +139,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         _loadingLibrary = false;
         _loadingQobuz = false;
         _libraryError = null;
+        _qobuzError = null;
       });
       return;
     }
@@ -116,12 +201,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       if (!mounted || _query != query) return;
       setState(() {
         _qobuzResult = result;
+        _qobuzError = null;
         _loadingQobuz = false;
       });
     } catch (_) {
       if (!mounted || _query != query) return;
       setState(() {
         _qobuzResult = null;
+        _qobuzError = 'Qobuz search unavailable';
         _loadingQobuz = false;
       });
     }
@@ -149,29 +236,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             lib.albums.isNotEmpty ||
             lib.tracks.isNotEmpty);
 
-    // Deduplicate Qobuz results against library matches
-    final libArtistNames = (lib?.artists ?? const <ArtistSummary>[])
-        .map((a) => a.name.toLowerCase())
-        .toSet();
-    final libAlbumIds = (lib?.albums ?? const <Album>[])
-        .map((a) => a.id)
-        .toSet();
-    final libTrackIds = (lib?.tracks ?? const <Track>[])
-        .map((t) => t.id)
-        .toSet();
-
-    final qobuzArtists = (_qobuzResult?.artists ?? const <QobuzArtist>[])
-        .where((a) => !libArtistNames.contains(a.name.toLowerCase()))
-        .take(6)
-        .toList(growable: false);
-    final qobuzAlbums = (_qobuzResult?.albums ?? const <Album>[])
-        .where((a) => a.inLibrary != true && !libAlbumIds.contains(a.id))
-        .take(12)
-        .toList(growable: false);
-    final qobuzTracks = (_qobuzResult?.tracks ?? const <Track>[])
-        .where((t) => !libTrackIds.contains(t.id))
-        .take(6)
-        .toList(growable: false);
+    // Deduplicate Qobuz results against library matches using normalized keys.
+    final qobuzArtists = deduplicateQobuzArtists(
+      _qobuzResult?.artists ?? const <QobuzArtist>[],
+      lib?.artists ?? const <ArtistSummary>[],
+    );
+    final qobuzAlbums = deduplicateQobuzAlbums(
+      _qobuzResult?.albums ?? const <Album>[],
+      lib?.albums ?? const <Album>[],
+    );
+    final qobuzTracks = deduplicateQobuzTracks(
+      _qobuzResult?.tracks ?? const <Track>[],
+      lib?.tracks ?? const <Track>[],
+    );
     final hasQobuzMatches =
         qobuzArtists.isNotEmpty ||
         qobuzAlbums.isNotEmpty ||
@@ -433,7 +510,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           ],
                         ),
                         const SizedBox(height: 12),
-                        if (!_loadingQobuz && !hasQobuzMatches)
+                        if (!_loadingQobuz && _qobuzError != null)
+                          Text(
+                            _qobuzError!,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              color: Color(0xFFF87171),
+                            ),
+                          )
+                        else if (!_loadingQobuz && !hasQobuzMatches)
                           Text(
                             'No additional matches on Qobuz for "$_query".',
                             style: const TextStyle(
@@ -609,11 +694,28 @@ class _SearchTrackRow extends ConsumerWidget {
               }
               if (action == 'next') onPlayNext();
               if (action == 'end') onAddToQueue();
+              final albumId = track.albumId;
+              if (action == 'album' && albumId != null && albumId.isNotEmpty) {
+                context.push(albumDetailPath(albumId, from: 'Search'));
+              }
+              if (action == 'artist' && track.artist.isNotEmpty) {
+                context.push(artistDetailPath(track.artist, from: 'Search'));
+              }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'radio', child: Text('Start Track Radio')),
-              PopupMenuItem(value: 'next', child: Text('Play Next')),
-              PopupMenuItem(value: 'end', child: Text('Append to Queue')),
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'radio',
+                child: Text('Start Track Radio'),
+              ),
+              const PopupMenuItem(value: 'next', child: Text('Play Next')),
+              const PopupMenuItem(value: 'end', child: Text('Append to Queue')),
+              if ((track.albumId ?? '').isNotEmpty)
+                const PopupMenuItem(value: 'album', child: Text('Go to Album')),
+              if (track.artist.isNotEmpty)
+                const PopupMenuItem(
+                  value: 'artist',
+                  child: Text('Go to Artist'),
+                ),
             ],
           ),
         ],

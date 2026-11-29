@@ -17,6 +17,30 @@ import '../../shared/widgets/album_card.dart';
 import '../../shared/widgets/ambient_backdrop.dart';
 import '../../shared/widgets/section_header.dart';
 
+final _similarAlbumsProvider = FutureProvider.autoDispose
+    .family<List<Album>, ({String albumId, SimilarMode mode})>((
+      ref,
+      query,
+    ) async {
+      final client = ref.watch(tacetClientProvider);
+      if (client == null) return const [];
+      try {
+        final res = await client.getUnifiedSimilarAlbums(
+          query.albumId,
+          mode: query.mode,
+          limit: 10,
+        );
+        return res.items;
+      } catch (_) {
+        if (query.mode == SimilarMode.personalized) {
+          return client
+              .getSimilarAlbums(query.albumId, limit: 10)
+              .catchError((_) => const <Album>[]);
+        }
+        return const [];
+      }
+    });
+
 class _AlbumDetailData {
   const _AlbumDetailData({required this.album, required this.similar});
 
@@ -70,6 +94,7 @@ class AlbumDetailScreen extends ConsumerStatefulWidget {
 class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
   bool _togglingLibrary = false;
   bool _savingPrimary = false;
+  SimilarMode _similarMode = SimilarMode.personalized;
 
   Future<void> _makePrimary(Album album) async {
     final client = ref.read(tacetClientProvider);
@@ -872,36 +897,106 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                                     ),
                                   ],
                                 ],
-                                if (similarAlbums.isNotEmpty) ...[
-                                  const SizedBox(height: 32),
-                                  const SectionHeader(title: 'Similar Albums'),
-                                  const SizedBox(height: 14),
-                                  GridView.builder(
-                                    shrinkWrap: true,
-                                    physics:
-                                        const NeverScrollableScrollPhysics(),
-                                    itemCount: similarAlbums.length,
-                                    gridDelegate:
-                                        SliverGridDelegateWithFixedCrossAxisCount(
-                                          crossAxisCount: gridCols,
-                                          mainAxisSpacing: 16,
-                                          crossAxisSpacing: 14,
-                                          childAspectRatio: 0.74,
-                                        ),
-                                    itemBuilder: (context, index) {
-                                      final sim = similarAlbums[index];
-                                      return AlbumCard(
-                                        album: sim,
-                                        onTap: () => context.push(
-                                          albumDetailPath(
-                                            sim.id,
-                                            from: album.title,
+                                Builder(
+                                  builder: (context) {
+                                    final modeAsync =
+                                        _similarMode == SimilarMode.personalized
+                                        ? null
+                                        : ref.watch(
+                                            _similarAlbumsProvider((
+                                              albumId: widget.albumId,
+                                              mode: _similarMode,
+                                            )),
+                                          );
+                                    final displayedSimilar =
+                                        _similarMode == SimilarMode.personalized
+                                        ? similarAlbums
+                                        : (modeAsync?.value ?? const <Album>[]);
+                                    final loadingSimilar =
+                                        modeAsync?.isLoading ?? false;
+                                    final showSection =
+                                        similarAlbums.isNotEmpty ||
+                                        _similarMode !=
+                                            SimilarMode.personalized;
+                                    if (!showSection) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const SizedBox(height: 32),
+                                        SectionHeader(
+                                          title: 'Similar Albums',
+                                          trailing: SimilarModeSelect(
+                                            value: _similarMode,
+                                            onChanged: (m) => setState(
+                                              () => _similarMode = m,
+                                            ),
                                           ),
                                         ),
-                                      );
-                                    },
-                                  ),
-                                ],
+                                        const SizedBox(height: 14),
+                                        if (loadingSimilar)
+                                          const Padding(
+                                            padding: EdgeInsets.symmetric(
+                                              vertical: 24,
+                                            ),
+                                            child: Center(
+                                              child: SizedBox(
+                                                width: 20,
+                                                height: 20,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                    ),
+                                              ),
+                                            ),
+                                          )
+                                        else if (displayedSimilar.isEmpty)
+                                          const Padding(
+                                            padding: EdgeInsets.symmetric(
+                                              vertical: 16,
+                                            ),
+                                            child: Text(
+                                              'No similar albums for this source.',
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                color:
+                                                    TacetColors.mutedForeground,
+                                              ),
+                                            ),
+                                          )
+                                        else
+                                          GridView.builder(
+                                            shrinkWrap: true,
+                                            physics:
+                                                const NeverScrollableScrollPhysics(),
+                                            itemCount: displayedSimilar.length,
+                                            gridDelegate:
+                                                SliverGridDelegateWithFixedCrossAxisCount(
+                                                  crossAxisCount: gridCols,
+                                                  mainAxisSpacing: 16,
+                                                  crossAxisSpacing: 14,
+                                                  childAspectRatio: 0.74,
+                                                ),
+                                            itemBuilder: (context, index) {
+                                              final sim =
+                                                  displayedSimilar[index];
+                                              return AlbumCard(
+                                                album: sim,
+                                                onTap: () => context.push(
+                                                  albumDetailPath(
+                                                    sim.id,
+                                                    from: album.title,
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                      ],
+                                    );
+                                  },
+                                ),
                               ]),
                             ),
                           );

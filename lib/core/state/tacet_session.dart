@@ -223,7 +223,11 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
           if (prev != null &&
               (prev.loaded != recommend.loaded ||
                   prev.enabled != recommend.enabled ||
-                  prev.variant != recommend.variant)) {
+                  prev.variant != recommend.variant ||
+                  prev.modelVersion != recommend.modelVersion ||
+                  prev.tasteProfile?.itemCount !=
+                      recommend.tasteProfile?.itemCount)) {
+            client.cache.invalidateByPrefix('/api/v1/discover');
             client.cache.invalidateByPrefix('/api/v1/albums');
             client.cache.invalidateByPrefix('/api/v1/artists');
             client.cache.invalidateByPrefix('/api/v1/tracks');
@@ -232,6 +236,13 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
         },
       ),
     );
+  }
+
+  /// Dismisses the current global playback/zone error banner.
+  void clearError() {
+    if (state.lastError != null) {
+      state = state.copyWith(clearError: true);
+    }
   }
 
   /// Forces a fresh SSE connection to recover from background suspension or

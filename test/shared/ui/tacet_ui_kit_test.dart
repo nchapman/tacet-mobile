@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tacet_mobile/core/api/models.dart';
+import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/shared/ui/ui.dart';
+import 'package:tacet_mobile/shared/widgets/album_card.dart';
 
 void main() {
   testWidgets('Tacet Mix/Remix UI kit renders and handles interactions', (
@@ -181,4 +183,147 @@ void main() {
       expect(find.text('Radio Started — So What'), findsNothing);
     },
   );
+
+  testWidgets(
+    'TacetToaster renders persistent zone error banner and invokes onDismissError',
+    (tester) async {
+      var dismissed = false;
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: TacetMixScope(
+            child: MaterialApp(
+              home: Scaffold(
+                body: Stack(
+                  children: [
+                    TacetToaster(
+                      error: 'UPnP renderer unreachable',
+                      onDismissError: () => dismissed = true,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('UPnP renderer unreachable'), findsOneWidget);
+      await tester.tap(find.byIcon(LucideIcons.x));
+      await tester.pump();
+      expect(dismissed, isTrue);
+    },
+  );
+
+  testWidgets('SimilarModeSelect switches modes and hides when single option', (
+    tester,
+  ) async {
+    var mode = SimilarMode.personalized;
+
+    await tester.pumpWidget(
+      TacetMixScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => SimilarModeSelect(
+                value: mode,
+                onChanged: (next) => setState(() => mode = next),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Auto'), findsOneWidget);
+    expect(find.text('Sonic'), findsOneWidget);
+    expect(find.text('Qobuz'), findsOneWidget);
+
+    await tester.tap(find.text('Sonic'));
+    await tester.pump();
+    expect(mode, SimilarMode.sonic);
+
+    await tester.tap(find.text('Qobuz'));
+    await tester.pump();
+    expect(mode, SimilarMode.qobuz);
+
+    // Single option hides widget
+    await tester.pumpWidget(
+      TacetMixScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: SimilarModeSelect(
+              value: SimilarMode.personalized,
+              showSonic: false,
+              showQobuz: false,
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Auto'), findsNothing);
+  });
+
+  testWidgets('AlbumCard displays DSD, HI-RES, Library, and versions badges', (
+    tester,
+  ) async {
+    const dsdAlbum = Album(
+      id: 'local:dsd',
+      source: 'local',
+      title: 'Kind of Blue',
+      artist: 'Miles Davis',
+      trackCount: 5,
+      maxSampleRate: 2822400,
+      inLibrary: true,
+      versionCount: 3,
+    );
+    const hiResAlbum = Album(
+      id: 'local:hires',
+      source: 'local',
+      title: 'In Rainbows',
+      artist: 'Radiohead',
+      trackCount: 10,
+      maxBitDepth: 24,
+      maxSampleRate: 96000,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [tacetClientProvider.overrideWithValue(null)],
+        child: TacetMixScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: Row(
+                children: [
+                  SizedBox(
+                    width: 180,
+                    child: AlbumCard(
+                      album: dsdAlbum,
+                      showInLibraryBadge: true,
+                      onTap: () {},
+                    ),
+                  ),
+                  SizedBox(
+                    width: 180,
+                    child: AlbumCard(album: hiResAlbum, onTap: () {}),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('DSD'), findsOneWidget);
+    expect(find.text('HI-RES'), findsOneWidget);
+    expect(find.text('Library'), findsOneWidget);
+    expect(find.text('3 versions'), findsOneWidget);
+  });
 }

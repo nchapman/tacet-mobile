@@ -77,15 +77,26 @@ final tacetToastProvider =
 
 /// Floating frosted-glass toast stack positioned above the player bar,
 /// matching `web/src/components/Toaster.tsx`.
+///
+/// Optionally displays a persistent dismissible [error] banner (e.g. from
+/// SSE `zone.error`) stacked above transient toasts.
 class TacetToaster extends ConsumerWidget {
-  const TacetToaster({super.key, this.bottomOffset = 16});
+  const TacetToaster({
+    super.key,
+    this.bottomOffset = 16,
+    this.error,
+    this.onDismissError,
+  });
 
   final double bottomOffset;
+  final String? error;
+  final VoidCallback? onDismissError;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final toasts = ref.watch(tacetToastProvider);
-    if (toasts.isEmpty) return const SizedBox.shrink();
+    final hasError = error != null && error!.isNotEmpty;
+    if (toasts.isEmpty && !hasError) return const SizedBox.shrink();
 
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 768;
@@ -99,6 +110,18 @@ class TacetToaster extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (hasError) ...[
+            _ToastCard(
+              key: ValueKey('zone-error:$error'),
+              item: TacetToastItem(
+                id: -1,
+                title: error!,
+                tone: TacetToastTone.error,
+              ),
+              onDismiss: onDismissError ?? () {},
+            ),
+            const SizedBox(height: 8),
+          ],
           for (final item in toasts) ...[
             _ToastCard(
               key: ValueKey(item.id),

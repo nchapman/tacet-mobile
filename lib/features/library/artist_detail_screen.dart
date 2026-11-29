@@ -16,6 +16,26 @@ import '../../shared/widgets/album_card.dart';
 import '../../shared/widgets/ambient_backdrop.dart';
 import '../../shared/widgets/section_header.dart';
 
+final _similarArtistsProvider = FutureProvider.autoDispose
+    .family<
+      List<UnifiedArtistItem>,
+      ({String name, int? qobuzId, SimilarMode mode})
+    >((ref, query) async {
+      final client = ref.watch(tacetClientProvider);
+      if (client == null) return const [];
+      try {
+        final res = await client.getUnifiedSimilarArtists(
+          query.name,
+          qobuzId: query.qobuzId,
+          mode: query.mode,
+          limit: 10,
+        );
+        return res.items;
+      } catch (_) {
+        return const [];
+      }
+    });
+
 class _ArtistDetailData {
   const _ArtistDetailData({
     required this.libraryAlbums,
@@ -88,6 +108,8 @@ class ArtistDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
+  SimilarMode _similarMode = SimilarMode.personalized;
+
   @override
   Widget build(BuildContext context) {
     final asyncData = ref.watch(
@@ -361,14 +383,54 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                 ],
                                 if (data.similarArtists.isNotEmpty ||
                                     (qobuz != null &&
-                                        qobuz.similarArtists.isNotEmpty)) ...[
+                                        qobuz.similarArtists.isNotEmpty) ||
+                                    _similarMode !=
+                                        SimilarMode.personalized) ...[
                                   const SizedBox(height: 28),
-                                  const SectionHeader(title: 'Similar Artists'),
+                                  SectionHeader(
+                                    title: 'Similar Artists',
+                                    trailing: SimilarModeSelect(
+                                      value: _similarMode,
+                                      onChanged: (m) =>
+                                          setState(() => _similarMode = m),
+                                    ),
+                                  ),
                                   const SizedBox(height: 12),
                                   Builder(
                                     builder: (context) {
+                                      final modeAsync =
+                                          _similarMode ==
+                                              SimilarMode.personalized
+                                          ? null
+                                          : ref.watch(
+                                              _similarArtistsProvider((
+                                                name: widget.artistName,
+                                                qobuzId: widget.qobuzArtistId,
+                                                mode: _similarMode,
+                                              )),
+                                            );
+                                      if (modeAsync?.isLoading == true) {
+                                        return const Padding(
+                                          padding: EdgeInsets.symmetric(
+                                            vertical: 24,
+                                          ),
+                                          child: Center(
+                                            child: SizedBox(
+                                              width: 20,
+                                              height: 20,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      }
                                       final items =
-                                          data.similarArtists.isNotEmpty
+                                          _similarMode !=
+                                              SimilarMode.personalized
+                                          ? (modeAsync?.value ??
+                                                const <UnifiedArtistItem>[])
+                                          : data.similarArtists.isNotEmpty
                                           ? data.similarArtists
                                           : qobuz!.similarArtists
                                                 .map(
@@ -384,6 +446,21 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                                   ),
                                                 )
                                                 .toList(growable: false);
+                                      if (items.isEmpty) {
+                                        return const Padding(
+                                          padding: EdgeInsets.symmetric(
+                                            vertical: 16,
+                                          ),
+                                          child: Text(
+                                            'No similar artists for this source.',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color:
+                                                  TacetColors.mutedForeground,
+                                            ),
+                                          ),
+                                        );
+                                      }
                                       return SizedBox(
                                         height: 124,
                                         child: ListView.separated(

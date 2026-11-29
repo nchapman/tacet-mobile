@@ -15,6 +15,27 @@ import '../../features/settings/settings_screen.dart';
 import '../../features/shell/tacet_shell.dart';
 import '../state/server_connection.dart';
 
+/// Decodes an album key from a URL path segment.
+///
+/// Accepts both percent-encoded canonical IDs (`local%3Aabc` -> `local:abc`)
+/// and web dash-form keys (`local-abc` -> `local:abc`, `qobuz-123` -> `qobuz:123`).
+String decodeAlbumKey(String raw) {
+  String decoded;
+  try {
+    decoded = Uri.decodeComponent(raw);
+  } on ArgumentError {
+    decoded = raw;
+  }
+  if (decoded.contains(':')) return decoded;
+  for (final prefix in const ['local', 'qobuz']) {
+    final dashPrefix = '$prefix-';
+    if (decoded.startsWith(dashPrefix) && decoded.length > dashPrefix.length) {
+      return '$prefix:${decoded.substring(dashPrefix.length)}';
+    }
+  }
+  return decoded;
+}
+
 /// Builds a consistent album detail route with optional back-button label.
 String albumDetailPath(String albumId, {String? from}) {
   final encoded = Uri.encodeComponent(albumId);
@@ -101,12 +122,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 builder: (_, _) => const AlbumsScreen(),
                 routes: [
                   GoRoute(
+                    path: ':albumSlug/:albumKey',
+                    builder: (_, state) {
+                      final raw = state.pathParameters['albumKey'] ?? '';
+                      final backLabel = state.uri.queryParameters['from'];
+                      return AlbumDetailScreen(
+                        albumId: decodeAlbumKey(raw),
+                        backLabel: backLabel,
+                      );
+                    },
+                  ),
+                  GoRoute(
                     path: ':albumId',
                     builder: (_, state) {
                       final raw = state.pathParameters['albumId'] ?? '';
                       final backLabel = state.uri.queryParameters['from'];
                       return AlbumDetailScreen(
-                        albumId: Uri.decodeComponent(raw),
+                        albumId: decodeAlbumKey(raw),
                         backLabel: backLabel,
                       );
                     },

@@ -54,6 +54,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
       double.infinity,
     );
     final isPlaying = zone?.state == PlaybackState.playing;
+    final isBuffering = zone?.state == PlaybackState.buffering;
 
     return DraggableScrollableSheet(
       initialChildSize: 0.96,
@@ -292,19 +293,47 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                             ? null
                             : () => notifier.transport(TransportAction.prev),
                       ),
-                      TacetIconButton.primary(
-                        icon: isPlaying ? LucideIcons.pause : LucideIcons.play,
-                        semanticLabel: isPlaying ? 'Pause' : 'Play',
-                        size: 62,
-                        iconSize: 26,
-                        onPressed: zone == null
-                            ? null
-                            : () => notifier.transport(
-                                isPlaying
-                                    ? TransportAction.pause
-                                    : TransportAction.play,
+                      if (isBuffering)
+                        SizedBox(
+                          width: 62,
+                          height: 62,
+                          child: FilledButton(
+                            onPressed: zone == null
+                                ? null
+                                : () =>
+                                      notifier.transport(TransportAction.pause),
+                            style: FilledButton.styleFrom(
+                              shape: const CircleBorder(),
+                              backgroundColor: TacetColors.primary,
+                              foregroundColor: Colors.black,
+                              padding: EdgeInsets.zero,
+                            ),
+                            child: const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: Colors.black,
                               ),
-                      ),
+                            ),
+                          ),
+                        )
+                      else
+                        TacetIconButton.primary(
+                          icon: isPlaying
+                              ? LucideIcons.pause
+                              : LucideIcons.play,
+                          semanticLabel: isPlaying ? 'Pause' : 'Play',
+                          size: 62,
+                          iconSize: 26,
+                          onPressed: zone == null
+                              ? null
+                              : () => notifier.transport(
+                                  isPlaying
+                                      ? TransportAction.pause
+                                      : TransportAction.play,
+                                ),
+                        ),
                       TacetIconButton.ghost(
                         icon: LucideIcons.skipForward,
                         semanticLabel: 'Next track',
@@ -386,11 +415,29 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
   }
 }
 
-class _ZonePickerSheet extends ConsumerWidget {
+class _ZonePickerSheet extends ConsumerStatefulWidget {
   const _ZonePickerSheet();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ZonePickerSheet> createState() => _ZonePickerSheetState();
+}
+
+class _ZonePickerSheetState extends ConsumerState<_ZonePickerSheet> {
+  String? _editingQualityZoneId;
+
+  String _qualityShortLabel(String? quality) {
+    return switch (quality) {
+      'wav' => 'WAV',
+      'opus_256' => 'Opus 256',
+      'opus_160' => 'Opus 160',
+      'opus_128' => 'Opus 128',
+      'opus_96' => 'Opus 96',
+      _ => 'Original',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(tacetSessionProvider);
     final notifier = ref.read(tacetSessionProvider.notifier);
     final localPlayer = ref.watch(localPlayerProvider);
@@ -401,6 +448,10 @@ class _ZonePickerSheet extends ConsumerWidget {
     final otherZones = session.zones
         .where((z) => z.zoneId != localPlayer.zoneId)
         .toList(growable: false);
+    final editingZoneId = _editingQualityZoneId ?? session.activeZone?.zoneId;
+    final editingZone = session.zones
+        .where((z) => z.zoneId == editingZoneId)
+        .firstOrNull;
 
     final localSubtitle = switch (localPlayer.status) {
       LocalPlayerStatus.connected => 'Active on-device player',
@@ -499,21 +550,48 @@ class _ZonePickerSheet extends ConsumerWidget {
                 TacetListRow(
                   selected: zone.zoneId == session.activeZone?.zoneId,
                   leading: Icon(
-                    LucideIcons.speaker,
+                    zone.renderer.kind?.toLowerCase() == 'cast'
+                        ? LucideIcons.cast
+                        : LucideIcons.speaker,
                     size: 18,
                     color: zone.zoneId == session.activeZone?.zoneId
                         ? TacetColors.emerald
                         : TacetColors.mutedForeground,
                   ),
-                  trailing: zone.zoneId == session.activeZone?.zoneId
-                      ? (zone.state == PlaybackState.playing
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (zone.audioQuality != null &&
+                          zone.audioQuality != 'original') ...[
+                        TacetBadge.mono(
+                          label: _qualityShortLabel(zone.audioQuality),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      TacetIconButton.ghost(
+                        icon: LucideIcons.slidersHorizontal,
+                        semanticLabel:
+                            'Audio quality for ${zone.renderer.name}',
+                        size: 30,
+                        iconSize: 15,
+                        iconColor: editingZone?.zoneId == zone.zoneId
+                            ? TacetColors.foreground
+                            : TacetColors.mutedForeground,
+                        onPressed: () =>
+                            setState(() => _editingQualityZoneId = zone.zoneId),
+                      ),
+                      if (zone.zoneId == session.activeZone?.zoneId) ...[
+                        const SizedBox(width: 4),
+                        zone.state == PlaybackState.playing
                             ? const PlayingBars()
                             : const Icon(
                                 LucideIcons.check,
                                 size: 16,
                                 color: TacetColors.primary,
-                              ))
-                      : null,
+                              ),
+                      ],
+                    ],
+                  ),
                   onTap: () {
                     notifier.selectZone(zone.zoneId);
                     Navigator.of(context).pop();
@@ -544,14 +622,13 @@ class _ZonePickerSheet extends ConsumerWidget {
                   ),
                 ),
             ],
-            if (session.activeZone != null) ...[
+            if (editingZone != null) ...[
               const TacetDivider(verticalMargin: 12),
               _ZoneQualitySelector(
-                zone: session.activeZone!,
+                zone: editingZone,
                 transcodeAvailable:
                     session.settings?.transcodeAvailable ?? false,
-                onSelect: (q) =>
-                    notifier.setZoneQuality(session.activeZone!.zoneId, q),
+                onSelect: (q) => notifier.setZoneQuality(editingZone.zoneId, q),
               ),
             ],
           ],
@@ -596,15 +673,19 @@ class _ZoneQualitySelector extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Text(
-              'Audio Quality',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: TacetColors.foreground,
+            Expanded(
+              child: Text(
+                'Audio Quality · ${zone.renderer.name}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: TacetColors.foreground,
+                ),
               ),
             ),
-            const Spacer(),
+            const SizedBox(width: 8),
             Text(
               'Applies on next track',
               style: TextStyle(
@@ -627,6 +708,16 @@ class _ZoneQualitySelector extends StatelessWidget {
               ),
           ],
         ),
+        if (!transcodeAvailable) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Install ffmpeg with libopus on the server to enable Opus bandwidth profiles.',
+            style: TextStyle(
+              fontSize: 11,
+              color: TacetColors.mutedForeground.withValues(alpha: 0.75),
+            ),
+          ),
+        ],
       ],
     );
   }

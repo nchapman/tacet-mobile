@@ -18,8 +18,12 @@ class AlbumCard extends StatelessWidget {
   final VoidCallback onTap;
   final bool showInLibraryBadge;
 
+  bool get _isDsd => (album.maxSampleRate ?? 0) >= 2822400;
+
   bool get _isHiRes =>
-      (album.maxBitDepth ?? 0) > 16 || (album.maxSampleRate ?? 0) > 48000;
+      _isDsd ||
+      (album.maxBitDepth ?? 0) > 16 ||
+      (album.maxSampleRate ?? 0) > 48000;
 
   static final _pressable = BoxStyler()
       .borderRadius(.all(TacetTokens.radiusLg()))
@@ -68,10 +72,10 @@ class AlbumCard extends StatelessWidget {
                   ),
                 ),
               if (_isHiRes)
-                const Positioned(
+                Positioned(
                   right: 7,
                   bottom: 7,
-                  child: TacetBadge.hiRes(),
+                  child: TacetBadge.hiRes(label: _isDsd ? 'DSD' : 'HI-RES'),
                 ),
             ],
           ),

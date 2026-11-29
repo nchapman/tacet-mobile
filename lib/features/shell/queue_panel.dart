@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
+import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
@@ -271,13 +273,23 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
                                   ],
                                 ],
                               ),
-                              subtitle: Text(
-                                item.track.artist,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: TacetColors.mutedForeground,
+                              subtitle: GestureDetector(
+                                onTap: item.track.artist.isEmpty
+                                    ? null
+                                    : () {
+                                        widget.onClose?.call();
+                                        context.push(
+                                          artistDetailPath(item.track.artist),
+                                        );
+                                      },
+                                child: Text(
+                                  item.track.artist,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: TacetColors.mutedForeground,
+                                  ),
                                 ),
                               ),
                               trailing: Row(

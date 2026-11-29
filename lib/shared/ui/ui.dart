@@ -4,6 +4,7 @@ export 'editorial_note.dart';
 export 'explicit_badge.dart';
 export 'playing_bars.dart';
 export 'signal_path_sheet.dart';
+export 'similar_mode_select.dart';
 export 'tacet_badge.dart';
 export 'tacet_button.dart';
 export 'tacet_card.dart';

@@ -29,6 +29,7 @@ class MobileMiniPlayer extends ConsumerWidget {
           hasZone: zone != null,
           rendererName: zone?.renderer.name,
           isPlaying: zone?.state == PlaybackState.playing,
+          isBuffering: zone?.state == PlaybackState.buffering,
           title: track.title,
           artist: track.artist,
           artworkUrl: track.artworkUrl,
@@ -114,23 +115,47 @@ class MobileMiniPlayer extends ConsumerWidget {
                               onPressed: () => showZonePickerSheet(context),
                             ),
                             const SizedBox(width: 2),
-                            TacetIconButton.ghost(
-                              icon: snap.isPlaying
-                                  ? LucideIcons.pause
-                                  : LucideIcons.play,
-                              semanticLabel: snap.isPlaying ? 'Pause' : 'Play',
-                              iconSize: 20,
-                              iconColor: snap.hasZone
-                                  ? TacetColors.foreground
-                                  : TacetColors.mutedForeground,
-                              onPressed: !snap.hasZone
-                                  ? null
-                                  : () => notifier.transport(
-                                      snap.isPlaying
-                                          ? TransportAction.pause
-                                          : TransportAction.play,
+                            if (snap.isBuffering)
+                              SizedBox(
+                                width: 40,
+                                height: 40,
+                                child: IconButton(
+                                  tooltip: 'Buffering — tap to pause',
+                                  onPressed: !snap.hasZone
+                                      ? null
+                                      : () => notifier.transport(
+                                          TransportAction.pause,
+                                        ),
+                                  icon: const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: TacetColors.foreground,
                                     ),
-                            ),
+                                  ),
+                                ),
+                              )
+                            else
+                              TacetIconButton.ghost(
+                                icon: snap.isPlaying
+                                    ? LucideIcons.pause
+                                    : LucideIcons.play,
+                                semanticLabel: snap.isPlaying
+                                    ? 'Pause'
+                                    : 'Play',
+                                iconSize: 20,
+                                iconColor: snap.hasZone
+                                    ? TacetColors.foreground
+                                    : TacetColors.mutedForeground,
+                                onPressed: !snap.hasZone
+                                    ? null
+                                    : () => notifier.transport(
+                                        snap.isPlaying
+                                            ? TransportAction.pause
+                                            : TransportAction.play,
+                                      ),
+                              ),
                           ],
                         ),
                       ),
@@ -196,6 +221,7 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
           shuffle: z?.shuffle ?? false,
           repeat: z?.repeat ?? PlaybackRepeatMode.off,
           isPlaying: z?.state == PlaybackState.playing,
+          isBuffering: z?.state == PlaybackState.buffering,
           artworkUrl: t?.artworkUrl,
           track: t,
           zone: z,
@@ -331,7 +357,7 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                             onPressed: !snap.hasZone
                                 ? null
                                 : () => notifier.transport(
-                                    snap.isPlaying
+                                    (snap.isPlaying || snap.isBuffering)
                                         ? TransportAction.pause
                                         : TransportAction.play,
                                   ),
@@ -339,12 +365,21 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                               shape: const CircleBorder(),
                               padding: EdgeInsets.zero,
                             ),
-                            child: Icon(
-                              snap.isPlaying
-                                  ? LucideIcons.pause
-                                  : LucideIcons.play,
-                              size: 16,
-                            ),
+                            child: snap.isBuffering
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.black,
+                                    ),
+                                  )
+                                : Icon(
+                                    snap.isPlaying
+                                        ? LucideIcons.pause
+                                        : LucideIcons.play,
+                                    size: 16,
+                                  ),
                           ),
                         ),
                         const SizedBox(width: 4),

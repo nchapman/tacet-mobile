@@ -103,6 +103,7 @@ class _TacetShellState extends ConsumerState<TacetShell> {
           artworkUrl: s.activeZone?.currentTrack?.artworkUrl,
           hasTrack: s.activeZone?.currentTrack != null,
           libraryStatus: s.libraryStatus,
+          lastError: s.lastError,
         ),
       ),
     );
@@ -130,7 +131,12 @@ class _TacetShellState extends ConsumerState<TacetShell> {
                 bottom: 0,
                 child: MobileMiniPlayer(),
               ),
-            TacetToaster(bottomOffset: shellState.hasTrack ? 80 : 12),
+            TacetToaster(
+              bottomOffset: shellState.hasTrack ? 80 : 12,
+              error: shellState.lastError,
+              onDismissError: () =>
+                  ref.read(tacetSessionProvider.notifier).clearError(),
+            ),
           ],
         ),
         bottomNavigationBar: MobileBottomNav(
@@ -183,7 +189,12 @@ class _TacetShellState extends ConsumerState<TacetShell> {
               ),
             ],
           ),
-          const TacetToaster(bottomOffset: 94),
+          TacetToaster(
+            bottomOffset: 94,
+            error: shellState.lastError,
+            onDismissError: () =>
+                ref.read(tacetSessionProvider.notifier).clearError(),
+          ),
         ],
       ),
     );
