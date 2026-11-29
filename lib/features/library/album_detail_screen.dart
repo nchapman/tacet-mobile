@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
+import '../../core/cache/swr_cache.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
@@ -18,47 +21,126 @@ import 'widgets/album_credits_sheet.dart';
 import 'widgets/album_detail_header.dart';
 import 'widgets/album_track_row.dart';
 
-final _similarAlbumsProvider = FutureProvider.autoDispose
-    .family<List<Album>, ({String albumId, SimilarMode mode})>((
-      ref,
-      query,
-    ) async {
+final _similarAlbumsProvider = StreamProvider.autoDispose
+    .family<List<Album>, ({String albumId, SimilarMode mode})>((ref, query) {
       final client = ref.watch(tacetClientProvider);
-      if (client == null) return const [];
-      try {
-        final res = await client.getUnifiedSimilarAlbums(
-          query.albumId,
-          mode: query.mode,
-          limit: 10,
-        );
-        return res.items;
-      } catch (_) {
-        if (query.mode == SimilarMode.personalized) {
-          return client
-              .getSimilarAlbums(query.albumId, limit: 10)
-              .catchError((_) => const <Album>[]);
+      if (client == null) return Stream.value(const []);
+      return swrLiveStream<List<Album>>((onRevalidated) async {
+        try {
+          final res = await client.getUnifiedSimilarAlbums(
+            query.albumId,
+            mode: query.mode,
+            limit: 10,
+            onRevalidated: (fresh) => onRevalidated(fresh.items),
+          );
+          return res.items;
+        } catch (_) {
+          if (query.mode == SimilarMode.personalized) {
+            return client
+                .getSimilarAlbums(
+                  query.albumId,
+                  limit: 10,
+                  onRevalidated: onRevalidated,
+                )
+                .catchError((_) => const <Album>[]);
+          }
+          return const [];
         }
-        return const [];
-      }
+      });
     });
 
-final _albumDetailProvider = FutureProvider.autoDispose.family<Album?, String>((
+final _albumDetailProvider = StreamProvider.autoDispose.family<Album?, String>((
   ref,
   albumId,
-) async {
+) {
   final client = ref.watch(tacetClientProvider);
   // Re-fetch when a library scan changes the server library ETag.
   ref.watch(tacetSessionProvider.select((s) => s.libraryStatus?.etag));
-  if (client == null) return null;
+  if (client == null) return Stream.value(null);
 
-  try {
-    return await client.getLibraryAlbum(albumId);
-  } on TacetApiException catch (e) {
-    if (e.status == 404 && albumId.startsWith('qobuz:')) {
-      return client.qobuzAlbum(albumId.substring('qobuz:'.length));
-    }
-    rethrow;
+  final controller = StreamController<Album?>();
+  ref.onDispose(controller.close);
+
+  void emit(Album? album) {
+    if (!controller.isClosed) controller.add(album);
   }
+
+  Future<void> run() async {
+    // For Qobuz album IDs, if the library copy isn't in RAM cache yet, race
+    // against a cached Qobuz album so revisiting a Qobuz album renders
+    // immediately instead of blocking on a 404 round-trip to /library/albums.
+    if (albumId.startsWith('qobuz:')) {
+      final extId = albumId.substring('qobuz:'.length);
+      final libKey = SwrCache.keyFor(
+        '/api/v1/library/albums/${Uri.encodeComponent(albumId)}',
+      );
+      if (client.cache.peek<Album>(libKey) == null) {
+        var resolvedFromLibrary = false;
+        final libFuture = client
+            .getLibraryAlbum(
+              albumId,
+              onRevalidated: (fresh) {
+                resolvedFromLibrary = true;
+                emit(fresh);
+              },
+            )
+            .then<Album?>((a) {
+              resolvedFromLibrary = true;
+              emit(a);
+              return a;
+            })
+            .catchError((Object e) {
+              if (e is TacetApiException && e.status == 404) return null;
+              throw e;
+            });
+
+        try {
+          final qobuz = await client.qobuzAlbum(
+            extId,
+            onRevalidated: (fresh) {
+              if (!resolvedFromLibrary) emit(fresh);
+            },
+          );
+          if (!resolvedFromLibrary) emit(qobuz);
+          await libFuture.catchError((_) => null);
+          return;
+        } catch (qobuzErr, st) {
+          try {
+            final lib = await libFuture;
+            if (lib != null) return;
+            if (!controller.isClosed) controller.addError(qobuzErr, st);
+          } catch (libErr, libSt) {
+            if (!controller.isClosed) controller.addError(libErr, libSt);
+          }
+          return;
+        }
+      }
+    }
+
+    try {
+      final album = await client.getLibraryAlbum(albumId, onRevalidated: emit);
+      emit(album);
+    } on TacetApiException catch (e) {
+      if (e.status == 404 && albumId.startsWith('qobuz:')) {
+        try {
+          final qobuz = await client.qobuzAlbum(
+            albumId.substring('qobuz:'.length),
+            onRevalidated: emit,
+          );
+          emit(qobuz);
+        } catch (err, st) {
+          if (!controller.isClosed) controller.addError(err, st);
+        }
+        return;
+      }
+      if (!controller.isClosed) controller.addError(e);
+    } catch (err, st) {
+      if (!controller.isClosed) controller.addError(err, st);
+    }
+  }
+
+  unawaited(run());
+  return controller.stream;
 });
 
 class AlbumDetailScreen extends ConsumerStatefulWidget {

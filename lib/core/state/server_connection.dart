@@ -3,6 +3,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/models.dart';
 import '../api/tacet_client.dart';
+import '../cache/swr_cache.dart';
+import '../cache/swr_disk_store.dart';
 
 const kServerUrlPrefKey = 'tacet.serverUrl';
 const kSelectedZonePrefKey = 'tacet.selectedZoneId';
@@ -120,7 +122,10 @@ final serverConnectionProvider =
 final tacetClientProvider = Provider<TacetClient?>((ref) {
   final url = ref.watch(serverConnectionProvider.select((s) => s.serverUrl));
   if (url == null || url.isEmpty) return null;
-  final client = TacetClient(baseUrl: url);
+  final client = TacetClient(
+    baseUrl: url,
+    cache: SwrCache(diskStore: FileSwrDiskStore.forServer(url)),
+  );
   ref.onDispose(client.close);
   return client;
 });

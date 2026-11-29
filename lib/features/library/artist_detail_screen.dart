@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
+import '../../core/cache/swr_cache.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
@@ -17,24 +20,27 @@ import '../../shared/widgets/ambient_backdrop.dart';
 import '../../shared/widgets/section_header.dart';
 import 'widgets/artist_detail_sections.dart';
 
-final _similarArtistsProvider = FutureProvider.autoDispose
+final _similarArtistsProvider = StreamProvider.autoDispose
     .family<
       List<UnifiedArtistItem>,
       ({String name, int? qobuzId, SimilarMode mode})
-    >((ref, query) async {
+    >((ref, query) {
       final client = ref.watch(tacetClientProvider);
-      if (client == null) return const [];
-      try {
-        final res = await client.getUnifiedSimilarArtists(
-          query.name,
-          qobuzId: query.qobuzId,
-          mode: query.mode,
-          limit: 10,
-        );
-        return res.items;
-      } catch (_) {
-        return const [];
-      }
+      if (client == null) return Stream.value(const []);
+      return swrLiveStream<List<UnifiedArtistItem>>((onRevalidated) async {
+        try {
+          final res = await client.getUnifiedSimilarArtists(
+            query.name,
+            qobuzId: query.qobuzId,
+            mode: query.mode,
+            limit: 10,
+            onRevalidated: (fresh) => onRevalidated(fresh.items),
+          );
+          return res.items;
+        } catch (_) {
+          return const [];
+        }
+      });
     });
 
 class _ArtistDetailData {
@@ -47,24 +53,59 @@ class _ArtistDetailData {
   final List<Album> libraryAlbums;
   final QobuzArtistDetail? qobuzDetail;
   final List<UnifiedArtistItem> similarArtists;
+
+  _ArtistDetailData copyWith({
+    List<Album>? libraryAlbums,
+    QobuzArtistDetail? qobuzDetail,
+    List<UnifiedArtistItem>? similarArtists,
+  }) {
+    return _ArtistDetailData(
+      libraryAlbums: libraryAlbums ?? this.libraryAlbums,
+      qobuzDetail: qobuzDetail ?? this.qobuzDetail,
+      similarArtists: similarArtists ?? this.similarArtists,
+    );
+  }
 }
 
 typedef _ArtistQuery = ({String name, int? qobuzId});
 
-final _artistDetailProvider = FutureProvider.autoDispose
-    .family<_ArtistDetailData, _ArtistQuery>((ref, query) async {
+final _artistDetailProvider = StreamProvider.autoDispose
+    .family<_ArtistDetailData, _ArtistQuery>((ref, query) {
       final client = ref.watch(tacetClientProvider);
       ref.watch(tacetSessionProvider.select((s) => s.libraryStatus?.etag));
       if (client == null) {
-        return const _ArtistDetailData(libraryAlbums: []);
+        return Stream.value(const _ArtistDetailData(libraryAlbums: []));
       }
 
-      final results = await Future.wait([
+      final controller = StreamController<_ArtistDetailData>();
+      ref.onDispose(controller.close);
+
+      var initialEmitted = false;
+      var current = const _ArtistDetailData(libraryAlbums: []);
+      List<Album>? pendingLibrary;
+      QobuzArtistDetail? pendingQobuz;
+      List<UnifiedArtistItem>? pendingSimilar;
+
+      void emitLive(_ArtistDetailData next) {
+        current = next;
+        if (initialEmitted && !controller.isClosed) {
+          controller.add(current);
+        }
+      }
+
+      Future.wait([
         client
             .listLibraryAlbums(
               artist: query.name,
               groupVersions: true,
               limit: 80,
+              onRevalidated: (fresh) {
+                if (!initialEmitted) {
+                  pendingLibrary = fresh.items;
+                } else {
+                  emitLive(current.copyWith(libraryAlbums: fresh.items));
+                }
+              },
             )
             .then((p) => p.items)
             .catchError((_) => const <Album>[]),
@@ -72,6 +113,13 @@ final _artistDetailProvider = FutureProvider.autoDispose
             .qobuzArtist(
               id: query.qobuzId,
               name: query.qobuzId == null ? query.name : null,
+              onRevalidated: (fresh) {
+                if (!initialEmitted) {
+                  pendingQobuz = fresh;
+                } else {
+                  emitLive(current.copyWith(qobuzDetail: fresh));
+                }
+              },
             )
             .then<QobuzArtistDetail?>((v) => v)
             .catchError((_) => null),
@@ -80,16 +128,36 @@ final _artistDetailProvider = FutureProvider.autoDispose
               query.name,
               qobuzId: query.qobuzId,
               limit: 10,
+              onRevalidated: (fresh) {
+                if (!initialEmitted) {
+                  pendingSimilar = fresh.items;
+                } else {
+                  emitLive(current.copyWith(similarArtists: fresh.items));
+                }
+              },
             )
             .then((r) => r.items)
             .catchError((_) => const <UnifiedArtistItem>[]),
-      ]);
-
-      return _ArtistDetailData(
-        libraryAlbums: results[0] as List<Album>,
-        qobuzDetail: results[1] as QobuzArtistDetail?,
-        similarArtists: results[2] as List<UnifiedArtistItem>,
+      ]).then(
+        (results) {
+          if (controller.isClosed) return;
+          current = _ArtistDetailData(
+            libraryAlbums: pendingLibrary ?? results[0] as List<Album>,
+            qobuzDetail: pendingQobuz ?? results[1] as QobuzArtistDetail?,
+            similarArtists:
+                pendingSimilar ?? results[2] as List<UnifiedArtistItem>,
+          );
+          initialEmitted = true;
+          controller.add(current);
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          if (!controller.isClosed) {
+            controller.addError(error, stackTrace);
+          }
+        },
       );
+
+      return controller.stream;
     });
 
 class ArtistDetailScreen extends ConsumerStatefulWidget {

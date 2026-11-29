@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
+import '../../core/cache/swr_cache.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
@@ -14,13 +15,19 @@ import '../../shared/widgets/album_card.dart';
 
 const _kDiscoverPageSize = 24;
 
-final _heavyRotationFullProvider = FutureProvider.autoDispose<List<Album>>((
+final _heavyRotationFullProvider = StreamProvider.autoDispose<List<Album>>((
   ref,
-) async {
+) {
   final client = ref.watch(tacetClientProvider);
   ref.watch(tacetSessionProvider.select((s) => s.libraryStatus?.etag));
-  if (client == null) return const [];
-  return client.getHeavyRotation(days: 90, limit: 48);
+  if (client == null) return Stream.value(const []);
+  return swrLiveStream<List<Album>>(
+    (onRevalidated) => client.getHeavyRotation(
+      days: 90,
+      limit: 48,
+      onRevalidated: onRevalidated,
+    ),
+  );
 });
 
 class HeavyRotationScreen extends ConsumerWidget {

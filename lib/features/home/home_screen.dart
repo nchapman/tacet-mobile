@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -25,39 +27,109 @@ class _HomeData {
   final List<Album> heavyRotation;
   final List<Album> recentAlbums;
   final DiscoverFeed? discover;
+
+  _HomeData copyWith({
+    List<Album>? heavyRotation,
+    List<Album>? recentAlbums,
+    DiscoverFeed? discover,
+  }) {
+    return _HomeData(
+      heavyRotation: heavyRotation ?? this.heavyRotation,
+      recentAlbums: recentAlbums ?? this.recentAlbums,
+      discover: discover ?? this.discover,
+    );
+  }
 }
 
-final _homeDataProvider = FutureProvider.autoDispose.family<_HomeData, String>((
+final _homeDataProvider = StreamProvider.autoDispose.family<_HomeData, String>((
   ref,
   genreKey,
-) async {
+) {
   final client = ref.watch(tacetClientProvider);
   ref.watch(tacetSessionProvider.select((s) => s.libraryStatus?.etag));
   if (client == null) {
-    return const _HomeData(heavyRotation: [], recentAlbums: []);
+    return Stream.value(const _HomeData(heavyRotation: [], recentAlbums: []));
   }
   final genreIds = genreKey.isEmpty
       ? null
       : genreKey.split(',').map(int.tryParse).whereType<int>().toList();
 
-  final results = await Future.wait([
+  final controller = StreamController<_HomeData>();
+  ref.onDispose(controller.close);
+
+  var initialEmitted = false;
+  var current = const _HomeData(heavyRotation: [], recentAlbums: []);
+  List<Album>? pendingHeavy;
+  List<Album>? pendingRecent;
+  DiscoverFeed? pendingDiscover;
+
+  void emitLive(_HomeData next) {
+    current = next;
+    if (initialEmitted && !controller.isClosed) {
+      controller.add(current);
+    }
+  }
+
+  Future.wait([
     client
-        .getHeavyRotation(days: 90, limit: _kHomeRowLimit + 1)
+        .getHeavyRotation(
+          days: 90,
+          limit: _kHomeRowLimit + 1,
+          onRevalidated: (fresh) {
+            if (!initialEmitted) {
+              pendingHeavy = fresh;
+            } else {
+              emitLive(current.copyWith(heavyRotation: fresh));
+            }
+          },
+        )
         .catchError((_) => const <Album>[]),
     client
-        .listLibraryAlbums(sort: 'added', limit: _kHomeRowLimit)
+        .listLibraryAlbums(
+          sort: 'added',
+          limit: _kHomeRowLimit,
+          onRevalidated: (fresh) {
+            if (!initialEmitted) {
+              pendingRecent = fresh.items;
+            } else {
+              emitLive(current.copyWith(recentAlbums: fresh.items));
+            }
+          },
+        )
         .then((p) => p.items)
         .catchError((_) => const <Album>[]),
     client
-        .getDiscover(genreIds: genreIds)
+        .getDiscover(
+          genreIds: genreIds,
+          onRevalidated: (fresh) {
+            if (!initialEmitted) {
+              pendingDiscover = fresh;
+            } else {
+              emitLive(current.copyWith(discover: fresh));
+            }
+          },
+        )
         .then<DiscoverFeed?>((v) => v)
         .catchError((_) => null),
-  ]);
-  return _HomeData(
-    heavyRotation: results[0] as List<Album>,
-    recentAlbums: results[1] as List<Album>,
-    discover: results[2] as DiscoverFeed?,
+  ]).then(
+    (results) {
+      if (controller.isClosed) return;
+      current = _HomeData(
+        heavyRotation: pendingHeavy ?? results[0] as List<Album>,
+        recentAlbums: pendingRecent ?? results[1] as List<Album>,
+        discover: pendingDiscover ?? results[2] as DiscoverFeed?,
+      );
+      initialEmitted = true;
+      controller.add(current);
+    },
+    onError: (Object error, StackTrace stackTrace) {
+      if (!controller.isClosed) {
+        controller.addError(error, stackTrace);
+      }
+    },
   );
+
+  return controller.stream;
 });
 
 (IconData, Color) _shelfIconFor(String slug) {

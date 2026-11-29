@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tacet_mobile/core/cache/swr_cache.dart';
+import 'package:tacet_mobile/core/cache/swr_disk_store.dart';
 
 void main() {
   test('fresh hit returns cached value without invoking fetcher', () async {
@@ -119,5 +121,159 @@ void main() {
     expect(cache.peek<String>('k1'), '1');
     expect(cache.peek<String>('k2'), isNull);
     expect(cache.peek<String>('k3'), '3');
+  });
+
+  group('Disk-backed SWR (FileSwrDiskStore + fetchJson + swrLiveStream)', () {
+    late Directory tempDir;
+
+    setUp(() {
+      tempDir = Directory.systemTemp.createTempSync('tacet_swr_test_');
+    });
+
+    tearDown(() {
+      if (tempDir.existsSync()) {
+        tempDir.deleteSync(recursive: true);
+      }
+    });
+
+    test(
+      'hydrates fresh entry from disk across restart with zero network calls',
+      () async {
+        var now = DateTime(2026, 4, 1, 12, 0, 0);
+        final store1 = FileSwrDiskStore(
+          directoryProvider: () async => tempDir,
+          clock: () => now,
+        );
+        final cache1 = SwrCache(clock: () => now, diskStore: store1);
+
+        final v1 = await cache1.fetchJson<String>(
+          '/api/v1/library/albums',
+          () async => {'title': 'Kind of Blue'},
+          (json) => json['title'] as String,
+          staleAfter: SwrTtl.library,
+        );
+        expect(v1, 'Kind of Blue');
+        // Allow fire-and-forget disk write to settle.
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        // Simulate cold app restart 30s later (within 2-min library TTL).
+        now = now.add(const Duration(seconds: 30));
+        final store2 = FileSwrDiskStore(
+          directoryProvider: () async => tempDir,
+          clock: () => now,
+        );
+        final cache2 = SwrCache(clock: () => now, diskStore: store2);
+        var networkCalls = 0;
+
+        final v2 = await cache2.fetchJson<String>(
+          '/api/v1/library/albums',
+          () async {
+            networkCalls++;
+            return {'title': 'Updated'};
+          },
+          (json) => json['title'] as String,
+          staleAfter: SwrTtl.library,
+        );
+
+        expect(v2, 'Kind of Blue');
+        expect(networkCalls, 0);
+      },
+    );
+
+    test('past 2-min TTL serves disk entry immediately and live-swaps via swrLiveStream', () async {
+      var now = DateTime(2026, 4, 1, 12, 0, 0);
+      final store1 = FileSwrDiskStore(
+        directoryProvider: () async => tempDir,
+        clock: () => now,
+      );
+      final cache1 = SwrCache(clock: () => now, diskStore: store1);
+
+      await cache1.fetchJson<String>(
+        '/api/v1/library/albums',
+        () async => {'title': 'Stale Album'},
+        (json) => json['title'] as String,
+        staleAfter: SwrTtl.library,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      // Simulate app restart 5 minutes later (past 2-min SwrTtl.library).
+      now = now.add(const Duration(minutes: 5));
+      final store2 = FileSwrDiskStore(
+        directoryProvider: () async => tempDir,
+        clock: () => now,
+      );
+      final cache2 = SwrCache(clock: () => now, diskStore: store2);
+
+      final emitted = <String>[];
+      final done = Completer<void>();
+      final sub =
+          swrLiveStream<String>(
+            (onRevalidated) => cache2.fetchJson<String>(
+              '/api/v1/library/albums',
+              () async => {'title': 'Fresh Album'},
+              (json) => json['title'] as String,
+              staleAfter: SwrTtl.library,
+              onRevalidated: onRevalidated,
+            ),
+          ).listen((val) {
+            emitted.add(val);
+            if (emitted.length == 2 && !done.isCompleted) done.complete();
+          });
+
+      await done.future.timeout(const Duration(seconds: 2));
+      await sub.cancel();
+
+      expect(emitted, ['Stale Album', 'Fresh Album']);
+    });
+
+    test('invalidateByPrefix removes entries from both RAM and disk', () async {
+      final store = FileSwrDiskStore(directoryProvider: () async => tempDir);
+      final cache = SwrCache(diskStore: store);
+
+      await cache.fetchJson<String>(
+        '/api/v1/library/albums',
+        () async => {'v': '1'},
+        (j) => j['v'] as String,
+      );
+      await cache.fetchJson<String>(
+        '/api/v1/discover',
+        () async => {'v': 'd'},
+        (j) => j['v'] as String,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      cache.invalidateByPrefix('/api/v1/library');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(await store.read('/api/v1/library/albums'), isNull);
+      expect(await store.read('/api/v1/discover'), isNotNull);
+    });
+
+    test(
+      'recovers cleanly from corrupt disk payload by re-fetching from network',
+      () async {
+        final store = FileSwrDiskStore(directoryProvider: () async => tempDir);
+        final cache = SwrCache(diskStore: store);
+
+        await cache.fetchJson<String>(
+          '/api/v1/library/albums',
+          () async => {'wrong_field': 123},
+          (j) => j['wrong_field'].toString(),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        // Fresh cache expecting a different schema — fromJson throws, so it
+        // drops the bad disk entry and fetches fresh from network.
+        final cache2 = SwrCache(
+          diskStore: FileSwrDiskStore(directoryProvider: () async => tempDir),
+        );
+        final res = await cache2.fetchJson<int>(
+          '/api/v1/library/albums',
+          () async => {'count': 42},
+          (j) => j['count'] as int,
+        );
+        expect(res, 42);
+      },
+    );
   });
 }
