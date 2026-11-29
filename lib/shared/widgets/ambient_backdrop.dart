@@ -101,6 +101,9 @@ class _AmbientBackdropState extends ConsumerState<AmbientBackdrop>
   UltraBlurPalette _fromPalette = UltraBlurPalette.defaultPalette;
   UltraBlurPalette _toPalette = UltraBlurPalette.defaultPalette;
   String _lastResolvedUrl = '';
+  bool _hasInitialPalette = false;
+  Animation<double>? _routeAnimation;
+  String? _deferredUrl;
 
   @override
   void initState() {
@@ -113,7 +116,27 @@ class _AmbientBackdropState extends ConsumerState<AmbientBackdrop>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextAnim = ModalRoute.of(context)?.animation;
+    if (nextAnim != _routeAnimation) {
+      _routeAnimation?.removeStatusListener(_handleRouteStatus);
+      _routeAnimation = nextAnim;
+      _routeAnimation?.addStatusListener(_handleRouteStatus);
+    }
+  }
+
+  void _handleRouteStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && _deferredUrl != null) {
+      final url = _deferredUrl!;
+      _deferredUrl = null;
+      _startExtraction(url);
+    }
+  }
+
+  @override
   void dispose() {
+    _routeAnimation?.removeStatusListener(_handleRouteStatus);
     _controller.dispose();
     super.dispose();
   }
@@ -131,11 +154,25 @@ class _AmbientBackdropState extends ConsumerState<AmbientBackdrop>
       ..forward();
   }
 
+  void _startExtraction(String resolvedUrl) {
+    extractUltraBlurPalette(resolvedUrl).then((palette) {
+      if (!mounted || _lastResolvedUrl != resolvedUrl) return;
+      _transitionTo(palette ?? UltraBlurPalette.defaultPalette);
+    });
+  }
+
   void _syncArtwork(String resolvedUrl) {
     if (resolvedUrl == _lastResolvedUrl) return;
     _lastResolvedUrl = resolvedUrl;
+    _deferredUrl = null;
 
     if (resolvedUrl.isEmpty) {
+      if (!_hasInitialPalette) {
+        _hasInitialPalette = true;
+        _fromPalette = UltraBlurPalette.defaultPalette;
+        _toPalette = UltraBlurPalette.defaultPalette;
+        return;
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _transitionTo(UltraBlurPalette.defaultPalette);
       });
@@ -144,16 +181,29 @@ class _AmbientBackdropState extends ConsumerState<AmbientBackdrop>
 
     final cached = getCachedUltraBlurPalette(resolvedUrl);
     if (cached != null) {
+      if (!_hasInitialPalette) {
+        // Snap immediately on frame 0 when palette is already cached, avoiding
+        // a 700ms 4-gradient repaint animation during route transitions.
+        _hasInitialPalette = true;
+        _fromPalette = cached;
+        _toPalette = cached;
+        _controller.value = 1.0;
+        return;
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _transitionTo(cached);
       });
       return;
     }
 
-    extractUltraBlurPalette(resolvedUrl).then((palette) {
-      if (!mounted || _lastResolvedUrl != resolvedUrl) return;
-      _transitionTo(palette ?? UltraBlurPalette.defaultPalette);
-    });
+    _hasInitialPalette = true;
+    // Defer uncached image decode + Isolate extraction until any active push
+    // transition finishes so route animations stay locked at 60/120fps.
+    if (_routeAnimation?.status == AnimationStatus.forward) {
+      _deferredUrl = resolvedUrl;
+      return;
+    }
+    _startExtraction(resolvedUrl);
   }
 
   @override

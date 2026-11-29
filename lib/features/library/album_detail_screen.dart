@@ -41,45 +41,24 @@ final _similarAlbumsProvider = FutureProvider.autoDispose
       }
     });
 
-class _AlbumDetailData {
-  const _AlbumDetailData({required this.album, required this.similar});
+final _albumDetailProvider = FutureProvider.autoDispose.family<Album?, String>((
+  ref,
+  albumId,
+) async {
+  final client = ref.watch(tacetClientProvider);
+  // Re-fetch when a library scan changes the server library ETag.
+  ref.watch(tacetSessionProvider.select((s) => s.libraryStatus?.etag));
+  if (client == null) return null;
 
-  final Album? album;
-  final List<Album> similar;
-}
-
-final _albumDetailProvider = FutureProvider.autoDispose
-    .family<_AlbumDetailData, String>((ref, albumId) async {
-      final client = ref.watch(tacetClientProvider);
-      // Re-fetch when a library scan changes the server library ETag.
-      ref.watch(tacetSessionProvider.select((s) => s.libraryStatus?.etag));
-      if (client == null) {
-        return const _AlbumDetailData(album: null, similar: []);
-      }
-
-      Future<Album?> fetchAlbum() async {
-        try {
-          return await client.getLibraryAlbum(albumId);
-        } on TacetApiException catch (e) {
-          if (e.status == 404 && albumId.startsWith('qobuz:')) {
-            return client.qobuzAlbum(albumId.substring('qobuz:'.length));
-          }
-          rethrow;
-        }
-      }
-
-      final results = await Future.wait([
-        fetchAlbum(),
-        client
-            .getSimilarAlbums(albumId, limit: 10)
-            .catchError((_) => const <Album>[]),
-      ]);
-
-      return _AlbumDetailData(
-        album: results[0] as Album?,
-        similar: results[1] as List<Album>,
-      );
-    });
+  try {
+    return await client.getLibraryAlbum(albumId);
+  } on TacetApiException catch (e) {
+    if (e.status == 404 && albumId.startsWith('qobuz:')) {
+      return client.qobuzAlbum(albumId.substring('qobuz:'.length));
+    }
+    rethrow;
+  }
+});
 
 class AlbumDetailScreen extends ConsumerStatefulWidget {
   const AlbumDetailScreen({super.key, required this.albumId, this.backLabel});
@@ -158,17 +137,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final asyncData = ref.watch(_albumDetailProvider(widget.albumId));
-    final playback = ref.watch(
-      tacetSessionProvider.select(
-        (s) => (
-          trackId: s.activeZone?.currentTrack?.id,
-          isPlaying: s.activeZone?.state == PlaybackState.playing,
-        ),
-      ),
-    );
-    final currentTrackId = playback.trackId;
-    final isPlayingNow = playback.isPlaying;
+    final asyncAlbum = ref.watch(_albumDetailProvider(widget.albumId));
     final width = MediaQuery.sizeOf(context).width;
     final hPad = TacetBreakpoints.pageHorizontalPadding(width);
     final isTablet = TacetBreakpoints.isTablet(context);
@@ -179,8 +148,8 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
     final isWideHeader = width >= 680;
     final notifier = ref.read(tacetSessionProvider.notifier);
 
-    final loadedAlbum = asyncData.maybeWhen(
-      data: (d) => d.album,
+    final loadedAlbum = asyncAlbum.maybeWhen(
+      data: (a) => a,
       orElse: () => null,
     );
     final heroArtwork = loadedAlbum?.artworkUrl;
@@ -244,13 +213,15 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                 ),
                 Expanded(
                   child: CustomScrollView(
-                    slivers: [
-                      asyncData.when(
-                        loading: () => AlbumDetailSkeleton(
+                    slivers: asyncAlbum.when(
+                      loading: () => [
+                        AlbumDetailSkeleton(
                           horizontalPadding: hPad,
                           isWideHeader: isWideHeader,
                         ),
-                        error: (err, _) => SliverFillRemaining(
+                      ],
+                      error: (err, _) => [
+                        SliverFillRemaining(
                           child: Center(
                             child: Text(
                               'Could not load album: $err',
@@ -260,10 +231,11 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                             ),
                           ),
                         ),
-                        data: (data) {
-                          final album = data.album;
-                          if (album == null) {
-                            return const SliverFillRemaining(
+                      ],
+                      data: (album) {
+                        if (album == null) {
+                          return const [
+                            SliverFillRemaining(
                               child: Center(
                                 child: Text(
                                   'Album not found',
@@ -272,740 +244,799 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                                   ),
                                 ),
                               ),
-                            );
+                            ),
+                          ];
+                        }
+
+                        final tracks = album.tracks ?? const <Track>[];
+                        final trackIds = tracks.map((t) => t.id).toSet();
+                        final discNumbers = tracks
+                            .map((t) => t.discNumber ?? 1)
+                            .toSet();
+                        final isMultiDisc = discNumbers.length > 1;
+                        final isRemote =
+                            album.sourceType == 'remote' ||
+                            album.source == 'qobuz';
+                        final totalMins = album.durationSec != null
+                            ? (album.durationSec! / 60).round()
+                            : null;
+                        final description = _stripHtml(album.description);
+                        final similarAsync = ref.watch(
+                          _similarAlbumsProvider((
+                            albumId: widget.albumId,
+                            mode: _similarMode,
+                          )),
+                        );
+                        final displayedSimilar =
+                            (similarAsync.value ?? const <Album>[])
+                                .where((s) => s.id != album.id)
+                                .take(6)
+                                .toList(growable: false);
+                        final loadingSimilar = similarAsync.isLoading;
+                        final showSimilarSection =
+                            displayedSimilar.isNotEmpty ||
+                            _similarMode != SimilarMode.personalized;
+
+                        // Flatten multi-disc headers + track indices into a
+                        // lightweight entry list so SliverList.builder only
+                        // builds visible rows.
+                        final rowEntries =
+                            <({int? discHeader, int? trackIndex})>[];
+                        int? lastDisc;
+                        for (var i = 0; i < tracks.length; i++) {
+                          final disc = tracks[i].discNumber ?? 1;
+                          if (isMultiDisc && disc != lastDisc) {
+                            lastDisc = disc;
+                            rowEntries.add((
+                              discHeader: disc,
+                              trackIndex: null,
+                            ));
                           }
+                          rowEntries.add((discHeader: null, trackIndex: i));
+                        }
 
-                          final tracks = album.tracks ?? const <Track>[];
-                          final isAlbumActive =
-                              currentTrackId != null &&
-                              tracks.any((t) => t.id == currentTrackId);
-                          final isAlbumPlaying = isAlbumActive && isPlayingNow;
-                          final discNumbers = tracks
-                              .map((t) => t.discNumber ?? 1)
-                              .toSet();
-                          final isMultiDisc = discNumbers.length > 1;
-                          final isRemote =
-                              album.sourceType == 'remote' ||
-                              album.source == 'qobuz';
-                          final totalMins = album.durationSec != null
-                              ? (album.durationSec! / 60).round()
-                              : null;
-                          final description = _stripHtml(album.description);
-                          final similarAlbums = data.similar
-                              .where((s) => s.id != album.id)
-                              .take(6)
-                              .toList(growable: false);
-
-                          final metadataColumn = Column(
-                            crossAxisAlignment: isWideHeader
-                                ? CrossAxisAlignment.start
-                                : CrossAxisAlignment.center,
-                            children: [
-                              if (album.genre != null &&
-                                  album.genre!.trim().isNotEmpty) ...[
-                                Text(
-                                  album.genre!.toUpperCase(),
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 1.4,
-                                    color: TacetColors.mutedForeground,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                              ],
+                        final metadataColumn = Column(
+                          crossAxisAlignment: isWideHeader
+                              ? CrossAxisAlignment.start
+                              : CrossAxisAlignment.center,
+                          children: [
+                            if (album.genre != null &&
+                                album.genre!.trim().isNotEmpty) ...[
                               Text(
-                                album.title,
-                                textAlign: isWideHeader
-                                    ? TextAlign.left
-                                    : TextAlign.center,
+                                album.genre!.toUpperCase(),
                                 style: const TextStyle(
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.6,
-                                  color: TacetColors.foreground,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 1.4,
+                                  color: TacetColors.mutedForeground,
                                 ),
                               ),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 4,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                alignment: isWideHeader
-                                    ? WrapAlignment.start
-                                    : WrapAlignment.center,
-                                children: [
-                                  InkWell(
-                                    onTap: () => context.push(
-                                      artistDetailPath(
-                                        album.artist,
-                                        from: album.title,
-                                      ),
-                                    ),
-                                    borderRadius: BorderRadius.circular(4),
-                                    child: Text(
+                              const SizedBox(height: 6),
+                            ],
+                            Text(
+                              album.title,
+                              textAlign: isWideHeader
+                                  ? TextAlign.left
+                                  : TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 26,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.6,
+                                color: TacetColors.foreground,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              alignment: isWideHeader
+                                  ? WrapAlignment.start
+                                  : WrapAlignment.center,
+                              children: [
+                                InkWell(
+                                  onTap: () => context.push(
+                                    artistDetailPath(
                                       album.artist,
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                        color: TacetColors.foreground,
-                                      ),
+                                      from: album.title,
                                     ),
                                   ),
-                                  if (album.year != null)
-                                    Text(
-                                      '· ${album.year}',
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        color: TacetColors.mutedForeground,
-                                      ),
+                                  borderRadius: BorderRadius.circular(4),
+                                  child: Text(
+                                    album.artist,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: TacetColors.foreground,
                                     ),
+                                  ),
+                                ),
+                                if (album.year != null)
                                   Text(
-                                    '· ${album.trackCount} ${album.trackCount == 1 ? 'track' : 'tracks'}',
+                                    '· ${album.year}',
                                     style: const TextStyle(
                                       fontSize: 13.5,
                                       color: TacetColors.mutedForeground,
                                     ),
                                   ),
-                                  if (totalMins != null && totalMins > 0)
-                                    Text(
-                                      '· $totalMins min',
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        color: TacetColors.mutedForeground,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              if ((album.label != null &&
-                                      album.label!.isNotEmpty) ||
-                                  (album.playCount != null &&
-                                      album.playCount! > 0)) ...[
-                                const SizedBox(height: 4),
-                                Wrap(
-                                  spacing: 6,
-                                  alignment: isWideHeader
-                                      ? WrapAlignment.start
-                                      : WrapAlignment.center,
-                                  children: [
-                                    if (album.label != null &&
-                                        album.label!.isNotEmpty)
-                                      Text(
-                                        '· ${album.label}',
-                                        style: const TextStyle(
-                                          fontSize: 12.5,
-                                          color: TacetColors.mutedForeground,
-                                        ),
-                                      ),
-                                    if (album.playCount != null &&
-                                        album.playCount! > 0)
-                                      Text(
-                                        '· ${album.playCount} ${album.playCount == 1 ? 'play' : 'plays'}',
-                                        style: const TextStyle(
-                                          fontSize: 12.5,
-                                          color: TacetColors.mutedForeground,
-                                        ),
-                                      ),
-                                  ],
+                                Text(
+                                  '· ${album.trackCount} ${album.trackCount == 1 ? 'track' : 'tracks'}',
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    color: TacetColors.mutedForeground,
+                                  ),
                                 ),
+                                if (totalMins != null && totalMins > 0)
+                                  Text(
+                                    '· $totalMins min',
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      color: TacetColors.mutedForeground,
+                                    ),
+                                  ),
                               ],
-                              const SizedBox(height: 20),
+                            ),
+                            if ((album.label != null &&
+                                    album.label!.isNotEmpty) ||
+                                (album.playCount != null &&
+                                    album.playCount! > 0)) ...[
+                              const SizedBox(height: 4),
                               Wrap(
-                                spacing: 10,
-                                runSpacing: 10,
+                                spacing: 6,
                                 alignment: isWideHeader
                                     ? WrapAlignment.start
                                     : WrapAlignment.center,
                                 children: [
-                                  TacetButton.primary(
-                                    label: isAlbumPlaying ? 'Pause' : 'Play',
-                                    leadingIcon: isAlbumPlaying
-                                        ? LucideIcons.pause
-                                        : LucideIcons.play,
-                                    pill: true,
-                                    onPressed: () {
-                                      if (isAlbumActive) {
-                                        notifier.transport(
-                                          isAlbumPlaying
-                                              ? TransportAction.pause
-                                              : TransportAction.play,
-                                        );
-                                      } else {
-                                        notifier.playSource(
-                                          AlbumQueueSource(album.id),
-                                        );
-                                      }
-                                    },
-                                  ),
-                                  TacetButton.secondary(
-                                    label: 'Play Next',
-                                    leadingIcon: LucideIcons.listStart,
-                                    pill: true,
-                                    onPressed: () => notifier.addSource(
-                                      AlbumQueueSource(album.id),
-                                      position: QueuePosition.next,
-                                    ),
-                                  ),
-                                  TacetButton.secondary(
-                                    label: 'Queue',
-                                    leadingIcon: LucideIcons.listPlus,
-                                    pill: true,
-                                    onPressed: () => notifier.addSource(
-                                      AlbumQueueSource(album.id),
-                                      position: QueuePosition.end,
-                                    ),
-                                  ),
-                                  TacetRadioButton(
-                                    kind: RadioSeedKind.album,
-                                    seedId: album.id,
-                                    fallbackLabel: album.title,
-                                  ),
-                                ],
-                              ),
-                              if (album.awards != null &&
-                                  album.awards!.isNotEmpty) ...[
-                                const SizedBox(height: 12),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 6,
-                                  alignment: isWideHeader
-                                      ? WrapAlignment.start
-                                      : WrapAlignment.center,
-                                  children: [
-                                    for (final award in album.awards!.take(2))
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: TacetColors.sky.withValues(
-                                            alpha: 0.1,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            999,
-                                          ),
-                                          border: Border.all(
-                                            color: TacetColors.sky.withValues(
-                                              alpha: 0.25,
-                                            ),
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            const Icon(
-                                              LucideIcons.award,
-                                              size: 12,
-                                              color: TacetColors.sky,
-                                            ),
-                                            const SizedBox(width: 5),
-                                            Text(
-                                              award,
-                                              style: const TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w500,
-                                                color: TacetColors.sky,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ],
-                              if (isRemote && album.externalId != null) ...[
-                                const SizedBox(height: 12),
-                                _GlassPillButton(
-                                  icon: album.inLibrary == true
-                                      ? LucideIcons.check
-                                      : LucideIcons.plus,
-                                  label: album.inLibrary == true
-                                      ? 'In Library'
-                                      : 'Add to Library',
-                                  tintColor: album.inLibrary == true
-                                      ? TacetColors.emerald
-                                      : null,
-                                  onTap: _togglingLibrary
-                                      ? null
-                                      : () => _toggleRemoteLibrary(album),
-                                ),
-                              ],
-                            ],
-                          );
-
-                          final trackWidgets = <Widget>[];
-                          int? lastDisc;
-                          for (var i = 0; i < tracks.length; i++) {
-                            final track = tracks[i];
-                            final disc = track.discNumber ?? 1;
-                            if (isMultiDisc && disc != lastDisc) {
-                              lastDisc = disc;
-                              trackWidgets.add(
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    6,
-                                    16,
-                                    6,
-                                    6,
-                                  ),
-                                  child: Text(
-                                    'DISC $disc',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: 0.9,
-                                      color: TacetColors.subtleForeground,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }
-                            final isCurrent = track.id == currentTrackId;
-                            trackWidgets.add(
-                              ListTile(
-                                contentPadding: const EdgeInsets.only(
-                                  left: 6,
-                                  right: 0,
-                                ),
-                                selected: isCurrent,
-                                selectedTileColor: TacetColors.navActive,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(
-                                    TacetRadius.md,
-                                  ),
-                                ),
-                                leading: SizedBox(
-                                  width: 28,
-                                  child: isCurrent
-                                      ? Center(
-                                          child: isPlayingNow
-                                              ? const PlayingBars()
-                                              : const Icon(
-                                                  LucideIcons.volume2,
-                                                  size: 15,
-                                                  color: TacetColors.emerald,
-                                                ),
-                                        )
-                                      : Text(
-                                          '${track.trackNumber ?? (i + 1)}',
-                                          textAlign: TextAlign.right,
-                                          style: const TextStyle(
-                                            fontSize: 13,
-                                            color: TacetColors.subtleForeground,
-                                          ),
-                                        ),
-                                ),
-                                title: Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        track.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: isCurrent
-                                              ? FontWeight.w600
-                                              : FontWeight.w500,
-                                          color: isCurrent
-                                              ? TacetColors.primary
-                                              : TacetColors.foreground,
-                                        ),
-                                      ),
-                                    ),
-                                    if (track.explicit == true) ...[
-                                      const SizedBox(width: 6),
-                                      const ExplicitBadge(),
-                                    ],
-                                  ],
-                                ),
-                                subtitle: track.artist != album.artist
-                                    ? GestureDetector(
-                                        onTap: () => context.push(
-                                          artistDetailPath(
-                                            track.artist,
-                                            from: album.title,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          track.artist,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 12.5,
-                                            color: TacetColors.mutedForeground,
-                                          ),
-                                        ),
-                                      )
-                                    : null,
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
+                                  if (album.label != null &&
+                                      album.label!.isNotEmpty)
                                     Text(
-                                      formatDuration(track.durationSec),
+                                      '· ${album.label}',
                                       style: const TextStyle(
                                         fontSize: 12.5,
-                                        color: TacetColors.subtleForeground,
-                                      ),
-                                    ),
-                                    PopupMenuButton<String>(
-                                      icon: const Icon(
-                                        LucideIcons.ellipsisVertical,
-                                        size: 16,
                                         color: TacetColors.mutedForeground,
                                       ),
-                                      color: TacetColors.popover,
-                                      onSelected: (action) {
-                                        switch (action) {
-                                          case 'play':
-                                            notifier.playSource(
-                                              AlbumQueueSource(album.id),
-                                              startIndex: i,
-                                            );
-                                          case 'radio':
-                                            triggerRadioStation(
-                                              ref,
-                                              kind: RadioSeedKind.track,
-                                              id: track.id,
-                                              fallbackLabel: track.title,
-                                            );
-                                          case 'next':
-                                            notifier.addSource(
-                                              TracksQueueSource([track.id]),
-                                              position: QueuePosition.next,
-                                            );
-                                          case 'end':
-                                            notifier.addSource(
-                                              TracksQueueSource([track.id]),
-                                              position: QueuePosition.end,
-                                            );
-                                          case 'add':
-                                            _addRemoteTrack(track);
+                                    ),
+                                  if (album.playCount != null &&
+                                      album.playCount! > 0)
+                                    Text(
+                                      '· ${album.playCount} ${album.playCount == 1 ? 'play' : 'plays'}',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: TacetColors.mutedForeground,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                            const SizedBox(height: 20),
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 10,
+                              alignment: isWideHeader
+                                  ? WrapAlignment.start
+                                  : WrapAlignment.center,
+                              children: [
+                                Consumer(
+                                  builder: (context, ref, _) {
+                                    final albumPlay = ref.watch(
+                                      tacetSessionProvider.select((s) {
+                                        final id =
+                                            s.activeZone?.currentTrack?.id;
+                                        final active =
+                                            id != null && trackIds.contains(id);
+                                        return (
+                                          active: active,
+                                          playing:
+                                              active &&
+                                              s.activeZone?.state ==
+                                                  PlaybackState.playing,
+                                        );
+                                      }),
+                                    );
+                                    return TacetButton.primary(
+                                      label: albumPlay.playing
+                                          ? 'Pause'
+                                          : 'Play',
+                                      leadingIcon: albumPlay.playing
+                                          ? LucideIcons.pause
+                                          : LucideIcons.play,
+                                      pill: true,
+                                      onPressed: () {
+                                        if (albumPlay.active) {
+                                          notifier.transport(
+                                            albumPlay.playing
+                                                ? TransportAction.pause
+                                                : TransportAction.play,
+                                          );
+                                        } else {
+                                          notifier.playSource(
+                                            AlbumQueueSource(album.id),
+                                          );
                                         }
                                       },
-                                      itemBuilder: (_) => [
-                                        const PopupMenuItem(
-                                          value: 'play',
-                                          child: Text('Play from here'),
-                                        ),
-                                        const PopupMenuItem(
-                                          value: 'radio',
-                                          child: Text('Start Track Radio'),
-                                        ),
-                                        const PopupMenuItem(
-                                          value: 'next',
-                                          child: Text('Play Next'),
-                                        ),
-                                        const PopupMenuItem(
-                                          value: 'end',
-                                          child: Text('Append to Queue'),
-                                        ),
-                                        if (isRemote &&
-                                            track.externalId != null)
-                                          const PopupMenuItem(
-                                            value: 'add',
-                                            child: Text('Add Track to Library'),
-                                          ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                                onTap: () => notifier.playSource(
-                                  AlbumQueueSource(album.id),
-                                  startIndex: i,
-                                ),
-                              ),
-                            );
-                          }
-
-                          return SliverPadding(
-                            padding: EdgeInsets.fromLTRB(
-                              hPad,
-                              20,
-                              hPad,
-                              isTablet ? 40 : 104,
-                            ),
-                            sliver: SliverList(
-                              delegate: SliverChildListDelegate([
-                                if (isWideHeader)
-                                  Row(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      _HeroArtwork(
-                                        artworkUrl: album.artworkUrl,
-                                      ),
-                                      const SizedBox(width: 24),
-                                      Expanded(child: metadataColumn),
-                                    ],
-                                  )
-                                else
-                                  Column(
-                                    children: [
-                                      _HeroArtwork(
-                                        artworkUrl: album.artworkUrl,
-                                      ),
-                                      const SizedBox(height: 18),
-                                      metadataColumn,
-                                    ],
-                                  ),
-                                if (description != null) ...[
-                                  const SizedBox(height: 20),
-                                  EditorialNote(
-                                    text: description,
-                                    title: album.title,
-                                    subtitle: album.artist,
-                                  ),
-                                ],
-                                if (album.versions != null &&
-                                    album.versions!.length > 1) ...[
-                                  const SizedBox(height: 20),
-                                  Row(
-                                    children: [
-                                      Text(
-                                        'Versions (${album.versions!.length})',
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: TacetColors.mutedForeground,
-                                        ),
-                                      ),
-                                      const Spacer(),
-                                      if (album.versions!.any(
-                                        (v) => v.id == album.id && !v.isPrimary,
-                                      ))
-                                        TextButton(
-                                          onPressed: _savingPrimary
-                                              ? null
-                                              : () => _makePrimary(album),
-                                          child: Text(
-                                            _savingPrimary
-                                                ? 'Saving…'
-                                                : 'Make Primary',
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: [
-                                      for (final v in album.versions!)
-                                        ChoiceChip(
-                                          label: Text(
-                                            '${v.provider == 'qobuz' ? 'Qobuz' : 'Local'}'
-                                            '${v.primaryFormat != null ? ' · ${v.primaryFormat!.toUpperCase()}' : ''}'
-                                            ' · ${v.trackCount}t'
-                                            '${v.isPrimary ? ' · Primary' : ''}',
-                                          ),
-                                          selected: v.id == album.id,
-                                          onSelected: v.id == album.id
-                                              ? null
-                                              : (_) => context.pushReplacement(
-                                                  albumDetailPath(
-                                                    v.id,
-                                                    from: widget.backLabel,
-                                                  ),
-                                                ),
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                                const SizedBox(height: 20),
-                                const Divider(height: 1),
-                                ...trackWidgets,
-                                if ((album.releaseDate != null &&
-                                        album.releaseDate!.isNotEmpty) ||
-                                    (album.copyright != null &&
-                                        album.copyright!.isNotEmpty) ||
-                                    (album.bookletUrl != null &&
-                                        album.bookletUrl!.isNotEmpty) ||
-                                    (album.credits != null &&
-                                        album.credits!.isNotEmpty)) ...[
-                                  const SizedBox(height: 20),
-                                  const Divider(height: 1),
-                                  const SizedBox(height: 14),
-                                  if (album.releaseDate != null &&
-                                      album.releaseDate!.isNotEmpty)
-                                    Text(
-                                      [
-                                        album.releaseDate!,
-                                        if (album.label != null &&
-                                            album.label!.isNotEmpty)
-                                          album.label!,
-                                      ].join(' · '),
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: TacetColors.mutedForeground,
-                                      ),
-                                    ),
-                                  if (album.copyright != null &&
-                                      album.copyright!.isNotEmpty) ...[
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      album.copyright!,
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        color: TacetColors.subtleForeground,
-                                      ),
-                                    ),
-                                  ],
-                                  if ((album.credits != null &&
-                                          album.credits!.isNotEmpty) ||
-                                      (album.bookletUrl != null &&
-                                          album.bookletUrl!.isNotEmpty)) ...[
-                                    const SizedBox(height: 12),
-                                    Wrap(
-                                      spacing: 10,
-                                      runSpacing: 8,
-                                      children: [
-                                        if (album.credits != null &&
-                                            album.credits!.isNotEmpty)
-                                          TacetButton.secondary(
-                                            label: 'Credits',
-                                            leadingIcon: LucideIcons.users,
-                                            pill: true,
-                                            onPressed: () => _showCreditsSheet(
-                                              context,
-                                              album,
-                                            ),
-                                          ),
-                                        if (album.bookletUrl != null &&
-                                            album.bookletUrl!.isNotEmpty)
-                                          TacetButton.secondary(
-                                            label: 'Digital Booklet',
-                                            leadingIcon: LucideIcons.fileText,
-                                            pill: true,
-                                            onPressed: () {
-                                              final uri = Uri.tryParse(
-                                                album.bookletUrl!,
-                                              );
-                                              if (uri != null) {
-                                                launchUrl(
-                                                  uri,
-                                                  mode: LaunchMode
-                                                      .externalApplication,
-                                                );
-                                              }
-                                            },
-                                          ),
-                                      ],
-                                    ),
-                                  ],
-                                ],
-                                Builder(
-                                  builder: (context) {
-                                    final modeAsync =
-                                        _similarMode == SimilarMode.personalized
-                                        ? null
-                                        : ref.watch(
-                                            _similarAlbumsProvider((
-                                              albumId: widget.albumId,
-                                              mode: _similarMode,
-                                            )),
-                                          );
-                                    final displayedSimilar =
-                                        _similarMode == SimilarMode.personalized
-                                        ? similarAlbums
-                                        : (modeAsync?.value ?? const <Album>[]);
-                                    final loadingSimilar =
-                                        modeAsync?.isLoading ?? false;
-                                    final showSection =
-                                        similarAlbums.isNotEmpty ||
-                                        _similarMode !=
-                                            SimilarMode.personalized;
-                                    if (!showSection) {
-                                      return const SizedBox.shrink();
-                                    }
-                                    return Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        const SizedBox(height: 32),
-                                        SectionHeader(
-                                          title: 'Similar Albums',
-                                          trailing: SimilarModeSelect(
-                                            value: _similarMode,
-                                            onChanged: (m) => setState(
-                                              () => _similarMode = m,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 14),
-                                        if (loadingSimilar)
-                                          const Padding(
-                                            padding: EdgeInsets.symmetric(
-                                              vertical: 24,
-                                            ),
-                                            child: Center(
-                                              child: SizedBox(
-                                                width: 20,
-                                                height: 20,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                      strokeWidth: 2,
-                                                    ),
-                                              ),
-                                            ),
-                                          )
-                                        else if (displayedSimilar.isEmpty)
-                                          const Padding(
-                                            padding: EdgeInsets.symmetric(
-                                              vertical: 16,
-                                            ),
-                                            child: Text(
-                                              'No similar albums for this source.',
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                color:
-                                                    TacetColors.mutedForeground,
-                                              ),
-                                            ),
-                                          )
-                                        else
-                                          GridView.builder(
-                                            shrinkWrap: true,
-                                            physics:
-                                                const NeverScrollableScrollPhysics(),
-                                            itemCount: displayedSimilar.length,
-                                            gridDelegate:
-                                                SliverGridDelegateWithFixedCrossAxisCount(
-                                                  crossAxisCount: gridCols,
-                                                  mainAxisSpacing: 16,
-                                                  crossAxisSpacing: 14,
-                                                  childAspectRatio: 0.74,
-                                                ),
-                                            itemBuilder: (context, index) {
-                                              final sim =
-                                                  displayedSimilar[index];
-                                              return AlbumCard(
-                                                album: sim,
-                                                onTap: () => context.push(
-                                                  albumDetailPath(
-                                                    sim.id,
-                                                    from: album.title,
-                                                  ),
-                                                ),
-                                              );
-                                            },
-                                          ),
-                                      ],
                                     );
                                   },
                                 ),
-                              ]),
+                                TacetButton.secondary(
+                                  label: 'Play Next',
+                                  leadingIcon: LucideIcons.listStart,
+                                  pill: true,
+                                  onPressed: () => notifier.addSource(
+                                    AlbumQueueSource(album.id),
+                                    position: QueuePosition.next,
+                                  ),
+                                ),
+                                TacetButton.secondary(
+                                  label: 'Queue',
+                                  leadingIcon: LucideIcons.listPlus,
+                                  pill: true,
+                                  onPressed: () => notifier.addSource(
+                                    AlbumQueueSource(album.id),
+                                    position: QueuePosition.end,
+                                  ),
+                                ),
+                                TacetRadioButton(
+                                  kind: RadioSeedKind.album,
+                                  seedId: album.id,
+                                  fallbackLabel: album.title,
+                                ),
+                              ],
                             ),
-                          );
-                        },
-                      ),
-                    ],
+                            if (album.awards != null &&
+                                album.awards!.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                alignment: isWideHeader
+                                    ? WrapAlignment.start
+                                    : WrapAlignment.center,
+                                children: [
+                                  for (final award in album.awards!.take(2))
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: TacetColors.sky.withValues(
+                                          alpha: 0.1,
+                                        ),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                        border: Border.all(
+                                          color: TacetColors.sky.withValues(
+                                            alpha: 0.25,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            LucideIcons.award,
+                                            size: 12,
+                                            color: TacetColors.sky,
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            award,
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w500,
+                                              color: TacetColors.sky,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                            if (isRemote && album.externalId != null) ...[
+                              const SizedBox(height: 12),
+                              _GlassPillButton(
+                                icon: album.inLibrary == true
+                                    ? LucideIcons.check
+                                    : LucideIcons.plus,
+                                label: album.inLibrary == true
+                                    ? 'In Library'
+                                    : 'Add to Library',
+                                tintColor: album.inLibrary == true
+                                    ? TacetColors.emerald
+                                    : null,
+                                onTap: _togglingLibrary
+                                    ? null
+                                    : () => _toggleRemoteLibrary(album),
+                              ),
+                            ],
+                          ],
+                        );
+
+                        return [
+                          SliverPadding(
+                            padding: EdgeInsets.fromLTRB(hPad, 20, hPad, 0),
+                            sliver: SliverToBoxAdapter(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (isWideHeader)
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        _HeroArtwork(
+                                          artworkUrl: album.artworkUrl,
+                                        ),
+                                        const SizedBox(width: 24),
+                                        Expanded(child: metadataColumn),
+                                      ],
+                                    )
+                                  else
+                                    Column(
+                                      children: [
+                                        _HeroArtwork(
+                                          artworkUrl: album.artworkUrl,
+                                        ),
+                                        const SizedBox(height: 18),
+                                        metadataColumn,
+                                      ],
+                                    ),
+                                  if (description != null) ...[
+                                    const SizedBox(height: 20),
+                                    EditorialNote(
+                                      text: description,
+                                      title: album.title,
+                                      subtitle: album.artist,
+                                    ),
+                                  ],
+                                  if (album.versions != null &&
+                                      album.versions!.length > 1) ...[
+                                    const SizedBox(height: 20),
+                                    Row(
+                                      children: [
+                                        Text(
+                                          'Versions (${album.versions!.length})',
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            color: TacetColors.mutedForeground,
+                                          ),
+                                        ),
+                                        const Spacer(),
+                                        if (album.versions!.any(
+                                          (v) =>
+                                              v.id == album.id && !v.isPrimary,
+                                        ))
+                                          TextButton(
+                                            onPressed: _savingPrimary
+                                                ? null
+                                                : () => _makePrimary(album),
+                                            child: Text(
+                                              _savingPrimary
+                                                  ? 'Saving…'
+                                                  : 'Make Primary',
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        for (final v in album.versions!)
+                                          ChoiceChip(
+                                            label: Text(
+                                              '${v.provider == 'qobuz' ? 'Qobuz' : 'Local'}'
+                                              '${v.primaryFormat != null ? ' · ${v.primaryFormat!.toUpperCase()}' : ''}'
+                                              ' · ${v.trackCount}t'
+                                              '${v.isPrimary ? ' · Primary' : ''}',
+                                            ),
+                                            selected: v.id == album.id,
+                                            onSelected: v.id == album.id
+                                                ? null
+                                                : (_) =>
+                                                      context.pushReplacement(
+                                                        albumDetailPath(
+                                                          v.id,
+                                                          from:
+                                                              widget.backLabel,
+                                                        ),
+                                                      ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                  const SizedBox(height: 20),
+                                  const Divider(height: 1),
+                                ],
+                              ),
+                            ),
+                          ),
+                          // Lazily build only visible track rows & disc headers.
+                          SliverPadding(
+                            padding: EdgeInsets.symmetric(horizontal: hPad),
+                            sliver: SliverList.builder(
+                              itemCount: rowEntries.length,
+                              itemBuilder: (context, entryIndex) {
+                                final entry = rowEntries[entryIndex];
+                                if (entry.discHeader != null) {
+                                  return Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      6,
+                                      16,
+                                      6,
+                                      6,
+                                    ),
+                                    child: Text(
+                                      'DISC ${entry.discHeader}',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: 0.9,
+                                        color: TacetColors.subtleForeground,
+                                      ),
+                                    ),
+                                  );
+                                }
+                                final trackIdx = entry.trackIndex!;
+                                final track = tracks[trackIdx];
+                                return _AlbumTrackRow(
+                                  album: album,
+                                  track: track,
+                                  trackIndex: trackIdx,
+                                  isRemote: isRemote,
+                                  onAddRemoteTrack: _addRemoteTrack,
+                                );
+                              },
+                            ),
+                          ),
+                          if ((album.releaseDate != null &&
+                                  album.releaseDate!.isNotEmpty) ||
+                              (album.copyright != null &&
+                                  album.copyright!.isNotEmpty) ||
+                              (album.bookletUrl != null &&
+                                  album.bookletUrl!.isNotEmpty) ||
+                              (album.credits != null &&
+                                  album.credits!.isNotEmpty))
+                            SliverPadding(
+                              padding: EdgeInsets.symmetric(horizontal: hPad),
+                              sliver: SliverToBoxAdapter(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const SizedBox(height: 20),
+                                    const Divider(height: 1),
+                                    const SizedBox(height: 14),
+                                    if (album.releaseDate != null &&
+                                        album.releaseDate!.isNotEmpty)
+                                      Text(
+                                        [
+                                          album.releaseDate!,
+                                          if (album.label != null &&
+                                              album.label!.isNotEmpty)
+                                            album.label!,
+                                        ].join(' · '),
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: TacetColors.mutedForeground,
+                                        ),
+                                      ),
+                                    if (album.copyright != null &&
+                                        album.copyright!.isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        album.copyright!,
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          color: TacetColors.subtleForeground,
+                                        ),
+                                      ),
+                                    ],
+                                    if ((album.credits != null &&
+                                            album.credits!.isNotEmpty) ||
+                                        (album.bookletUrl != null &&
+                                            album.bookletUrl!.isNotEmpty)) ...[
+                                      const SizedBox(height: 12),
+                                      Wrap(
+                                        spacing: 10,
+                                        runSpacing: 8,
+                                        children: [
+                                          if (album.credits != null &&
+                                              album.credits!.isNotEmpty)
+                                            TacetButton.secondary(
+                                              label: 'Credits',
+                                              leadingIcon: LucideIcons.users,
+                                              pill: true,
+                                              onPressed: () =>
+                                                  _showCreditsSheet(
+                                                    context,
+                                                    album,
+                                                  ),
+                                            ),
+                                          if (album.bookletUrl != null &&
+                                              album.bookletUrl!.isNotEmpty)
+                                            TacetButton.secondary(
+                                              label: 'Digital Booklet',
+                                              leadingIcon: LucideIcons.fileText,
+                                              pill: true,
+                                              onPressed: () {
+                                                final uri = Uri.tryParse(
+                                                  album.bookletUrl!,
+                                                );
+                                                if (uri != null) {
+                                                  launchUrl(
+                                                    uri,
+                                                    mode: LaunchMode
+                                                        .externalApplication,
+                                                  );
+                                                }
+                                              },
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          if (showSimilarSection) ...[
+                            SliverPadding(
+                              padding: EdgeInsets.fromLTRB(hPad, 32, hPad, 14),
+                              sliver: SliverToBoxAdapter(
+                                child: SectionHeader(
+                                  title: 'Similar Albums',
+                                  trailing: SimilarModeSelect(
+                                    value: _similarMode,
+                                    onChanged: (m) =>
+                                        setState(() => _similarMode = m),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (loadingSimilar)
+                              SliverPadding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: hPad,
+                                  vertical: 24,
+                                ),
+                                sliver: const SliverToBoxAdapter(
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else if (displayedSimilar.isEmpty)
+                              SliverPadding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: hPad,
+                                  vertical: 16,
+                                ),
+                                sliver: const SliverToBoxAdapter(
+                                  child: Text(
+                                    'No similar albums for this source.',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: TacetColors.mutedForeground,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else
+                              SliverPadding(
+                                padding: EdgeInsets.symmetric(horizontal: hPad),
+                                sliver: SliverGrid(
+                                  gridDelegate:
+                                      SliverGridDelegateWithFixedCrossAxisCount(
+                                        crossAxisCount: gridCols,
+                                        mainAxisSpacing: 16,
+                                        crossAxisSpacing: 14,
+                                        childAspectRatio: 0.74,
+                                      ),
+                                  delegate: SliverChildBuilderDelegate((
+                                    context,
+                                    index,
+                                  ) {
+                                    final sim = displayedSimilar[index];
+                                    return AlbumCard(
+                                      album: sim,
+                                      onTap: () => context.push(
+                                        albumDetailPath(
+                                          sim.id,
+                                          from: album.title,
+                                        ),
+                                      ),
+                                    );
+                                  }, childCount: displayedSimilar.length),
+                                ),
+                              ),
+                          ],
+                          SliverToBoxAdapter(
+                            child: SizedBox(height: isTablet ? 40 : 104),
+                          ),
+                        ];
+                      },
+                    ),
                   ),
                 ),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _AlbumTrackRow extends ConsumerWidget {
+  const _AlbumTrackRow({
+    required this.album,
+    required this.track,
+    required this.trackIndex,
+    required this.isRemote,
+    required this.onAddRemoteTrack,
+  });
+
+  final Album album;
+  final Track track;
+  final int trackIndex;
+  final bool isRemote;
+  final Future<void> Function(Track track) onAddRemoteTrack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rowState = ref.watch(
+      tacetSessionProvider.select((s) {
+        final isCurrent = s.activeZone?.currentTrack?.id == track.id;
+        return (
+          isCurrent: isCurrent,
+          isPlaying: isCurrent && s.activeZone?.state == PlaybackState.playing,
+        );
+      }),
+    );
+    final notifier = ref.read(tacetSessionProvider.notifier);
+
+    return ListTile(
+      contentPadding: const EdgeInsets.only(left: 6, right: 0),
+      selected: rowState.isCurrent,
+      selectedTileColor: TacetColors.navActive,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(TacetRadius.md),
+      ),
+      leading: SizedBox(
+        width: 28,
+        child: rowState.isCurrent
+            ? Center(
+                child: rowState.isPlaying
+                    ? const PlayingBars()
+                    : const Icon(
+                        LucideIcons.volume2,
+                        size: 15,
+                        color: TacetColors.emerald,
+                      ),
+              )
+            : Text(
+                '${track.trackNumber ?? (trackIndex + 1)}',
+                textAlign: TextAlign.right,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: TacetColors.subtleForeground,
+                ),
+              ),
+      ),
+      title: Row(
+        children: [
+          Flexible(
+            child: Text(
+              track.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: rowState.isCurrent
+                    ? FontWeight.w600
+                    : FontWeight.w500,
+                color: rowState.isCurrent
+                    ? TacetColors.primary
+                    : TacetColors.foreground,
+              ),
+            ),
+          ),
+          if (track.explicit == true) ...[
+            const SizedBox(width: 6),
+            const ExplicitBadge(),
+          ],
+        ],
+      ),
+      subtitle: track.artist != album.artist
+          ? GestureDetector(
+              onTap: () => context.push(
+                artistDetailPath(track.artist, from: album.title),
+              ),
+              child: Text(
+                track.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: TacetColors.mutedForeground,
+                ),
+              ),
+            )
+          : null,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            formatDuration(track.durationSec),
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: TacetColors.subtleForeground,
+            ),
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(
+              LucideIcons.ellipsisVertical,
+              size: 16,
+              color: TacetColors.mutedForeground,
+            ),
+            color: TacetColors.popover,
+            onSelected: (action) {
+              switch (action) {
+                case 'play':
+                  notifier.playSource(
+                    AlbumQueueSource(album.id),
+                    startIndex: trackIndex,
+                  );
+                case 'radio':
+                  triggerRadioStation(
+                    ref,
+                    kind: RadioSeedKind.track,
+                    id: track.id,
+                    fallbackLabel: track.title,
+                  );
+                case 'next':
+                  notifier.addSource(
+                    TracksQueueSource([track.id]),
+                    position: QueuePosition.next,
+                  );
+                case 'end':
+                  notifier.addSource(
+                    TracksQueueSource([track.id]),
+                    position: QueuePosition.end,
+                  );
+                case 'add':
+                  onAddRemoteTrack(track);
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'play', child: Text('Play from here')),
+              const PopupMenuItem(
+                value: 'radio',
+                child: Text('Start Track Radio'),
+              ),
+              const PopupMenuItem(value: 'next', child: Text('Play Next')),
+              const PopupMenuItem(value: 'end', child: Text('Append to Queue')),
+              if (isRemote && track.externalId != null)
+                const PopupMenuItem(
+                  value: 'add',
+                  child: Text('Add Track to Library'),
+                ),
+            ],
+          ),
+        ],
+      ),
+      onTap: () => notifier.playSource(
+        AlbumQueueSource(album.id),
+        startIndex: trackIndex,
       ),
     );
   }
@@ -1029,11 +1060,14 @@ class _HeroArtwork extends StatelessWidget {
           ),
         ],
       ),
+      // Reuse the ?w=400 bucket already cached from Home / Albums cards so
+      // opening an album renders the hero cover immediately on frame 0 without
+      // a 1000px network fetch or GPU decode stall mid-transition.
       child: AlbumArt(
         artworkUrl: artworkUrl,
         size: 208,
         borderRadius: TacetRadius.xl,
-        highRes: true,
+        highRes: false,
       ),
     );
   }
