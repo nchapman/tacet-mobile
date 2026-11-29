@@ -128,23 +128,24 @@ class _TacetShellState extends ConsumerState<TacetShell> {
               intensity: ambientIntensity,
             ),
             widget.navigationShell,
+            if (shellState.hasTrack)
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: MobileMiniPlayer(),
+              ),
             TacetToaster(
-              bottomOffset: 12,
+              bottomOffset: shellState.hasTrack ? 76 : 12,
               error: shellState.lastError,
               onDismissError: () =>
                   ref.read(tacetSessionProvider.notifier).clearError(),
             ),
           ],
         ),
-        bottomNavigationBar: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (shellState.hasTrack) const MobileMiniPlayer(),
-            MobileBottomNav(
-              activeSection: _activeSection,
-              onSelectSection: _selectSection,
-            ),
-          ],
+        bottomNavigationBar: MobileBottomNav(
+          activeSection: _activeSection,
+          onSelectSection: _selectSection,
         ),
       );
     }
