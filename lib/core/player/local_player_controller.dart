@@ -157,6 +157,21 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
 
     ref.onDispose(_teardown);
 
+    // If the local player finishes connecting before the main SSE snapshot
+    // arrives, wait until connected==true before deciding whether a saved
+    // remote zone is offline and should fall back to this device.
+    ref.listen<bool>(tacetSessionProvider.select((s) => s.connected), (
+      prev,
+      next,
+    ) {
+      if (next &&
+          state.status == LocalPlayerStatus.connected &&
+          state.zoneId != null &&
+          ref.read(tacetSessionProvider).activeZone == null) {
+        ref.read(tacetSessionProvider.notifier).selectZone(state.zoneId!);
+      }
+    });
+
     if (client != null && enabled) {
       Future.microtask(() {
         if (!ref.mounted) return;
@@ -244,6 +259,11 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
     await _prefs.remove(kMobilePlayerTokenPrefKey);
     _token = null;
     if (!ref.mounted) return;
+
+    if (zoneId != null &&
+        ref.read(tacetSessionProvider).selectedZoneId == zoneId) {
+      unawaited(ref.read(tacetSessionProvider.notifier).clearSelectedZone());
+    }
 
     state = state.copyWith(
       enabled: false,
@@ -399,7 +419,14 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
           status: LocalPlayerStatus.connected,
           clearError: true,
         );
-        if (_pendingSelectAfterConnect) {
+        // Always default to THIS device when no explicit zone is saved or when
+        // the server snapshot confirms the saved zone is offline — never fall
+        // back to an arbitrary network speaker in another room.
+        final session = ref.read(tacetSessionProvider);
+        final hasNoSelection = session.selectedZoneId == null;
+        final savedZoneOffline =
+            session.connected && session.activeZone == null;
+        if (_pendingSelectAfterConnect || hasNoSelection || savedZoneOffline) {
           _pendingSelectAfterConnect = false;
           ref.read(tacetSessionProvider.notifier).selectZone(zoneId);
         }

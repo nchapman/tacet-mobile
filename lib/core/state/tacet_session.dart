@@ -35,19 +35,19 @@ class TacetSessionState {
   final String? lastError;
 
   ZoneSnapshot? get activeZone {
-    if (zones.isEmpty) return null;
-    if (selectedZoneId != null) {
-      for (final z in zones) {
-        if (z.zoneId == selectedZoneId) return z;
-      }
+    final targetId = selectedZoneId;
+    if (zones.isEmpty || targetId == null) return null;
+    for (final z in zones) {
+      if (z.zoneId == targetId) return z;
     }
-    return zones.first;
+    return null;
   }
 
   TacetSessionState copyWith({
     bool? connected,
     List<ZoneSnapshot>? zones,
     String? selectedZoneId,
+    bool clearSelectedZone = false,
     TacetSettings? settings,
     QobuzStatus? qobuzStatus,
     LibraryStatus? libraryStatus,
@@ -62,7 +62,9 @@ class TacetSessionState {
     return TacetSessionState(
       connected: connected ?? this.connected,
       zones: zones ?? this.zones,
-      selectedZoneId: selectedZoneId ?? this.selectedZoneId,
+      selectedZoneId: clearSelectedZone
+          ? null
+          : (selectedZoneId ?? this.selectedZoneId),
       settings: settings ?? this.settings,
       qobuzStatus: qobuzStatus ?? this.qobuzStatus,
       libraryStatus: libraryStatus ?? this.libraryStatus,
@@ -124,7 +126,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
             sonicStatus: snap.sonic,
             enrichmentStatus: snap.enrichment,
             recommendStatus: snap.recommendations,
-            selectedZoneId: _resolveSelectedZone(
+            selectedZoneId: resolveSelectedZone(
               snap.zones,
               state.selectedZoneId,
             ),
@@ -188,7 +190,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
         onZonesUpdated: (zones) {
           state = state.copyWith(
             zones: zones,
-            selectedZoneId: _resolveSelectedZone(zones, state.selectedZoneId),
+            selectedZoneId: resolveSelectedZone(zones, state.selectedZoneId),
           );
         },
         onSettingsUpdated: (settings) {
@@ -259,12 +261,15 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     }
   }
 
-  String? _resolveSelectedZone(List<ZoneSnapshot> zones, String? current) {
-    if (zones.isEmpty) return current;
-    if (current != null && zones.any((z) => z.zoneId == current)) {
-      return current;
-    }
-    return zones.first.zoneId;
+  /// Preserves the user's selected zone ID across snapshot/zone updates and
+  /// NEVER falls back to an arbitrary network renderer (`zones.first`).
+  /// Local on-device playback is auto-selected by [LocalPlayerNotifier] once
+  /// registered when no active zone is selected.
+  static String? resolveSelectedZone(
+    List<ZoneSnapshot> zones,
+    String? current,
+  ) {
+    return current;
   }
 
   void _updateZone(
@@ -298,13 +303,25 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
   Future<void> selectZone(String zoneId) async {
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.setString(kSelectedZonePrefKey, zoneId);
-    state = state.copyWith(selectedZoneId: zoneId);
+    state = state.copyWith(selectedZoneId: zoneId, clearError: true);
+  }
+
+  Future<void> clearSelectedZone() async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.remove(kSelectedZonePrefKey);
+    state = state.copyWith(clearSelectedZone: true);
   }
 
   Future<void> playSource(QueueSource source, {int startIndex = 0}) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
-    if (client == null || zone == null) return;
+    if (client == null) return;
+    if (zone == null) {
+      state = state.copyWith(
+        lastError: 'No output zone selected. Choose a zone before playing.',
+      );
+      return;
+    }
     final updated = await client
         .zone(zone.zoneId)
         .play(source, startIndex: startIndex);
@@ -318,7 +335,13 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
   }) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
-    if (client == null || zone == null) return;
+    if (client == null) return;
+    if (zone == null) {
+      state = state.copyWith(
+        lastError: 'No output zone selected. Choose a zone before queueing.',
+      );
+      return;
+    }
     final updated = await client
         .zone(zone.zoneId)
         .addItems(source, position: position, autoplay: autoplay);
@@ -388,7 +411,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     final next = state.zones.where((z) => z.zoneId != zoneId).toList();
     state = state.copyWith(
       zones: next,
-      selectedZoneId: _resolveSelectedZone(next, state.selectedZoneId),
+      selectedZoneId: resolveSelectedZone(next, state.selectedZoneId),
     );
   }
 
@@ -487,7 +510,7 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     if (!ref.mounted) return;
     state = state.copyWith(
       zones: zones,
-      selectedZoneId: _resolveSelectedZone(zones, state.selectedZoneId),
+      selectedZoneId: resolveSelectedZone(zones, state.selectedZoneId),
     );
   }
 
