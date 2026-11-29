@@ -156,13 +156,15 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                   ),
                   child: Row(
                     children: [
-                      TacetButton.ghost(
-                        leadingIcon: LucideIcons.arrowLeft,
-                        label: widget.backLabel ?? 'Artists',
-                        compact: true,
-                        onPressed: () => context.canPop()
-                            ? context.pop()
-                            : context.go('/artists'),
+                      Flexible(
+                        child: TacetButton.ghost(
+                          leadingIcon: LucideIcons.arrowLeft,
+                          label: widget.backLabel ?? 'Artists',
+                          compact: true,
+                          onPressed: () => context.canPop()
+                              ? context.pop()
+                              : context.go('/artists'),
+                        ),
                       ),
                     ],
                   ),

@@ -32,6 +32,8 @@ class TrackOverflowMenu extends ConsumerWidget {
     final notifier = ref.read(tacetSessionProvider.notifier);
 
     return PopupMenuButton<String>(
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
       icon: const Icon(
         LucideIcons.ellipsisVertical,
         size: 16,

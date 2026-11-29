@@ -106,7 +106,7 @@ class AlbumTrackRow extends ConsumerWidget {
                         ? FontWeight.w600
                         : FontWeight.w500,
                     color: rowState.isCurrent
-                        ? TacetColors.primary
+                        ? TacetColors.emerald
                         : TacetColors.foreground,
                   ),
                 ),

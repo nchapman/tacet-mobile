@@ -214,6 +214,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             GestureDetector(
+                              behavior: HitTestBehavior.opaque,
                               onTap: () {
                                 final router = GoRouter.of(context);
                                 Navigator.of(context).pop();
@@ -224,14 +225,19 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                   ),
                                 );
                               },
-                              child: Text(
-                                track.artist,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                  color: TacetColors.mutedForeground,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 6,
+                                ),
+                                child: Text(
+                                  track.artist,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                    color: TacetColors.mutedForeground,
+                                  ),
                                 ),
                               ),
                             ),
@@ -244,6 +250,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                 ),
                               ),
                               GestureDetector(
+                                behavior: HitTestBehavior.opaque,
                                 onTap: track.albumId != null
                                     ? () {
                                         final router = GoRouter.of(context);
@@ -256,13 +263,18 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                         );
                                       }
                                     : null,
-                                child: Text(
-                                  track.album,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    color: TacetColors.mutedForeground,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 6,
+                                  ),
+                                  child: Text(
+                                    track.album,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      color: TacetColors.mutedForeground,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -315,6 +327,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                           TacetIconButton.ghost(
                             icon: LucideIcons.shuffle,
                             semanticLabel: 'Shuffle',
+                            size: 42,
                             iconSize: 20,
                             iconColor: (zone?.shuffle ?? false)
                                 ? TacetColors.primary
@@ -390,6 +403,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                 ? LucideIcons.repeat1
                                 : LucideIcons.repeat,
                             semanticLabel: 'Repeat mode',
+                            size: 42,
                             iconSize: 20,
                             iconColor: zone?.repeat != PlaybackRepeatMode.off
                                 ? TacetColors.primary
@@ -419,6 +433,7 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                   ? LucideIcons.volumeX
                                   : LucideIcons.volume2,
                               semanticLabel: zone.muted ? 'Unmute' : 'Mute',
+                              size: 42,
                               iconSize: 18,
                               onPressed: () => notifier.setMute(!zone.muted),
                             ),
@@ -429,7 +444,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                     (_draggingVolume ?? zone.volume.toDouble())
                                         .clamp(0, 100),
                                 max: 100,
-                                compact: true,
                                 semanticLabel: 'Volume',
                                 onChanged: (v) =>
                                     setState(() => _draggingVolume = v),

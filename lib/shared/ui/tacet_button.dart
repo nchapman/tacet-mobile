@@ -108,6 +108,7 @@ class TacetButton extends StatelessWidget {
   static final _base = ButtonStyler()
       .spacing(8)
       .borderRadius(.all(TacetTokens.radiusMd()))
+      .label(TextStyler().maxLines(1).overflow(.ellipsis))
       .labelFontSize(13.5)
       .labelFontWeight(.w500)
       .iconSize(15)
@@ -119,6 +120,13 @@ class TacetButton extends StatelessWidget {
       .labelColor(TacetTokens.primaryForeground())
       .labelFontWeight(.w600)
       .iconColor(TacetTokens.primaryForeground())
+      .spinner(
+        SpinnerStyler(
+          size: 16,
+          strokeWidth: 2,
+          indicatorColor: const Color(0xFF09090B),
+        ),
+      )
       .onHovered(.color(const Color(0xE6FFFFFF)));
 
   static final _secondary = _base
@@ -126,6 +134,13 @@ class TacetButton extends StatelessWidget {
       .border(.color(TacetTokens.border()).width(1))
       .labelColor(TacetTokens.foreground())
       .iconColor(TacetTokens.foreground())
+      .spinner(
+        SpinnerStyler(
+          size: 16,
+          strokeWidth: 2,
+          indicatorColor: const Color(0xFFF4F4F5),
+        ),
+      )
       .onHovered(.color(const Color(0x1FFFFFFF))); // white/[0.12]
 
   static final _outline = _base
@@ -133,6 +148,13 @@ class TacetButton extends StatelessWidget {
       .border(.color(const Color(0x1FFFFFFF)).width(1)) // white/[0.12]
       .labelColor(TacetTokens.foreground())
       .iconColor(TacetTokens.foreground())
+      .spinner(
+        SpinnerStyler(
+          size: 16,
+          strokeWidth: 2,
+          indicatorColor: const Color(0xFFF4F4F5),
+        ),
+      )
       .onHovered(.color(const Color(0x12FFFFFF)));
 
   static final _subtle = _base
@@ -140,6 +162,13 @@ class TacetButton extends StatelessWidget {
       .border(.color(TacetTokens.borderSubtle()).width(1))
       .labelColor(TacetTokens.secondaryForeground())
       .iconColor(TacetTokens.secondaryForeground())
+      .spinner(
+        SpinnerStyler(
+          size: 15,
+          strokeWidth: 2,
+          indicatorColor: const Color(0xFFE4E4E7),
+        ),
+      )
       .labelFontSize(13)
       .iconSize(14)
       .onHovered(.color(const Color(0x17FFFFFF))); // white/[0.09]
@@ -148,6 +177,13 @@ class TacetButton extends StatelessWidget {
       .color(const Color(0x00000000))
       .labelColor(TacetTokens.mutedForeground())
       .iconColor(TacetTokens.mutedForeground())
+      .spinner(
+        SpinnerStyler(
+          size: 15,
+          strokeWidth: 2,
+          indicatorColor: const Color(0xFFA1A1AA),
+        ),
+      )
       .onHovered(
         ButtonStyler()
             .color(const Color(0x12FFFFFF))
@@ -160,6 +196,13 @@ class TacetButton extends StatelessWidget {
       .border(.color(const Color(0x40EF4444)).width(1)) // red-500/25
       .labelColor(const Color(0xFFF87171)) // red-400
       .iconColor(const Color(0xFFF87171))
+      .spinner(
+        SpinnerStyler(
+          size: 16,
+          strokeWidth: 2,
+          indicatorColor: const Color(0xFFF87171),
+        ),
+      )
       .onHovered(.color(const Color(0x40EF4444)));
 
   @override
@@ -198,7 +241,7 @@ class TacetButton extends StatelessWidget {
       style: resolved,
     );
 
-    return isEnabled ? button : Opacity(opacity: 0.4, child: button);
+    return (isEnabled || loading) ? button : Opacity(opacity: 0.4, child: button);
   }
 }
 

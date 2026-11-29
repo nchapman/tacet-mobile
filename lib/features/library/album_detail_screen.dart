@@ -183,16 +183,19 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                     ),
                   ),
                   child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      TacetButton.ghost(
-                        leadingIcon: LucideIcons.arrowLeft,
-                        label: widget.backLabel ?? 'Albums',
-                        compact: true,
-                        onPressed: () => context.canPop()
-                            ? context.pop()
-                            : context.go('/albums'),
+                      Flexible(
+                        child: TacetButton.ghost(
+                          leadingIcon: LucideIcons.arrowLeft,
+                          label: widget.backLabel ?? 'Albums',
+                          compact: true,
+                          onPressed: () => context.canPop()
+                              ? context.pop()
+                              : context.go('/albums'),
+                        ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       if (loadedAlbum != null && topQualityBadge != null)
                         TacetSignalBadge(
                           provider: isTopQobuz ? 'qobuz' : 'local',

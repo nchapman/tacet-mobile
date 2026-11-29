@@ -17,11 +17,11 @@ class TacetChip extends StatelessWidget {
 
   final String label;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final IconData? icon;
 
   static final _selectedContainer = BoxStyler()
-      .padding(.symmetric(horizontal: 13, vertical: 7))
+      .padding(.symmetric(horizontal: 13, vertical: 8))
       .borderRadius(.all(TacetTokens.radiusPill()))
       .color(TacetTokens.primary())
       .border(.color(TacetTokens.primary()).width(1))
@@ -30,7 +30,7 @@ class TacetChip extends StatelessWidget {
       .animate(.easeOut(const Duration(milliseconds: 140)));
 
   static final _unselectedContainer = BoxStyler()
-      .padding(.symmetric(horizontal: 13, vertical: 7))
+      .padding(.symmetric(horizontal: 13, vertical: 8))
       .borderRadius(.all(TacetTokens.radiusPill()))
       .color(const Color(0x0DFFFFFF))
       .border(.color(TacetTokens.border()).width(1))
@@ -52,26 +52,29 @@ class TacetChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final container = selected ? _selectedContainer : _unselectedContainer;
     final text = selected ? _selectedText : _unselectedText;
-
-    return PressableBox(
-      style: container,
-      onPress: onTap,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(
-              icon,
-              size: 13,
-              color: selected
-                  ? const Color(0xFF09090B)
-                  : const Color(0xE0FFFFFF),
-            ),
-            const SizedBox(width: 6),
-          ],
-          text(label),
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(
+            icon,
+            size: 13,
+            color: selected
+                ? const Color(0xFF09090B)
+                : const Color(0xE0FFFFFF),
+          ),
+          const SizedBox(width: 6),
         ],
-      ),
+        text(label),
+      ],
+    );
+
+    return Semantics(
+      selected: selected,
+      button: onTap != null,
+      child: onTap == null
+          ? container(child: content)
+          : PressableBox(style: container, onPress: onTap, child: content),
     );
   }
 }

@@ -25,36 +25,40 @@ class SettingsToggleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: TacetColors.foreground,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => onChanged(!value),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: TacetColors.foreground,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  height: 1.35,
-                  color: TacetColors.mutedForeground,
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    height: 1.35,
+                    color: TacetColors.mutedForeground,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        const SizedBox(width: 14),
-        TacetSwitch(value: value, onChanged: onChanged, semanticLabel: title),
-      ],
+          const SizedBox(width: 14),
+          TacetSwitch(value: value, onChanged: onChanged, semanticLabel: title),
+        ],
+      ),
     );
   }
 }
@@ -153,11 +157,18 @@ class ConnectRendererDialog extends StatefulWidget {
 
 class _ConnectRendererDialogState extends State<ConnectRendererDialog> {
   final _controller = TextEditingController();
+  bool _canSubmit = false;
 
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  void _submit() {
+    final url = _controller.text.trim();
+    if (url.isEmpty) return;
+    Navigator.of(context).pop(url);
   }
 
   @override
@@ -177,8 +188,15 @@ class _ConnectRendererDialogState extends State<ConnectRendererDialog> {
             controller: _controller,
             autofocus: true,
             autocorrect: false,
+            enableSuggestions: false,
             keyboardType: TextInputType.url,
+            textInputAction: TextInputAction.done,
             hintText: 'http://192.168.1.50:49152/description.xml',
+            onChanged: (v) {
+              final next = v.trim().isNotEmpty;
+              if (next != _canSubmit) setState(() => _canSubmit = next);
+            },
+            onSubmitted: (_) => _submit(),
           ),
         ],
       ),
@@ -191,7 +209,7 @@ class _ConnectRendererDialogState extends State<ConnectRendererDialog> {
         TacetButton.primary(
           label: 'Connect',
           compact: true,
-          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          onPressed: _canSubmit ? _submit : null,
         ),
       ],
     );
@@ -208,42 +226,75 @@ class QobuzLoginDialog extends StatefulWidget {
 class _QobuzLoginDialogState extends State<QobuzLoginDialog> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _passwordFocus = FocusNode();
+  bool _canSubmit = false;
 
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _passwordFocus.dispose();
     super.dispose();
+  }
+
+  void _updateCanSubmit() {
+    final next =
+        _emailController.text.trim().isNotEmpty &&
+        _passwordController.text.isNotEmpty;
+    if (next != _canSubmit) setState(() => _canSubmit = next);
+  }
+
+  void _submit() {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    if (email.isEmpty || password.isEmpty) return;
+    Navigator.of(context).pop((email: email, password: password));
   }
 
   @override
   Widget build(BuildContext context) {
     return TacetDialog(
       title: 'Sign in to Qobuz',
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Enter your Qobuz account credentials. They are sent directly to your Tacet server.',
-            style: TextStyle(fontSize: 13, color: TacetColors.mutedForeground),
-          ),
-          const SizedBox(height: 14),
-          TacetTextField(
-            controller: _emailController,
-            autofocus: true,
-            autocorrect: false,
-            keyboardType: TextInputType.emailAddress,
-            hintText: 'Email',
-          ),
-          const SizedBox(height: 10),
-          TacetTextField(
-            controller: _passwordController,
-            obscureText: true,
-            autocorrect: false,
-            hintText: 'Password',
-          ),
-        ],
+      content: AutofillGroup(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Enter your Qobuz account credentials. They are sent directly to your Tacet server.',
+              style: TextStyle(
+                fontSize: 13,
+                color: TacetColors.mutedForeground,
+              ),
+            ),
+            const SizedBox(height: 14),
+            TacetTextField(
+              controller: _emailController,
+              autofocus: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.email],
+              hintText: 'Email',
+              onChanged: (_) => _updateCanSubmit(),
+              onSubmitted: (_) => _passwordFocus.requestFocus(),
+            ),
+            const SizedBox(height: 10),
+            TacetTextField(
+              controller: _passwordController,
+              focusNode: _passwordFocus,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.done,
+              autofillHints: const [AutofillHints.password],
+              hintText: 'Password',
+              onChanged: (_) => _updateCanSubmit(),
+              onSubmitted: (_) => _submit(),
+            ),
+          ],
+        ),
       ),
       actions: [
         TacetButton.ghost(
@@ -254,12 +305,7 @@ class _QobuzLoginDialogState extends State<QobuzLoginDialog> {
         TacetButton.primary(
           label: 'Sign In',
           compact: true,
-          onPressed: () {
-            final email = _emailController.text.trim();
-            final password = _passwordController.text;
-            if (email.isEmpty || password.isEmpty) return;
-            Navigator.of(context).pop((email: email, password: password));
-          },
+          onPressed: _canSubmit ? _submit : null,
         ),
       ],
     );

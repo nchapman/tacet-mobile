@@ -44,7 +44,7 @@ class _PlaybackScrubberState extends ConsumerState<PlaybackScrubber> {
     if (widget.compact) {
       return RepaintBoundary(
         child: SizedBox(
-          height: 22,
+          height: 28,
           child: Row(
             children: [
               Text(

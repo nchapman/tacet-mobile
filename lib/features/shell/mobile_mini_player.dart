@@ -107,6 +107,7 @@ class MobileMiniPlayer extends ConsumerWidget {
                             TacetIconButton.ghost(
                               icon: LucideIcons.speaker,
                               semanticLabel: 'Zones',
+                              size: 44,
                               iconSize: 18,
                               iconColor: snap.hasZone
                                   ? TacetColors.emerald
@@ -116,8 +117,8 @@ class MobileMiniPlayer extends ConsumerWidget {
                             const SizedBox(width: 2),
                             if (snap.isBuffering)
                               SizedBox(
-                                width: 40,
-                                height: 40,
+                                width: 44,
+                                height: 44,
                                 child: IconButton(
                                   tooltip: 'Buffering — tap to pause',
                                   onPressed: !snap.hasZone
@@ -143,6 +144,7 @@ class MobileMiniPlayer extends ConsumerWidget {
                                 semanticLabel: snap.isPlaying
                                     ? 'Pause'
                                     : 'Play',
+                                size: 44,
                                 iconSize: 20,
                                 iconColor: snap.hasZone
                                     ? TacetColors.foreground

@@ -332,12 +332,11 @@ class AlbumDetailHeader extends ConsumerWidget {
                       ' · ${v.trackCount}t'
                       '${v.isPrimary ? ' · Primary' : ''}',
                   selected: v.id == album.id,
-                  onTap: () {
-                    if (v.id == album.id) return;
-                    context.pushReplacement(
-                      albumDetailPath(v.id, from: backLabel),
-                    );
-                  },
+                  onTap: v.id == album.id
+                      ? null
+                      : () => context.pushReplacement(
+                          albumDetailPath(v.id, from: backLabel),
+                        ),
                 ),
             ],
           ),

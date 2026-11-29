@@ -68,10 +68,10 @@ class TacetListRow extends StatelessWidget {
       ],
     );
 
-    if (onTap == null) {
-      return boxStyle(child: row);
-    }
+    final widget = onTap == null
+        ? boxStyle(child: row)
+        : PressableBox(style: boxStyle, onPress: onTap, child: row);
 
-    return PressableBox(style: boxStyle, onPress: onTap, child: row);
+    return Semantics(selected: selected, child: widget);
   }
 }

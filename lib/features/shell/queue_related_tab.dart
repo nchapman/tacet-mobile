@@ -242,7 +242,7 @@ class _QueueRelatedTabState extends ConsumerState<QueueRelatedTab> {
                     TacetIconButton.ghost(
                       icon: added ? LucideIcons.check : LucideIcons.plus,
                       semanticLabel: added ? 'Added to queue' : 'Add to queue',
-                      size: 32,
+                      size: 40,
                       iconSize: 16,
                       iconColor: added
                           ? TacetColors.emerald

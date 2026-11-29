@@ -219,13 +219,23 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
                                           color: TacetColors.subtleForeground,
                                         ),
                                       ),
-                                      const SizedBox(width: 6),
+                                      const SizedBox(width: 2),
                                       ReorderableDragStartListener(
                                         index: index,
-                                        child: const Icon(
-                                          LucideIcons.gripVertical,
-                                          size: 15,
-                                          color: TacetColors.subtleForeground,
+                                        child: const ColoredBox(
+                                          color: Colors.transparent,
+                                          child: SizedBox(
+                                            width: 36,
+                                            height: 40,
+                                            child: Center(
+                                              child: Icon(
+                                                LucideIcons.gripVertical,
+                                                size: 15,
+                                                color: TacetColors
+                                                    .subtleForeground,
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -315,7 +325,7 @@ class _QueueTabButton extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.only(top: 4, bottom: 10),
+        padding: const EdgeInsets.only(top: 10, bottom: 10),
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(

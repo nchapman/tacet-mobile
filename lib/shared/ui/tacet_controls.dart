@@ -48,6 +48,7 @@ class TacetSwitch extends StatelessWidget {
     final sw = RemixSwitch(
       selected: value,
       enabled: isEnabled,
+      minimumTapTargetSize: const Size(48, 44),
       semanticLabel: semanticLabel ?? 'Toggle',
       onChanged: onChanged,
       style: _style,
@@ -136,18 +137,23 @@ class TacetSlider extends StatelessWidget {
   Widget build(BuildContext context) {
     final safeMax = max > min ? max : min + 1;
     final clamped = value.clamp(min, safeMax);
+    final isEnabled = enabled && onChanged != null;
 
-    return RemixSlider(
-      value: clamped,
-      min: min,
-      max: safeMax,
-      enabled: enabled && onChanged != null,
-      semanticLabel: semanticLabel,
-      onChanged: onChanged,
-      onChangeStart: onChangeStart,
-      onChangeEnd: onChangeEnd,
-      style: compact ? _compactStyle : _regularStyle,
+    final slider = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: compact ? 28 : 40),
+      child: RemixSlider(
+        value: clamped,
+        min: min,
+        max: safeMax,
+        enabled: isEnabled,
+        semanticLabel: semanticLabel,
+        onChanged: onChanged,
+        onChangeStart: onChangeStart,
+        onChangeEnd: onChangeEnd,
+        style: compact ? _compactStyle : _regularStyle,
+      ),
     );
+    return isEnabled ? slider : Opacity(opacity: 0.45, child: slider);
   }
 }
 
@@ -217,10 +223,12 @@ class TacetTextField extends StatelessWidget {
     this.onSubmitted,
     this.keyboardType,
     this.textInputAction,
+    this.autofillHints,
     this.autofocus = false,
     this.enabled = true,
     this.obscureText = false,
     this.autocorrect = true,
+    this.enableSuggestions = true,
   });
 
   final TextEditingController? controller;
@@ -232,10 +240,12 @@ class TacetTextField extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
+  final Iterable<String>? autofillHints;
   final bool autofocus;
   final bool enabled;
   final bool obscureText;
   final bool autocorrect;
+  final bool enableSuggestions;
 
   static final _style = TextFieldStyler()
       .color(const Color(0x0DFFFFFF)) // white/[0.05]
@@ -254,7 +264,7 @@ class TacetTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return RemixTextField(
+    final field = RemixTextField(
       controller: controller,
       focusNode: focusNode,
       hintText: hintText,
@@ -264,11 +274,14 @@ class TacetTextField extends StatelessWidget {
       onSubmitted: onSubmitted,
       keyboardType: keyboardType,
       textInputAction: textInputAction,
+      autofillHints: autofillHints,
       autofocus: autofocus,
       enabled: enabled,
       obscureText: obscureText,
       autocorrect: autocorrect,
+      enableSuggestions: enableSuggestions,
       style: _style,
     );
+    return enabled ? field : Opacity(opacity: 0.55, child: field);
   }
 }
