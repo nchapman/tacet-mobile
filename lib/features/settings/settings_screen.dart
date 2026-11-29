@@ -11,6 +11,7 @@ import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/page_header.dart';
+import 'recommendations_settings_section.dart';
 
 final _discoverGenresProvider = FutureProvider<List<DiscoverGenre>>((
   ref,
@@ -97,6 +98,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final isTablet = TacetBreakpoints.isTablet(context);
 
     final lib = session.libraryStatus;
+    final enrichment = session.enrichmentStatus;
     final settings = session.settings;
     final qobuz = session.qobuzStatus;
     final watchEnabled = settings?.libraryWatchEnabled ?? false;
@@ -104,6 +106,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final streamMode = settings?.streamMode ?? StreamMode.direct;
 
     final providerSummary = _formatProviderBreakdown(lib);
+    final libraryStages = <ActivityStage>[
+      if (lib?.scanning == true)
+        const ActivityStage(
+          id: 'library-scan',
+          label: 'Scanning local music files…',
+        ),
+      if (enrichment?.running == true)
+        () {
+          final processed =
+              enrichment!.matchedAlbums +
+              enrichment.partialAlbums +
+              enrichment.unmatchedAlbums +
+              enrichment.failedAlbums;
+          return ActivityStage(
+            id: 'library-enrichment',
+            label:
+                'Enriching album metadata (${formatCount(processed)} of ${formatCount(enrichment.totalAlbums)})',
+            pct: enrichment.totalAlbums > 0
+                ? ((processed / enrichment.totalAlbums) * 100).round().clamp(
+                    0,
+                    100,
+                  )
+                : null,
+          );
+        }(),
+    ];
 
     return SafeArea(
       bottom: false,
@@ -189,6 +217,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ),
                         ],
                       ),
+                      if (libraryStages.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        SettingsActivityStrip(
+                          stages: libraryStages,
+                          accentColor: TacetColors.emerald,
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       Wrap(
                         spacing: 10,
@@ -218,6 +253,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ),
                             child: const Text('Rescan Local Files'),
                           ),
+                          if (enrichment != null &&
+                              (enrichment.pendingAlbums > 0 ||
+                                  enrichment.failedAlbums > 0) &&
+                              !enrichment.running)
+                            TextButton(
+                              onPressed: _syncing
+                                  ? null
+                                  : () => _runAction(
+                                      () => notifier.runEnrichment(
+                                        retryFailed:
+                                            enrichment.failedAlbums > 0,
+                                      ),
+                                      successMessage:
+                                          'Metadata enrichment started…',
+                                    ),
+                              style: TextButton.styleFrom(
+                                foregroundColor: TacetColors.mutedForeground,
+                              ),
+                              child: Text(
+                                enrichment.failedAlbums > 0
+                                    ? 'Retry Enrichment (${enrichment.failedAlbums})'
+                                    : 'Enrich Metadata',
+                              ),
+                            ),
                         ],
                       ),
                       const Padding(
@@ -312,6 +371,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 16),
+                const RecommendationsSettingsSection(),
                 const SizedBox(height: 16),
                 // Qobuz & Stream Delivery Mode
                 _GlassCard(
