@@ -60,6 +60,18 @@ final _homeDataProvider = FutureProvider.autoDispose.family<_HomeData, String>((
   );
 });
 
+(IconData, Color) _shelfIconFor(String slug) {
+  return switch (slug) {
+    'new-releases' => (LucideIcons.sparkles, TacetColors.sky),
+    'most-streamed' => (LucideIcons.trendingUp, const Color(0xFFFB7185)),
+    'album-of-the-week' => (LucideIcons.crown, const Color(0xFFDFC07B)),
+    'qobuzissims' => (LucideIcons.gem, const Color(0xFFDFC07B)),
+    'press-awards' => (LucideIcons.trophy, TacetColors.amber),
+    'ideal-discography' => (LucideIcons.libraryBig, const Color(0xFFA78BFA)),
+    _ => (LucideIcons.compass, TacetColors.mutedForeground),
+  };
+}
+
 bool _isWithinRecentWindow(String? iso) {
   if (iso == null || iso.isEmpty) return false;
   final parsed = DateTime.tryParse(iso);
@@ -132,7 +144,8 @@ class HomeScreen extends ConsumerWidget {
                   final isEmptyLibrary =
                       heavyItems.isEmpty &&
                       !showRecentlyAdded &&
-                      shelves.isEmpty;
+                      shelves.isEmpty &&
+                      data.discover?.connected != true;
 
                   if (isEmptyLibrary) {
                     return Center(
@@ -223,6 +236,8 @@ class HomeScreen extends ConsumerWidget {
                         Padding(
                           padding: EdgeInsets.symmetric(horizontal: hPad),
                           child: _HomeSectionRow(
+                            icon: LucideIcons.calendarPlus,
+                            iconColor: TacetColors.emerald,
                             title: 'Recently Added',
                             actionLabel: 'See all',
                             onAction: () => context.go('/albums'),
@@ -241,16 +256,30 @@ class HomeScreen extends ConsumerWidget {
                         const SizedBox(height: 28),
                       ],
                       for (final shelf in shelves) ...[
-                        Padding(
-                          padding: EdgeInsets.symmetric(horizontal: hPad),
-                          child: _HomeSectionRow(
-                            title: shelf.title,
-                            subtitle: shelf.subtitle,
-                            actionLabel: 'See all',
-                            onAction: () => context.push(
-                              '/discover/${Uri.encodeComponent(shelf.slug)}',
-                            ),
-                          ),
+                        Builder(
+                          builder: (_) {
+                            final (shelfIcon, shelfColor) = _shelfIconFor(
+                              shelf.slug,
+                            );
+                            final canSeeAll =
+                                shelf.hasMore ||
+                                shelf.items.length > _kHomeRowLimit;
+                            return Padding(
+                              padding: EdgeInsets.symmetric(horizontal: hPad),
+                              child: _HomeSectionRow(
+                                icon: shelfIcon,
+                                iconColor: shelfColor,
+                                title: shelf.title,
+                                subtitle: shelf.subtitle,
+                                actionLabel: 'See all',
+                                onAction: canSeeAll
+                                    ? () => context.push(
+                                        '/discover/${Uri.encodeComponent(shelf.slug)}',
+                                      )
+                                    : null,
+                              ),
+                            );
+                          },
                         ),
                         const SizedBox(height: 14),
                         Padding(
@@ -260,6 +289,7 @@ class HomeScreen extends ConsumerWidget {
                                 .take(_kHomeRowLimit)
                                 .toList(growable: false),
                             crossAxisCount: gridCols,
+                            showInLibraryBadge: true,
                           ),
                         ),
                         const SizedBox(height: 28),
@@ -361,10 +391,15 @@ class _HomeSectionRow extends StatelessWidget {
 }
 
 class _AlbumGridSection extends StatelessWidget {
-  const _AlbumGridSection({required this.albums, required this.crossAxisCount});
+  const _AlbumGridSection({
+    required this.albums,
+    required this.crossAxisCount,
+    this.showInLibraryBadge = false,
+  });
 
   final List<Album> albums;
   final int crossAxisCount;
+  final bool showInLibraryBadge;
 
   @override
   Widget build(BuildContext context) {
@@ -382,6 +417,7 @@ class _AlbumGridSection extends StatelessWidget {
         final album = albums[index];
         return AlbumCard(
           album: album,
+          showInLibraryBadge: showInLibraryBadge,
           onTap: () => context.push(albumDetailPath(album.id, from: 'Home')),
         );
       },

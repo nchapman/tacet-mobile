@@ -7,10 +7,16 @@ import '../ui/ui.dart';
 import 'album_art.dart';
 
 class AlbumCard extends StatelessWidget {
-  const AlbumCard({super.key, required this.album, required this.onTap});
+  const AlbumCard({
+    super.key,
+    required this.album,
+    required this.onTap,
+    this.showInLibraryBadge = false,
+  });
 
   final Album album;
   final VoidCallback onTap;
+  final bool showInLibraryBadge;
 
   bool get _isHiRes =>
       (album.maxBitDepth ?? 0) > 16 || (album.maxSampleRate ?? 0) > 48000;
@@ -47,6 +53,20 @@ class AlbumCard extends StatelessWidget {
                 artworkUrl: album.artworkUrl,
                 borderRadius: TacetRadius.md,
               ),
+              if (showInLibraryBadge && album.inLibrary == true)
+                const Positioned(
+                  left: 7,
+                  top: 7,
+                  child: TacetBadge.local(label: 'Library'),
+                ),
+              if ((album.versionCount ?? 0) > 1)
+                Positioned(
+                  left: 7,
+                  bottom: 7,
+                  child: TacetBadge.muted(
+                    label: '${album.versionCount} versions',
+                  ),
+                ),
               if (_isHiRes)
                 const Positioned(
                   right: 7,
