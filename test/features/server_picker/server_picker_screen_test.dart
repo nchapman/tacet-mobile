@@ -11,14 +11,10 @@ import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/features/server_picker/server_picker_screen.dart';
 
 class _RecordingConnectionNotifier extends ServerConnectionNotifier {
-  _RecordingConnectionNotifier({this.initialLastUrl});
-
-  final String? initialLastUrl;
   final List<String> connectCalls = [];
 
   @override
-  ServerConnectionState build() =>
-      ServerConnectionState(lastServerUrl: initialLastUrl);
+  ServerConnectionState build() => const ServerConnectionState();
 
   @override
   Future<bool> connect(String rawUrl) async {
@@ -141,13 +137,11 @@ void main() {
   });
 
   testWidgets(
-    'shows amber error banner on discovery error and pre-fills last URL',
+    'shows amber error banner on discovery error, leaves URL empty, and enables Connect only for valid URLs',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
-      final notifier = _RecordingConnectionNotifier(
-        initialLastUrl: 'http://192.168.68.100:4320',
-      );
+      final notifier = _RecordingConnectionNotifier();
 
       await tester.pumpWidget(
         ProviderScope(
@@ -176,7 +170,29 @@ void main() {
       await tester.pump();
 
       expect(find.text('Automatic discovery failed'), findsOneWidget);
-      expect(find.text('http://192.168.68.100:4320'), findsOneWidget);
+      // Manual URL input must not be auto-filled.
+      expect(find.text('http://192.168.68.100:4320'), findsNothing);
+
+      // Tapping Connect while empty or invalid does nothing.
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      expect(notifier.connectCalls, isEmpty);
+
+      await tester.enterText(find.byType(EditableText), 'ftp://bad');
+      await tester.pump();
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      expect(notifier.connectCalls, isEmpty);
+
+      // Typing a valid URL enables Connect and submits.
+      await tester.enterText(
+        find.byType(EditableText),
+        'http://nas.local:4320',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      expect(notifier.connectCalls, ['http://nas.local:4320']);
     },
   );
 }

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/tacet_client.dart';
 import '../../core/discovery/server_discovery.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/theme/tacet_theme.dart';
@@ -15,6 +16,17 @@ const _kIndigo = Color(0xFF818CF8);
 const _kIndigoLight = Color(0xFFC7D2FE);
 const _kRose = Color(0xFFF43F5E);
 const _kRoseLight = Color(0xFFFECDD3);
+
+bool _isValidServerUrl(String input) {
+  if (input.trim().isEmpty) return false;
+  try {
+    final normalized = normalizeServerUrl(input);
+    final uri = Uri.parse(normalized);
+    return uri.host.isNotEmpty;
+  } on FormatException {
+    return false;
+  }
+}
 
 class ServerPickerScreen extends ConsumerStatefulWidget {
   const ServerPickerScreen({super.key});
@@ -37,8 +49,7 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
   @override
   void initState() {
     super.initState();
-    final initialUrl = ref.read(serverConnectionProvider).lastServerUrl ?? '';
-    _controller = TextEditingController(text: initialUrl);
+    _controller = TextEditingController();
     unawaited(_startScan());
   }
 
@@ -102,11 +113,11 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
   }
 
   Future<void> _handleSelectServer(DiscoveredServer server) async {
-    _controller.text = server.url;
     await _connectTo(server.url);
   }
 
   Future<void> _submitManual() async {
+    if (!_isValidServerUrl(_controller.text)) return;
     await _connectTo(_controller.text);
   }
 
@@ -434,12 +445,95 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
           ),
         ],
         const SizedBox(height: 14),
-        TacetButton.primary(
-          label: connecting ? 'Connecting…' : 'Connect',
-          loading: connecting,
-          onPressed: connecting ? null : _submitManual,
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _controller,
+          builder: (context, value, _) {
+            final hasValidManualUrl = _isValidServerUrl(value.text);
+            final isConnectingManual =
+                connecting &&
+                _attemptingUrl != null &&
+                _attemptingUrl == value.text.trim();
+            final enabled = !connecting && hasValidManualUrl;
+
+            return _ManualConnectButton(
+              enabled: enabled,
+              active: hasValidManualUrl,
+              loading: isConnectingManual,
+              onPressed: enabled ? _submitManual : null,
+            );
+          },
         ),
       ],
+    );
+  }
+}
+
+class _ManualConnectButton extends StatelessWidget {
+  const _ManualConnectButton({
+    required this.enabled,
+    required this.active,
+    required this.loading,
+    required this.onPressed,
+  });
+
+  final bool enabled;
+  final bool active;
+  final bool loading;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = active ? Colors.white : Colors.white.withValues(alpha: 0.05);
+    final fg = active
+        ? const Color(0xFF09090B)
+        : Colors.white.withValues(alpha: 0.45);
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: loading ? 'Connecting' : 'Connect',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: enabled ? onPressed : null,
+          borderRadius: BorderRadius.circular(12),
+          splashColor: Colors.black.withValues(alpha: 0.08),
+          highlightColor: Colors.black.withValues(alpha: 0.05),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            height: 44,
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(12),
+              border: active
+                  ? null
+                  : Border.all(color: Colors.white.withValues(alpha: 0.09)),
+            ),
+            alignment: Alignment.center,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (loading) ...[
+                  SizedBox(
+                    width: 15,
+                    height: 15,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  loading ? 'Connecting…' : 'Connect',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: fg,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

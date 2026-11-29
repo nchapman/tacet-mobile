@@ -18,14 +18,12 @@ final sharedPreferencesProvider = Provider<SharedPreferences>(
 class ServerConnectionState {
   const ServerConnectionState({
     this.serverUrl,
-    this.lastServerUrl,
     this.serverInfo,
     this.connecting = false,
     this.errorMessage,
   });
 
   final String? serverUrl;
-  final String? lastServerUrl;
   final ServerInfo? serverInfo;
   final bool connecting;
   final String? errorMessage;
@@ -35,7 +33,6 @@ class ServerConnectionState {
   ServerConnectionState copyWith({
     String? serverUrl,
     bool clearServerUrl = false,
-    String? lastServerUrl,
     ServerInfo? serverInfo,
     bool clearServerInfo = false,
     bool? connecting,
@@ -44,7 +41,6 @@ class ServerConnectionState {
   }) {
     return ServerConnectionState(
       serverUrl: clearServerUrl ? null : (serverUrl ?? this.serverUrl),
-      lastServerUrl: lastServerUrl ?? this.lastServerUrl,
       serverInfo: clearServerInfo ? null : (serverInfo ?? this.serverInfo),
       connecting: connecting ?? this.connecting,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
@@ -96,11 +92,7 @@ class ServerConnectionNotifier extends Notifier<ServerConnectionState> {
 
       final prefs = ref.read(sharedPreferencesProvider);
       await prefs.setString(kServerUrlPrefKey, normalized);
-      state = ServerConnectionState(
-        serverUrl: normalized,
-        lastServerUrl: normalized,
-        serverInfo: info,
-      );
+      state = ServerConnectionState(serverUrl: normalized, serverInfo: info);
       return true;
     } catch (e) {
       state = state.copyWith(
@@ -115,11 +107,10 @@ class ServerConnectionNotifier extends Notifier<ServerConnectionState> {
 
   /// Clears the saved server URL and returns to the Server Picker.
   Future<void> disconnect() async {
-    final previousUrl = state.serverUrl ?? state.lastServerUrl;
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.remove(kServerUrlPrefKey);
     await prefs.remove(kSelectedZonePrefKey);
-    state = ServerConnectionState(lastServerUrl: previousUrl);
+    state = const ServerConnectionState();
   }
 }
 
