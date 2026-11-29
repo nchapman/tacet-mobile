@@ -87,14 +87,20 @@ class ServerInfo {
     required this.version,
     required this.apiVersion,
     required this.capabilities,
+    this.hostname,
+    this.serverId,
   });
 
   final String name;
   final String version;
   final int apiVersion;
   final ServerCapabilities capabilities;
+  final String? hostname;
+  final String? serverId;
 
   factory ServerInfo.fromJson(Map<String, dynamic> json) {
+    final hostname = (json['hostname'] as String?)?.trim();
+    final serverId = (json['serverId'] as String?)?.trim();
     return ServerInfo(
       name: json['name'] as String? ?? '',
       version: json['version'] as String? ?? '',
@@ -102,6 +108,8 @@ class ServerInfo {
       capabilities: ServerCapabilities.fromJson(
         (json['capabilities'] as Map<String, dynamic>?) ?? const {},
       ),
+      hostname: hostname != null && hostname.isNotEmpty ? hostname : null,
+      serverId: serverId != null && serverId.isNotEmpty ? serverId : null,
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tacet_mobile/app.dart';
 import 'package:tacet_mobile/core/api/models.dart';
+import 'package:tacet_mobile/core/discovery/server_discovery.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
 import 'package:tacet_mobile/features/shell/mobile_bottom_nav.dart';
@@ -95,13 +96,22 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          serverDiscoveryRunnerProvider.overrideWithValue(
+            ({onServerFound, cancelToken}) async => const DiscoverySummary(
+              servers: [],
+              mdnsStatus: DiscoverySourceStatus.ok,
+            ),
+          ),
+        ],
         child: const TacetApp(),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump();
 
-    expect(find.text('Connect to your Tacet server'), findsOneWidget);
+    expect(find.text('Connect to Tacet'), findsOneWidget);
     expect(find.text('Connect'), findsOneWidget);
   });
 

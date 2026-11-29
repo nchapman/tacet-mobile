@@ -202,7 +202,8 @@ class PlaybackDevicesSection extends ConsumerWidget {
   }
 }
 
-/// Mobile-specific Server Connection card with Switch action.
+/// Top-of-Settings Tacet Server card matching
+/// `web/src/components/settings/DesktopSettingsSection.tsx`.
 class ServerConnectionSection extends ConsumerWidget {
   const ServerConnectionSection({super.key});
 
@@ -211,6 +212,10 @@ class ServerConnectionSection extends ConsumerWidget {
     final conn = ref.watch(serverConnectionProvider);
     final connected = ref.watch(
       tacetSessionProvider.select((s) => s.connected),
+    );
+    final displayUrl = (conn.serverUrl ?? 'Not connected').replaceFirst(
+      RegExp(r'/+$'),
+      '',
     );
 
     return TacetCard.glass(
@@ -227,30 +232,47 @@ class ServerConnectionSection extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  conn.serverUrl ?? 'Not connected',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
+                const Text(
+                  'Tacet Server',
+                  style: TextStyle(
+                    fontSize: 16,
                     fontWeight: FontWeight.w600,
                     color: TacetColors.foreground,
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  connected ? 'Live SSE connected' : 'Reconnecting to server…',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: TacetColors.mutedForeground,
-                  ),
+                Row(
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: connected
+                            ? TacetColors.emerald
+                            : TacetColors.amber,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        connected ? displayUrl : '$displayUrl · Reconnecting…',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: TacetColors.mutedForeground,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
           const SizedBox(width: 10),
           TacetButton.subtle(
-            label: 'Switch',
+            label: 'Change Server',
             compact: true,
             onPressed: () =>
                 ref.read(serverConnectionProvider.notifier).disconnect(),

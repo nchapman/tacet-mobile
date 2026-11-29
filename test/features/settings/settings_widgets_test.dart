@@ -1,9 +1,20 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tacet_mobile/core/state/server_connection.dart';
+import 'package:tacet_mobile/core/state/tacet_session.dart';
+import 'package:tacet_mobile/core/theme/tacet_theme.dart';
 import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/features/settings/settings_activity_strip.dart';
+import 'package:tacet_mobile/features/settings/settings_screen.dart';
 import 'package:tacet_mobile/features/settings/widgets/settings_primitives.dart';
 import 'package:tacet_mobile/shared/ui/ui.dart';
+
+class _IdleSessionNotifier extends TacetSessionNotifier {
+  @override
+  TacetSessionState build() => const TacetSessionState(connected: true);
+}
 
 void main() {
   testWidgets('SettingsToggleRow toggles when tapping either row or switch', (
@@ -156,5 +167,38 @@ void main() {
     expect(find.text('Scanning files'), findsOneWidget);
     expect(find.text('42%'), findsOneWidget);
     expect(find.text('Enriching metadata'), findsOneWidget);
+  });
+
+  testWidgets('SettingsScreen places Tacet Server card above Library', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      kServerUrlPrefKey: 'http://192.168.68.100:4320',
+    });
+    final prefs = await SharedPreferences.getInstance();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          tacetSessionProvider.overrideWith(_IdleSessionNotifier.new),
+        ],
+        child: TacetMixScope(
+          child: MaterialApp(
+            theme: TacetTheme.dark(),
+            home: const Scaffold(body: SettingsScreen()),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Tacet Server'), findsOneWidget);
+    expect(find.text('Change Server'), findsOneWidget);
+    expect(find.text('http://192.168.68.100:4320'), findsOneWidget);
+
+    final serverTop = tester.getTopLeft(find.text('Tacet Server')).dy;
+    final libraryTop = tester.getTopLeft(find.text('Library')).dy;
+    expect(serverTop, lessThan(libraryTop));
   });
 }

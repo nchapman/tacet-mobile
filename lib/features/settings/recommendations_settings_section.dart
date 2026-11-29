@@ -216,19 +216,11 @@ class _RecommendationsSettingsSectionState
         children: [
           Row(
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: _kIndigo.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: _kIndigo.withValues(alpha: 0.25)),
-                ),
-                child: const Icon(
-                  LucideIcons.sparkles,
-                  size: 18,
-                  color: _kIndigo,
-                ),
+              const TacetIconBadge(
+                icon: LucideIcons.sparkles,
+                color: _kIndigo,
+                size: 40,
+                iconSize: 19,
               ),
               const SizedBox(width: 12),
               Expanded(
