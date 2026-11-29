@@ -117,17 +117,15 @@ class QobuzSettingsSection extends ConsumerWidget {
                           successMessage: 'Syncing qobuz…',
                         ),
                 ),
-                TextButton(
+                TacetButton.ghost(
+                  label: 'Sign Out',
+                  compact: true,
                   onPressed: syncing
                       ? null
                       : () => runAction(
                           notifier.qobuzLogout,
                           successMessage: 'Signed out of Qobuz. Your play history is preserved.',
                         ),
-                  style: TextButton.styleFrom(
-                    foregroundColor: TacetColors.mutedForeground,
-                  ),
-                  child: const Text('Sign Out'),
                 ),
               ],
             ),
@@ -162,14 +160,12 @@ class QobuzSettingsSection extends ConsumerWidget {
                           }
                         },
                 ),
-                TextButton(
+                TacetButton.ghost(
+                  label: 'Sign in with Email',
+                  compact: true,
                   onPressed: syncing
                       ? null
                       : () => _showQobuzLoginDialog(context, ref),
-                  style: TextButton.styleFrom(
-                    foregroundColor: TacetColors.mutedForeground,
-                  ),
-                  child: const Text('Sign in with Email'),
                 ),
               ],
             ),
@@ -265,10 +261,11 @@ class DiscoveryGenresSection extends ConsumerWidget {
                   ),
                 ),
                 if (discoverGenreIds.isNotEmpty)
-                  TextButton(
+                  TacetButton.ghost(
+                    label: 'Reset to All',
+                    compact: true,
                     onPressed: () =>
                         ref.read(discoverGenreIdsProvider.notifier).clear(),
-                    child: const Text('Reset to All'),
                   ),
               ],
             ),

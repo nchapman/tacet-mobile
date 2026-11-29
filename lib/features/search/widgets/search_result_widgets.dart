@@ -23,36 +23,13 @@ class SearchTrackRow extends ConsumerWidget {
     final notifier = ref.read(tacetSessionProvider.notifier);
     void playTrack() => notifier.playSource(TracksQueueSource([track.id]));
 
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
+    return TacetListRow(
+      horizontalPadding: 6,
+      verticalPadding: 8,
       leading: AlbumArt(
         artworkUrl: track.artworkUrl,
         size: 42,
         borderRadius: TacetRadius.sm,
-      ),
-      title: Row(
-        children: [
-          Flexible(
-            child: Text(
-              track.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          if (track.explicit == true) ...[
-            const SizedBox(width: 6),
-            const ExplicitBadge(),
-          ],
-        ],
-      ),
-      subtitle: Text(
-        '${track.artist} · ${track.album}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          fontSize: 12,
-          color: TacetColors.mutedForeground,
-        ),
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -82,6 +59,41 @@ class SearchTrackRow extends ConsumerWidget {
         ],
       ),
       onTap: playTrack,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  track.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: TacetColors.foreground,
+                  ),
+                ),
+              ),
+              if (track.explicit == true) ...[
+                const SizedBox(width: 6),
+                const ExplicitBadge(),
+              ],
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${track.artist} · ${track.album}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12,
+              color: TacetColors.mutedForeground,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -223,15 +235,15 @@ class _SearchHeroCard extends StatelessWidget {
               ),
             ),
             if (onPlay != null)
-              IconButton(
-                icon: const Icon(LucideIcons.play, size: 18),
-                tooltip: 'Play',
+              TacetIconButton.ghost(
+                icon: LucideIcons.play,
+                semanticLabel: 'Play',
                 onPressed: onPlay,
               ),
             if (onQueue != null)
-              IconButton(
-                icon: const Icon(LucideIcons.listPlus, size: 18),
-                tooltip: 'Add to Queue',
+              TacetIconButton.ghost(
+                icon: LucideIcons.listPlus,
+                semanticLabel: 'Add to Queue',
                 onPressed: onQueue,
               ),
           ],

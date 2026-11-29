@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/state/server_connection.dart';
 import '../../core/theme/tacet_theme.dart';
+import '../../shared/ui/ui.dart';
 
 class ServerPickerScreen extends ConsumerStatefulWidget {
   const ServerPickerScreen({super.key});
@@ -37,13 +38,8 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
-              child: Container(
-                padding: const EdgeInsets.all(28),
-                decoration: BoxDecoration(
-                  color: TacetColors.card,
-                  borderRadius: BorderRadius.circular(TacetRadius.xl),
-                  border: Border.all(color: TacetColors.border),
-                ),
+              child: TacetCard.glass(
+                style: CardStyler().padding(.all(28)),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -99,17 +95,18 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    TextField(
+                    TacetTextField(
                       controller: _controller,
                       enabled: !conn.connecting,
                       keyboardType: TextInputType.url,
                       autocorrect: false,
                       textInputAction: TextInputAction.go,
                       onSubmitted: (_) => _submit(),
-                      decoration: const InputDecoration(
-                        labelText: 'Server URL',
-                        hintText: 'http://192.168.1.10:4320',
-                        prefixIcon: Icon(LucideIcons.server, size: 18),
+                      hintText: 'http://192.168.1.10:4320',
+                      leading: const Icon(
+                        LucideIcons.server,
+                        size: 16,
+                        color: TacetColors.mutedForeground,
                       ),
                     ),
                     if (conn.errorMessage != null) ...[
@@ -137,18 +134,10 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
                       ),
                     ],
                     const SizedBox(height: 20),
-                    FilledButton(
+                    TacetButton.primary(
+                      label: 'Connect',
+                      loading: conn.connecting,
                       onPressed: conn.connecting ? null : _submit,
-                      child: conn.connecting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: TacetColors.primaryForeground,
-                              ),
-                            )
-                          : const Text('Connect'),
                     ),
                   ],
                 ),

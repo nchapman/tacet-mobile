@@ -204,7 +204,7 @@ void main() {
     },
   );
 
-  testWidgets('QueuePanel clips scrollable list inside hardEdge Material', (
+  testWidgets('QueuePanel clips scrollable list inside ClipRect', (
     tester,
   ) async {
     final track = _zone(PlaybackState.playing).currentTrack!;
@@ -248,14 +248,14 @@ void main() {
     await tester.pump();
 
     expect(find.text('NOW PLAYING'), findsOneWidget);
-    final clippedMaterial = tester.widget<Material>(
-      find
-          .ancestor(
-            of: find.byType(ReorderableListView),
-            matching: find.byType(Material),
-          )
-          .first,
+    final clipRectFinder = find.descendant(
+      of: find.byType(QueuePanel),
+      matching: find.ancestor(
+        of: find.byType(ReorderableListView),
+        matching: find.byType(ClipRect),
+      ),
     );
-    expect(clippedMaterial.clipBehavior, Clip.hardEdge);
+    expect(clipRectFinder, findsOneWidget);
+    expect(tester.widget<ClipRect>(clipRectFinder).clipBehavior, Clip.hardEdge);
   });
 }

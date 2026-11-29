@@ -312,9 +312,10 @@ class AlbumDetailHeader extends ConsumerWidget {
               ),
               const Spacer(),
               if (album.versions!.any((v) => v.id == album.id && !v.isPrimary))
-                TextButton(
+                TacetButton.ghost(
+                  label: savingPrimary ? 'Saving…' : 'Make Primary',
+                  compact: true,
                   onPressed: savingPrimary ? null : onMakePrimary,
-                  child: Text(savingPrimary ? 'Saving…' : 'Make Primary'),
                 ),
             ],
           ),
@@ -324,19 +325,19 @@ class AlbumDetailHeader extends ConsumerWidget {
             runSpacing: 8,
             children: [
               for (final v in album.versions!)
-                ChoiceChip(
-                  label: Text(
-                    '${v.provider == 'qobuz' ? 'Qobuz' : 'Local'}'
-                    '${v.primaryFormat != null ? ' · ${v.primaryFormat!.toUpperCase()}' : ''}'
-                    ' · ${v.trackCount}t'
-                    '${v.isPrimary ? ' · Primary' : ''}',
-                  ),
+                TacetChip(
+                  label:
+                      '${v.provider == 'qobuz' ? 'Qobuz' : 'Local'}'
+                      '${v.primaryFormat != null ? ' · ${v.primaryFormat!.toUpperCase()}' : ''}'
+                      ' · ${v.trackCount}t'
+                      '${v.isPrimary ? ' · Primary' : ''}',
                   selected: v.id == album.id,
-                  onSelected: v.id == album.id
-                      ? null
-                      : (_) => context.pushReplacement(
-                          albumDetailPath(v.id, from: backLabel),
-                        ),
+                  onTap: () {
+                    if (v.id == album.id) return;
+                    context.pushReplacement(
+                      albumDetailPath(v.id, from: backLabel),
+                    );
+                  },
                 ),
             ],
           ),

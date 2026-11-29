@@ -351,28 +351,40 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           const SectionHeader(title: 'Artists'),
                           const SizedBox(height: 8),
                           for (final artist in lib.artists)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
+                            TacetListRow(
+                              horizontalPadding: 6,
+                              verticalPadding: 8,
                               leading: AlbumArt(
                                 artworkUrl: artist.artworkUrl,
                                 size: 44,
                                 borderRadius: 22,
                                 placeholderIcon: LucideIcons.user,
                               ),
-                              title: Text(
-                                artist.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(
-                                '${artist.albumCount} ${artist.albumCount == 1 ? 'album' : 'albums'}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: TacetColors.mutedForeground,
-                                ),
-                              ),
                               onTap: () => context.push(
                                 artistDetailPath(artist.name, from: 'Search'),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    artist.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                      color: TacetColors.foreground,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${artist.albumCount} ${artist.albumCount == 1 ? 'album' : 'albums'}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: TacetColors.mutedForeground,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           const SizedBox(height: 20),
@@ -437,34 +449,46 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             const SectionHeader(title: 'Artists'),
                             const SizedBox(height: 8),
                             for (final artist in qobuzArtists)
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
+                              TacetListRow(
+                                horizontalPadding: 6,
+                                verticalPadding: 8,
                                 leading: AlbumArt(
                                   artworkUrl: artist.artworkUrl,
                                   size: 44,
                                   borderRadius: 22,
                                   placeholderIcon: LucideIcons.user,
                                 ),
-                                title: Text(
-                                  artist.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                subtitle: artist.albumsCount != null
-                                    ? Text(
-                                        '${artist.albumsCount} releases',
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: TacetColors.mutedForeground,
-                                        ),
-                                      )
-                                    : null,
                                 onTap: () => context.push(
                                   artistDetailPath(
                                     artist.name,
                                     qobuzId: artist.id,
                                     from: 'Search',
                                   ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      artist.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w500,
+                                        color: TacetColors.foreground,
+                                      ),
+                                    ),
+                                    if (artist.albumsCount != null) ...[
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${artist.albumsCount} releases',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: TacetColors.mutedForeground,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               ),
                             const SizedBox(height: 20),

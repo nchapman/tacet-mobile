@@ -218,6 +218,9 @@ class TacetTextField extends StatelessWidget {
     this.keyboardType,
     this.textInputAction,
     this.autofocus = false,
+    this.enabled = true,
+    this.obscureText = false,
+    this.autocorrect = true,
   });
 
   final TextEditingController? controller;
@@ -230,6 +233,9 @@ class TacetTextField extends StatelessWidget {
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final bool autofocus;
+  final bool enabled;
+  final bool obscureText;
+  final bool autocorrect;
 
   static final _style = TextFieldStyler()
       .color(const Color(0x0DFFFFFF)) // white/[0.05]
@@ -259,6 +265,9 @@ class TacetTextField extends StatelessWidget {
       keyboardType: keyboardType,
       textInputAction: textInputAction,
       autofocus: autofocus,
+      enabled: enabled,
+      obscureText: obscureText,
+      autocorrect: autocorrect,
       style: _style,
     );
   }

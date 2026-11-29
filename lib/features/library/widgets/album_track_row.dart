@@ -44,13 +44,10 @@ class AlbumTrackRow extends ConsumerWidget {
     void playFromHere() =>
         notifier.playSource(AlbumQueueSource(album.id), startIndex: trackIndex);
 
-    return ListTile(
-      contentPadding: const EdgeInsets.only(left: 6, right: 0),
+    return TacetListRow(
       selected: rowState.isCurrent,
-      selectedTileColor: TacetColors.navActive,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(TacetRadius.md),
-      ),
+      horizontalPadding: 6,
+      verticalPadding: 8,
       leading: SizedBox(
         width: 28,
         child: rowState.isCurrent
@@ -72,46 +69,6 @@ class AlbumTrackRow extends ConsumerWidget {
                 ),
               ),
       ),
-      title: Row(
-        children: [
-          Flexible(
-            child: Text(
-              track.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: rowState.isCurrent
-                    ? FontWeight.w600
-                    : FontWeight.w500,
-                color: rowState.isCurrent
-                    ? TacetColors.primary
-                    : TacetColors.foreground,
-              ),
-            ),
-          ),
-          if (track.explicit == true) ...[
-            const SizedBox(width: 6),
-            const ExplicitBadge(),
-          ],
-        ],
-      ),
-      subtitle: track.artist != album.artist
-          ? GestureDetector(
-              onTap: () => context.push(
-                artistDetailPath(track.artist, from: album.title),
-              ),
-              child: Text(
-                track.artist,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  color: TacetColors.mutedForeground,
-                ),
-              ),
-            )
-          : null,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -133,6 +90,52 @@ class AlbumTrackRow extends ConsumerWidget {
         ],
       ),
       onTap: playFromHere,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  track.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: rowState.isCurrent
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                    color: rowState.isCurrent
+                        ? TacetColors.primary
+                        : TacetColors.foreground,
+                  ),
+                ),
+              ),
+              if (track.explicit == true) ...[
+                const SizedBox(width: 6),
+                const ExplicitBadge(),
+              ],
+            ],
+          ),
+          if (track.artist != album.artist) ...[
+            const SizedBox(height: 2),
+            GestureDetector(
+              onTap: () => context.push(
+                artistDetailPath(track.artist, from: album.title),
+              ),
+              child: Text(
+                track.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: TacetColors.mutedForeground,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

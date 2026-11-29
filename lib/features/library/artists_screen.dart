@@ -221,33 +221,14 @@ class _ArtistsScreenState extends ConsumerState<ArtistsScreen> {
                           );
                         }
                         final artist = _items[index];
-                        return ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 4,
-                          ),
+                        return TacetListRow(
+                          horizontalPadding: 6,
+                          verticalPadding: 8,
                           leading: AlbumArt(
                             artworkUrl: artist.artworkUrl,
                             size: 46,
                             borderRadius: 23,
                             placeholderIcon: LucideIcons.user,
-                          ),
-                          title: Text(
-                            artist.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w500,
-                              color: TacetColors.foreground,
-                            ),
-                          ),
-                          subtitle: Text(
-                            '${artist.albumCount} ${artist.albumCount == 1 ? 'album' : 'albums'} · ${artist.trackCount} ${artist.trackCount == 1 ? 'track' : 'tracks'}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: TacetColors.mutedForeground,
-                            ),
                           ),
                           trailing: const Icon(
                             LucideIcons.chevronRight,
@@ -256,6 +237,29 @@ class _ArtistsScreenState extends ConsumerState<ArtistsScreen> {
                           ),
                           onTap: () => context.push(
                             artistDetailPath(artist.name, from: 'Artists'),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                artist.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: TacetColors.foreground,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${artist.albumCount} ${artist.albumCount == 1 ? 'album' : 'albums'} · ${artist.trackCount} ${artist.trackCount == 1 ? 'track' : 'tracks'}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: TacetColors.mutedForeground,
+                                ),
+                              ),
+                            ],
                           ),
                         );
                       },

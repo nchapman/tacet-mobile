@@ -26,47 +26,14 @@ class ArtistPopularTrackRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(vertical: 2),
+    return TacetListRow(
+      horizontalPadding: 6,
+      verticalPadding: 8,
       leading: AlbumArt(
         artworkUrl: track.artworkUrl,
         size: 42,
         borderRadius: TacetRadius.sm,
       ),
-      title: Row(
-        children: [
-          Flexible(
-            child: Text(
-              track.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: TacetColors.foreground,
-              ),
-            ),
-          ),
-          if (track.explicit == true) ...[
-            const SizedBox(width: 6),
-            const ExplicitBadge(),
-          ],
-        ],
-      ),
-      subtitle: track.album.isNotEmpty
-          ? GestureDetector(
-              onTap: onOpenAlbum,
-              child: Text(
-                track.album,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  color: TacetColors.mutedForeground,
-                ),
-              ),
-            )
-          : null,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -86,6 +53,46 @@ class ArtistPopularTrackRow extends StatelessWidget {
         ],
       ),
       onTap: onPlay,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  track.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: TacetColors.foreground,
+                  ),
+                ),
+              ),
+              if (track.explicit == true) ...[
+                const SizedBox(width: 6),
+                const ExplicitBadge(),
+              ],
+            ],
+          ),
+          if (track.album.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            GestureDetector(
+              onTap: onOpenAlbum,
+              child: Text(
+                track.album,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: TacetColors.mutedForeground,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -165,14 +172,16 @@ class StackedLibraryAlbumRow extends StatelessWidget {
                 ],
               ),
             ),
-            IconButton(
-              icon: const Icon(LucideIcons.play, size: 17),
-              tooltip: 'Play',
+            TacetIconButton.ghost(
+              icon: LucideIcons.play,
+              semanticLabel: 'Play',
+              iconSize: 17,
               onPressed: onPlay,
             ),
-            IconButton(
-              icon: const Icon(LucideIcons.listPlus, size: 17),
-              tooltip: 'Add to Queue',
+            TacetIconButton.ghost(
+              icon: LucideIcons.listPlus,
+              semanticLabel: 'Add to Queue',
+              iconSize: 17,
               onPressed: onQueue,
             ),
           ],

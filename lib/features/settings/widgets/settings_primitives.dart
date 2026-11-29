@@ -162,9 +162,8 @@ class _ConnectRendererDialogState extends State<ConnectRendererDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: TacetColors.popover,
-      title: const Text('Connect UPnP Renderer'),
+    return TacetDialog(
+      title: 'Connect UPnP Renderer',
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -174,24 +173,25 @@ class _ConnectRendererDialogState extends State<ConnectRendererDialog> {
             style: TextStyle(fontSize: 13, color: TacetColors.mutedForeground),
           ),
           const SizedBox(height: 14),
-          TextField(
+          TacetTextField(
             controller: _controller,
             autofocus: true,
+            autocorrect: false,
             keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
-              hintText: 'http://192.168.1.50:49152/description.xml',
-            ),
+            hintText: 'http://192.168.1.50:49152/description.xml',
           ),
         ],
       ),
       actions: [
-        TextButton(
+        TacetButton.ghost(
+          label: 'Cancel',
+          compact: true,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
         ),
-        FilledButton(
+        TacetButton.primary(
+          label: 'Connect',
+          compact: true,
           onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
-          child: const Text('Connect'),
         ),
       ],
     );
@@ -218,9 +218,8 @@ class _QobuzLoginDialogState extends State<QobuzLoginDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: TacetColors.popover,
-      title: const Text('Sign in to Qobuz'),
+    return TacetDialog(
+      title: 'Sign in to Qobuz',
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -230,33 +229,37 @@ class _QobuzLoginDialogState extends State<QobuzLoginDialog> {
             style: TextStyle(fontSize: 13, color: TacetColors.mutedForeground),
           ),
           const SizedBox(height: 14),
-          TextField(
+          TacetTextField(
             controller: _emailController,
             autofocus: true,
+            autocorrect: false,
             keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(hintText: 'Email'),
+            hintText: 'Email',
           ),
           const SizedBox(height: 10),
-          TextField(
+          TacetTextField(
             controller: _passwordController,
             obscureText: true,
-            decoration: const InputDecoration(hintText: 'Password'),
+            autocorrect: false,
+            hintText: 'Password',
           ),
         ],
       ),
       actions: [
-        TextButton(
+        TacetButton.ghost(
+          label: 'Cancel',
+          compact: true,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
         ),
-        FilledButton(
+        TacetButton.primary(
+          label: 'Sign In',
+          compact: true,
           onPressed: () {
             final email = _emailController.text.trim();
             final password = _passwordController.text;
             if (email.isEmpty || password.isEmpty) return;
             Navigator.of(context).pop((email: email, password: password));
           },
-          child: const Text('Sign In'),
         ),
       ],
     );

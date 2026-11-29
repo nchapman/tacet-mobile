@@ -131,9 +131,10 @@ class PlaybackDevicesSection extends ConsumerWidget {
             )
           else
             for (final zone in session.zones)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
+              TacetListRow(
+                horizontalPadding: 6,
+                verticalPadding: 8,
+                selected: zone.zoneId == session.activeZone?.zoneId,
                 leading: Icon(
                   zone.zoneId == localPlayer.zoneId
                       ? LucideIcons.smartphone
@@ -143,14 +144,6 @@ class PlaybackDevicesSection extends ConsumerWidget {
                       ? TacetColors.emerald
                       : TacetColors.mutedForeground,
                 ),
-                title: Text(zone.renderer.name),
-                subtitle: Text(
-                  zone.renderer.model ?? zone.renderer.host,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: TacetColors.mutedForeground,
-                  ),
-                ),
                 trailing: zone.zoneId == session.activeZone?.zoneId
                     ? const Icon(
                         LucideIcons.check,
@@ -159,6 +152,30 @@ class PlaybackDevicesSection extends ConsumerWidget {
                       )
                     : null,
                 onTap: () => notifier.selectZone(zone.zoneId),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      zone.renderer.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                        color: TacetColors.foreground,
+                      ),
+                    ),
+                    Text(
+                      zone.renderer.model ?? zone.renderer.host,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: TacetColors.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ),
               ),
         ],
       ),

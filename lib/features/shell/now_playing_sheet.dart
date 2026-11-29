@@ -105,8 +105,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                       const SizedBox(height: 6),
                       Row(
                         children: [
-                          IconButton(
-                            icon: const Icon(LucideIcons.chevronDown, size: 22),
+                          TacetIconButton.ghost(
+                            icon: LucideIcons.chevronDown,
+                            semanticLabel: 'Close Now Playing',
+                            size: 40,
+                            iconSize: 22,
                             onPressed: () => Navigator.of(context).pop(),
                           ),
                           Expanded(
@@ -138,8 +141,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                               ),
                             ),
                           ),
-                          IconButton(
-                            icon: const Icon(LucideIcons.listMusic, size: 20),
+                          TacetIconButton.ghost(
+                            icon: LucideIcons.listMusic,
+                            semanticLabel: 'Queue',
+                            size: 40,
+                            iconSize: 20,
                             onPressed: () {
                               showModalBottomSheet<void>(
                                 context: context,

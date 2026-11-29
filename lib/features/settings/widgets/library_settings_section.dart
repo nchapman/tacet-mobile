@@ -137,23 +137,25 @@ class LibrarySettingsSection extends ConsumerWidget {
                             'Library sync started in the background.',
                       ),
               ),
-              TextButton(
+              TacetButton.ghost(
+                label: 'Rescan Local Files',
+                compact: true,
                 onPressed: syncing
                     ? null
                     : () => runAction(
                         () => notifier.syncLibrary(provider: 'local'),
                         successMessage: 'Syncing local…',
                       ),
-                style: TextButton.styleFrom(
-                  foregroundColor: TacetColors.mutedForeground,
-                ),
-                child: const Text('Rescan Local Files'),
               ),
               if (enrichment != null &&
                   (enrichment.pendingAlbums > 0 ||
                       enrichment.failedAlbums > 0) &&
                   !enrichment.running)
-                TextButton(
+                TacetButton.ghost(
+                  label: enrichment.failedAlbums > 0
+                      ? 'Retry Enrichment (${enrichment.failedAlbums})'
+                      : 'Enrich Metadata',
+                  compact: true,
                   onPressed: syncing
                       ? null
                       : () => runAction(
@@ -162,14 +164,6 @@ class LibrarySettingsSection extends ConsumerWidget {
                           ),
                           successMessage: 'Metadata enrichment started…',
                         ),
-                  style: TextButton.styleFrom(
-                    foregroundColor: TacetColors.mutedForeground,
-                  ),
-                  child: Text(
-                    enrichment.failedAlbums > 0
-                        ? 'Retry Enrichment (${enrichment.failedAlbums})'
-                        : 'Enrich Metadata',
-                  ),
                 ),
             ],
           ),

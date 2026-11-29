@@ -144,8 +144,9 @@ void showAlbumCreditsSheet(BuildContext context, Album album) {
                           ],
                         ),
                       ),
-                      IconButton(
-                        icon: const Icon(LucideIcons.x, size: 18),
+                      TacetIconButton.ghost(
+                        icon: LucideIcons.x,
+                        semanticLabel: 'Close credits',
                         onPressed: () => Navigator.of(ctx).pop(),
                       ),
                     ],

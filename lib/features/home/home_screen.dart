@@ -202,9 +202,9 @@ class HomeScreen extends ConsumerWidget {
                               ),
                             ),
                             const SizedBox(height: 20),
-                            FilledButton(
+                            TacetButton.primary(
+                              label: 'Open Settings',
                               onPressed: () => context.go('/settings'),
-                              child: const Text('Open Settings'),
                             ),
                           ],
                         ),

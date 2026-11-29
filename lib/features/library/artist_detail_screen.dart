@@ -156,23 +156,13 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                   ),
                   child: Row(
                     children: [
-                      TextButton.icon(
+                      TacetButton.ghost(
+                        leadingIcon: LucideIcons.arrowLeft,
+                        label: widget.backLabel ?? 'Artists',
+                        compact: true,
                         onPressed: () => context.canPop()
                             ? context.pop()
                             : context.go('/artists'),
-                        icon: const Icon(LucideIcons.arrowLeft, size: 17),
-                        label: Text(
-                          widget.backLabel ?? 'Artists',
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        style: TextButton.styleFrom(
-                          foregroundColor: TacetColors.foreground,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                        ),
                       ),
                     ],
                   ),

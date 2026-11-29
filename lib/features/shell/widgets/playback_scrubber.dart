@@ -55,18 +55,23 @@ class _PlaybackScrubberState extends ConsumerState<PlaybackScrubber> {
                 ),
               ),
               Expanded(
-                child: Slider(
-                  value: duration > 0 ? effectivePos : 0,
-                  max: duration > 0 ? duration : 1,
-                  onChanged: duration > 0
-                      ? (v) => setState(() => _draggingSeek = v)
-                      : null,
-                  onChangeEnd: duration > 0
-                      ? (v) {
-                          setState(() => _draggingSeek = null);
-                          widget.onSeek(v);
-                        }
-                      : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: TacetSlider(
+                    value: duration > 0 ? effectivePos : 0,
+                    max: duration > 0 ? duration : 1,
+                    compact: true,
+                    semanticLabel: 'Playback position',
+                    onChanged: duration > 0
+                        ? (v) => setState(() => _draggingSeek = v)
+                        : null,
+                    onChangeEnd: duration > 0
+                        ? (v) {
+                            setState(() => _draggingSeek = null);
+                            widget.onSeek(v);
+                          }
+                        : null,
+                  ),
                 ),
               ),
               Text(

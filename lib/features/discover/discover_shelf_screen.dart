@@ -367,11 +367,12 @@ class _DiscoverShelfScreenState extends ConsumerState<DiscoverShelfScreen> {
                                 bottom: isTablet ? 40 : 108,
                               ),
                               child: Center(
-                                child: OutlinedButton(
+                                child: TacetButton.outline(
+                                  label: _loadingMore
+                                      ? 'Loading…'
+                                      : 'Load more',
+                                  loading: _loadingMore,
                                   onPressed: _loadingMore ? null : _loadMore,
-                                  child: Text(
-                                    _loadingMore ? 'Loading…' : 'Load more',
-                                  ),
                                 ),
                               ),
                             ),
@@ -411,17 +412,11 @@ class _BackBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          TextButton.icon(
+          TacetButton.ghost(
+            leadingIcon: LucideIcons.arrowLeft,
+            label: label,
+            compact: true,
             onPressed: onBack,
-            icon: const Icon(LucideIcons.arrowLeft, size: 17),
-            label: Text(
-              label,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-            ),
-            style: TextButton.styleFrom(
-              foregroundColor: TacetColors.foreground,
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-            ),
           ),
         ],
       ),

@@ -184,23 +184,13 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                   ),
                   child: Row(
                     children: [
-                      TextButton.icon(
+                      TacetButton.ghost(
+                        leadingIcon: LucideIcons.arrowLeft,
+                        label: widget.backLabel ?? 'Albums',
+                        compact: true,
                         onPressed: () => context.canPop()
                             ? context.pop()
                             : context.go('/albums'),
-                        icon: const Icon(LucideIcons.arrowLeft, size: 17),
-                        label: Text(
-                          widget.backLabel ?? 'Albums',
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        style: TextButton.styleFrom(
-                          foregroundColor: TacetColors.foreground,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                        ),
                       ),
                       const Spacer(),
                       if (loadedAlbum != null && topQualityBadge != null)

@@ -221,83 +221,92 @@ class _QueueRelatedTabState extends ConsumerState<QueueRelatedTab> {
         }
 
         return ListView.builder(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           itemCount: tracks.length,
           itemBuilder: (context, index) {
             final item = tracks[index];
             final added = _recentlyAdded.contains(item.id);
-            return ListTile(
-              dense: true,
-              leading: AlbumArt(
-                artworkUrl: item.artworkUrl,
-                size: 40,
-                borderRadius: TacetRadius.sm,
-              ),
-              title: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      item.title,
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: TacetListRow(
+                horizontalPadding: 10,
+                verticalPadding: 8,
+                leading: AlbumArt(
+                  artworkUrl: item.artworkUrl,
+                  size: 40,
+                  borderRadius: TacetRadius.sm,
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TacetIconButton.ghost(
+                      icon: added ? LucideIcons.check : LucideIcons.plus,
+                      semanticLabel: added ? 'Added to queue' : 'Add to queue',
+                      size: 32,
+                      iconSize: 16,
+                      iconColor: added
+                          ? TacetColors.emerald
+                          : TacetColors.mutedForeground,
+                      onPressed: () => _queueTrack(item),
+                    ),
+                    PopupMenuButton<String>(
+                      icon: const Icon(
+                        LucideIcons.ellipsisVertical,
+                        size: 15,
+                        color: TacetColors.mutedForeground,
+                      ),
+                      color: TacetColors.popover,
+                      onSelected: (action) {
+                        if (action == 'next') {
+                          _queueTrack(item, position: QueuePosition.next);
+                        } else if (action == 'play') {
+                          _playTrack(item);
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'play', child: Text('Play Now')),
+                        PopupMenuItem(value: 'next', child: Text('Play Next')),
+                      ],
+                    ),
+                  ],
+                ),
+                onTap: () => _playTrack(item),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: TacetColors.foreground,
+                            ),
+                          ),
+                        ),
+                        if (item.explicit == true) ...[
+                          const SizedBox(width: 5),
+                          const ExplicitBadge(),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: TacetColors.foreground,
+                        fontSize: 12,
+                        color: TacetColors.mutedForeground,
                       ),
                     ),
-                  ),
-                  if (item.explicit == true) ...[
-                    const SizedBox(width: 5),
-                    const ExplicitBadge(),
                   ],
-                ],
-              ),
-              subtitle: Text(
-                item.artist,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: TacetColors.mutedForeground,
                 ),
               ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: added ? 'Added to queue' : 'Add to queue',
-                    icon: Icon(
-                      added ? LucideIcons.check : LucideIcons.plus,
-                      size: 16,
-                      color: added
-                          ? TacetColors.emerald
-                          : TacetColors.mutedForeground,
-                    ),
-                    onPressed: () => _queueTrack(item),
-                  ),
-                  PopupMenuButton<String>(
-                    icon: const Icon(
-                      LucideIcons.ellipsisVertical,
-                      size: 15,
-                      color: TacetColors.mutedForeground,
-                    ),
-                    color: TacetColors.popover,
-                    onSelected: (action) {
-                      if (action == 'next') {
-                        _queueTrack(item, position: QueuePosition.next);
-                      } else if (action == 'play') {
-                        _playTrack(item);
-                      }
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'play', child: Text('Play Now')),
-                      PopupMenuItem(value: 'next', child: Text('Play Next')),
-                    ],
-                  ),
-                ],
-              ),
-              onTap: () => _playTrack(item),
             );
           },
         );

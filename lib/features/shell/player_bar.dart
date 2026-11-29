@@ -191,86 +191,90 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(
-                            LucideIcons.shuffle,
-                            size: 16,
-                            color: snap.shuffle
-                                ? TacetColors.primary
-                                : TacetColors.mutedForeground,
-                          ),
+                        TacetIconButton.ghost(
+                          icon: LucideIcons.shuffle,
+                          semanticLabel: 'Shuffle',
+                          size: 32,
+                          iconSize: 16,
+                          iconColor: snap.shuffle
+                              ? TacetColors.primary
+                              : TacetColors.mutedForeground,
                           onPressed: !snap.hasZone
                               ? null
                               : () => notifier.setShuffle(!snap.shuffle),
                         ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(
-                            LucideIcons.skipBack,
-                            size: 18,
-                            color: TacetColors.foreground,
-                          ),
+                        TacetIconButton.ghost(
+                          icon: LucideIcons.skipBack,
+                          semanticLabel: 'Previous track',
+                          size: 32,
+                          iconSize: 18,
+                          iconColor: TacetColors.foreground,
                           onPressed: !snap.hasZone
                               ? null
                               : () => notifier.transport(TransportAction.prev),
                         ),
-                        const SizedBox(width: 4),
-                        SizedBox(
-                          width: 34,
-                          height: 34,
-                          child: FilledButton(
+                        const SizedBox(width: 6),
+                        if (snap.isBuffering)
+                          GestureDetector(
+                            onTap: !snap.hasZone
+                                ? null
+                                : () =>
+                                      notifier.transport(TransportAction.pause),
+                            child: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: const BoxDecoration(
+                                color: TacetColors.primary,
+                                shape: BoxShape.circle,
+                              ),
+                              alignment: Alignment.center,
+                              child: const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.black,
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          TacetIconButton.primary(
+                            icon: snap.isPlaying
+                                ? LucideIcons.pause
+                                : LucideIcons.play,
+                            semanticLabel: snap.isPlaying ? 'Pause' : 'Play',
+                            size: 34,
+                            iconSize: 16,
                             onPressed: !snap.hasZone
                                 ? null
                                 : () => notifier.transport(
-                                    (snap.isPlaying || snap.isBuffering)
+                                    snap.isPlaying
                                         ? TransportAction.pause
                                         : TransportAction.play,
                                   ),
-                            style: FilledButton.styleFrom(
-                              shape: const CircleBorder(),
-                              padding: EdgeInsets.zero,
-                            ),
-                            child: snap.isBuffering
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.black,
-                                    ),
-                                  )
-                                : Icon(
-                                    snap.isPlaying
-                                        ? LucideIcons.pause
-                                        : LucideIcons.play,
-                                    size: 16,
-                                  ),
                           ),
-                        ),
-                        const SizedBox(width: 4),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(
-                            LucideIcons.skipForward,
-                            size: 18,
-                            color: TacetColors.foreground,
-                          ),
+                        const SizedBox(width: 6),
+                        TacetIconButton.ghost(
+                          icon: LucideIcons.skipForward,
+                          semanticLabel: 'Next track',
+                          size: 32,
+                          iconSize: 18,
+                          iconColor: TacetColors.foreground,
                           onPressed: !snap.hasZone
                               ? null
                               : () => notifier.transport(TransportAction.next),
                         ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(
-                            snap.repeat == PlaybackRepeatMode.one
-                                ? LucideIcons.repeat1
-                                : LucideIcons.repeat,
-                            size: 16,
-                            color: snap.repeat != PlaybackRepeatMode.off
-                                ? TacetColors.primary
-                                : TacetColors.mutedForeground,
-                          ),
+                        TacetIconButton.ghost(
+                          icon: snap.repeat == PlaybackRepeatMode.one
+                              ? LucideIcons.repeat1
+                              : LucideIcons.repeat,
+                          semanticLabel: 'Repeat',
+                          size: 32,
+                          iconSize: 16,
+                          iconColor: snap.repeat != PlaybackRepeatMode.off
+                              ? TacetColors.primary
+                              : TacetColors.mutedForeground,
                           onPressed: !snap.hasZone
                               ? null
                               : () {
@@ -303,40 +307,32 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     Flexible(
-                      child: TextButton.icon(
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
+                      child: TacetButton.ghost(
+                        leadingIcon: LucideIcons.speaker,
+                        label: snap.rendererName ?? 'Zones',
+                        compact: true,
                         onPressed: () => showZonePickerSheet(context),
-                        icon: const Icon(LucideIcons.speaker, size: 15),
-                        label: Text(
-                          snap.rendererName ?? 'Zones',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12),
-                        ),
                       ),
                     ),
                     if (snap.hasZone && snap.hasVolume) ...[
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        icon: Icon(
-                          snap.muted
-                              ? LucideIcons.volumeX
-                              : LucideIcons.volume2,
-                          size: 16,
-                        ),
+                      TacetIconButton.ghost(
+                        icon: snap.muted
+                            ? LucideIcons.volumeX
+                            : LucideIcons.volume2,
+                        semanticLabel: snap.muted ? 'Unmute' : 'Mute',
+                        size: 32,
+                        iconSize: 16,
                         onPressed: () => notifier.setMute(!snap.muted),
                       ),
                       if (showInlineVolumeSlider)
                         SizedBox(
                           width: 80,
-                          child: Slider(
+                          child: TacetSlider(
                             value: (_draggingVolume ?? snap.volume.toDouble())
                                 .clamp(0, 100),
                             max: 100,
+                            compact: true,
+                            semanticLabel: 'Volume',
                             onChanged: (v) =>
                                 setState(() => _draggingVolume = v),
                             onChangeEnd: (v) {
@@ -354,16 +350,14 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                         size: 16,
                         tooltip: 'Start Track Radio',
                       ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      tooltip: 'Queue',
-                      icon: Icon(
-                        LucideIcons.listMusic,
-                        size: 18,
-                        color: widget.queueOpen
-                            ? TacetColors.primary
-                            : TacetColors.mutedForeground,
-                      ),
+                    TacetIconButton.ghost(
+                      icon: LucideIcons.listMusic,
+                      semanticLabel: 'Queue',
+                      size: 32,
+                      iconSize: 18,
+                      iconColor: widget.queueOpen
+                          ? TacetColors.primary
+                          : TacetColors.mutedForeground,
                       onPressed: widget.onToggleQueue,
                     ),
                   ],

@@ -276,154 +276,151 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
                             bitDepth: track.bitDepth,
                             sampleRate: track.sampleRate,
                           );
-                          return Container(
-                            decoration: isCurrent
-                                ? BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.08),
-                                    borderRadius: BorderRadius.circular(10),
-                                  )
-                                : null,
-                            child: ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              leading: AlbumArt(
-                                artworkUrl: track.artworkUrl,
-                                size: 42,
-                                borderRadius: TacetRadius.sm,
-                              ),
-                              title: Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      track.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: isCurrent
-                                            ? FontWeight.w600
-                                            : FontWeight.w500,
-                                        color: isCurrent
-                                            ? TacetColors.emerald
-                                            : TacetColors.foreground,
-                                      ),
+                          return TacetListRow(
+                            selected: isCurrent,
+                            horizontalPadding: 6,
+                            verticalPadding: 8,
+                            leading: AlbumArt(
+                              artworkUrl: track.artworkUrl,
+                              size: 42,
+                              borderRadius: TacetRadius.sm,
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (isCurrent) ...[
+                                  const PlayingBars(height: 12),
+                                  const SizedBox(width: 10),
+                                ],
+                                if (isTablet && qual != null) ...[
+                                  Text(
+                                    qual,
+                                    style: TextStyle(
+                                      fontFamily: TacetTheme.monoFontFamily,
+                                      fontSize: 11,
+                                      color: TacetColors.subtleForeground,
                                     ),
                                   ),
-                                  if (track.explicit == true) ...[
-                                    const SizedBox(width: 6),
-                                    const ExplicitBadge(),
-                                  ],
+                                  const SizedBox(width: 12),
                                 ],
-                              ),
-                              subtitle: Row(
-                                children: [
-                                  Flexible(
-                                    child: GestureDetector(
-                                      onTap: () => context.push(
-                                        artistDetailPath(
-                                          track.artist,
-                                          from: 'Songs',
-                                        ),
-                                      ),
+                                Text(
+                                  formatDuration(track.durationSec),
+                                  style: TextStyle(
+                                    fontFamily: TacetTheme.monoFontFamily,
+                                    fontSize: 12,
+                                    color: TacetColors.subtleForeground,
+                                  ),
+                                ),
+                                TrackOverflowMenu(
+                                  track: track,
+                                  onPlay: () => notifier.playSource(
+                                    TracksQueueSource([track.id]),
+                                  ),
+                                  onOpenAlbum: (track.albumId ?? '').isNotEmpty
+                                      ? () => context.push(
+                                          albumDetailPath(
+                                            track.albumId!,
+                                            from: 'Songs',
+                                          ),
+                                        )
+                                      : null,
+                                  onOpenArtist: track.artist.isNotEmpty
+                                      ? () => context.push(
+                                          artistDetailPath(
+                                            track.artist,
+                                            from: 'Songs',
+                                          ),
+                                        )
+                                      : null,
+                                ),
+                              ],
+                            ),
+                            onTap: () => notifier.playSource(
+                              TracksQueueSource([track.id]),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
                                       child: Text(
-                                        track.artist,
+                                        track.title,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 12.5,
-                                          color: TacetColors.mutedForeground,
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: isCurrent
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          color: isCurrent
+                                              ? TacetColors.emerald
+                                              : TacetColors.foreground,
                                         ),
                                       ),
                                     ),
-                                  ),
-                                  if (track.album.isNotEmpty) ...[
-                                    const Text(
-                                      ' · ',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: TacetColors.subtleForeground,
-                                      ),
-                                    ),
+                                    if (track.explicit == true) ...[
+                                      const SizedBox(width: 6),
+                                      const ExplicitBadge(),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Row(
+                                  children: [
                                     Flexible(
                                       child: GestureDetector(
-                                        onTap: track.albumId != null
-                                            ? () => context.push(
-                                                albumDetailPath(
-                                                  track.albumId!,
-                                                  from: 'Songs',
-                                                ),
-                                              )
-                                            : null,
+                                        onTap: () => context.push(
+                                          artistDetailPath(
+                                            track.artist,
+                                            from: 'Songs',
+                                          ),
+                                        ),
                                         child: Text(
-                                          track.album,
+                                          track.artist,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
                                             fontSize: 12.5,
-                                            color: TacetColors.subtleForeground,
+                                            color: TacetColors.mutedForeground,
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ],
-                                ],
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (isCurrent) ...[
-                                    const PlayingBars(height: 12),
-                                    const SizedBox(width: 10),
-                                  ],
-                                  if (isTablet && qual != null) ...[
-                                    Text(
-                                      qual,
-                                      style: TextStyle(
-                                        fontFamily: TacetTheme.monoFontFamily,
-                                        fontSize: 11,
-                                        color: TacetColors.subtleForeground,
+                                    if (track.album.isNotEmpty) ...[
+                                      const Text(
+                                        ' · ',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: TacetColors.subtleForeground,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 12),
+                                      Flexible(
+                                        child: GestureDetector(
+                                          onTap: track.albumId != null
+                                              ? () => context.push(
+                                                  albumDetailPath(
+                                                    track.albumId!,
+                                                    from: 'Songs',
+                                                  ),
+                                                )
+                                              : null,
+                                          child: Text(
+                                            track.album,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              color:
+                                                  TacetColors.subtleForeground,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ],
-                                  Text(
-                                    formatDuration(track.durationSec),
-                                    style: TextStyle(
-                                      fontFamily: TacetTheme.monoFontFamily,
-                                      fontSize: 12,
-                                      color: TacetColors.subtleForeground,
-                                    ),
-                                  ),
-                                  TrackOverflowMenu(
-                                    track: track,
-                                    onPlay: () => notifier.playSource(
-                                      TracksQueueSource([track.id]),
-                                    ),
-                                    onOpenAlbum:
-                                        (track.albumId ?? '').isNotEmpty
-                                        ? () => context.push(
-                                            albumDetailPath(
-                                              track.albumId!,
-                                              from: 'Songs',
-                                            ),
-                                          )
-                                        : null,
-                                    onOpenArtist: track.artist.isNotEmpty
-                                        ? () => context.push(
-                                            artistDetailPath(
-                                              track.artist,
-                                              from: 'Songs',
-                                            ),
-                                          )
-                                        : null,
-                                  ),
-                                ],
-                              ),
-                              onTap: () => notifier.playSource(
-                                TracksQueueSource([track.id]),
-                              ),
+                                ),
+                              ],
                             ),
                           );
                         },
