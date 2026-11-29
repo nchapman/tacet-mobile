@@ -534,7 +534,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 }
 
-class _SearchTrackRow extends StatelessWidget {
+class _SearchTrackRow extends ConsumerWidget {
   const _SearchTrackRow({
     required this.track,
     required this.onPlay,
@@ -548,7 +548,7 @@ class _SearchTrackRow extends StatelessWidget {
   final VoidCallback onAddToQueue;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: AlbumArt(
@@ -556,7 +556,21 @@ class _SearchTrackRow extends StatelessWidget {
         size: 42,
         borderRadius: TacetRadius.sm,
       ),
-      title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Row(
+        children: [
+          Flexible(
+            child: Text(
+              track.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (track.explicit == true) ...[
+            const SizedBox(width: 6),
+            const ExplicitBadge(),
+          ],
+        ],
+      ),
       subtitle: Text(
         '${track.artist} · ${track.album}',
         maxLines: 1,
@@ -585,10 +599,19 @@ class _SearchTrackRow extends StatelessWidget {
             ),
             color: TacetColors.popover,
             onSelected: (action) {
+              if (action == 'radio') {
+                triggerRadioStation(
+                  ref,
+                  kind: RadioSeedKind.track,
+                  id: track.id,
+                  fallbackLabel: track.title,
+                );
+              }
               if (action == 'next') onPlayNext();
               if (action == 'end') onAddToQueue();
             },
             itemBuilder: (_) => const [
+              PopupMenuItem(value: 'radio', child: Text('Start Track Radio')),
               PopupMenuItem(value: 'next', child: Text('Play Next')),
               PopupMenuItem(value: 'end', child: Text('Append to Queue')),
             ],

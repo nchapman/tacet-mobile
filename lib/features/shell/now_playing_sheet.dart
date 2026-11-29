@@ -54,13 +54,6 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
       double.infinity,
     );
     final isPlaying = zone?.state == PlaybackState.playing;
-    final qualityBadge = track != null
-        ? formatAudioQualityBadge(
-            format: track.ext.isNotEmpty ? track.ext : null,
-            bitDepth: track.bitDepth,
-            sampleRate: track.sampleRate,
-          )
-        : null;
 
     return DraggableScrollableSheet(
       initialChildSize: 0.96,
@@ -246,16 +239,28 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                         color: TacetColors.mutedForeground,
                       ),
                     ),
-                  if (track != null &&
-                      (qualityBadge != null ||
-                          (track.provider ?? track.source).isNotEmpty)) ...[
+                  if (track != null) ...[
                     const SizedBox(height: 10),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TacetSignalBadge(
-                        provider: track.provider ?? track.source,
-                        format: qualityBadge,
-                      ),
+                    Row(
+                      children: [
+                        SignalPathTrigger(
+                          track: track,
+                          zone: zone,
+                          streamMode: ref.watch(
+                            tacetSessionProvider.select(
+                              (s) => s.settings?.streamMode,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        TacetRadioIconButton(
+                          kind: RadioSeedKind.track,
+                          seedId: track.id,
+                          fallbackLabel: track.title,
+                          size: 18,
+                          tooltip: 'Start Track Radio',
+                        ),
+                      ],
                     ),
                   ],
                   const SizedBox(height: 18),
@@ -539,9 +544,90 @@ class _ZonePickerSheet extends ConsumerWidget {
                   ),
                 ),
             ],
+            if (session.activeZone != null) ...[
+              const TacetDivider(verticalMargin: 12),
+              _ZoneQualitySelector(
+                zone: session.activeZone!,
+                transcodeAvailable:
+                    session.settings?.transcodeAvailable ?? false,
+                onSelect: (q) =>
+                    notifier.setZoneQuality(session.activeZone!.zoneId, q),
+              ),
+            ],
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ZoneQualitySelector extends StatelessWidget {
+  const _ZoneQualitySelector({
+    required this.zone,
+    required this.transcodeAvailable,
+    required this.onSelect,
+  });
+
+  final ZoneSnapshot zone;
+  final bool transcodeAvailable;
+  final ValueChanged<String> onSelect;
+
+  static const _fullOptions = <(String, String)>[
+    ('original', 'Original'),
+    ('wav', 'WAV'),
+    ('opus_256', 'Opus 256'),
+    ('opus_160', 'Opus 160'),
+    ('opus_128', 'Opus 128'),
+    ('opus_96', 'Opus 96'),
+  ];
+
+  static const _losslessOptions = <(String, String)>[
+    ('original', 'Original'),
+    ('wav', 'WAV'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final current = zone.audioQuality ?? 'original';
+    final options = transcodeAvailable ? _fullOptions : _losslessOptions;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Text(
+              'Audio Quality',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: TacetColors.foreground,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              'Applies on next track',
+              style: TextStyle(
+                fontSize: 11,
+                color: TacetColors.mutedForeground.withValues(alpha: 0.8),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final (value, label) in options)
+              TacetChip(
+                label: label,
+                selected: current == value,
+                onTap: () => onSelect(value),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

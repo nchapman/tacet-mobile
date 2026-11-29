@@ -197,6 +197,9 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
           repeat: z?.repeat ?? PlaybackRepeatMode.off,
           isPlaying: z?.state == PlaybackState.playing,
           artworkUrl: t?.artworkUrl,
+          track: t,
+          zone: z,
+          streamMode: s.settings?.streamMode,
           title: t?.title,
           artist: t?.artist,
           duration: (z?.durationSec ?? t?.durationSec ?? 0).clamp(
@@ -253,14 +256,31 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                               ),
                             ),
                             const SizedBox(height: 2),
-                            Text(
-                              snap.artist ?? snap.rendererName ?? 'No zone',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: TacetColors.mutedForeground,
-                              ),
+                            Row(
+                              children: [
+                                if (snap.track != null) ...[
+                                  SignalPathTrigger(
+                                    track: snap.track!,
+                                    zone: snap.zone,
+                                    streamMode: snap.streamMode,
+                                    compact: true,
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                                Expanded(
+                                  child: Text(
+                                    snap.artist ??
+                                        snap.rendererName ??
+                                        'No zone',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: TacetColors.mutedForeground,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -424,6 +444,14 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                           ),
                         ),
                     ],
+                    if (snap.track != null)
+                      TacetRadioIconButton(
+                        kind: RadioSeedKind.track,
+                        seedId: snap.track!.id,
+                        fallbackLabel: snap.track!.title,
+                        size: 16,
+                        tooltip: 'Start Track Radio',
+                      ),
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       tooltip: 'Queue',

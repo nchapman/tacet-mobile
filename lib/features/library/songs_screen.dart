@@ -291,19 +291,29 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
                                 size: 42,
                                 borderRadius: TacetRadius.sm,
                               ),
-                              title: Text(
-                                track.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: isCurrent
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                  color: isCurrent
-                                      ? TacetColors.emerald
-                                      : TacetColors.foreground,
-                                ),
+                              title: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      track.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: isCurrent
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                        color: isCurrent
+                                            ? TacetColors.emerald
+                                            : TacetColors.foreground,
+                                      ),
+                                    ),
+                                  ),
+                                  if (track.explicit == true) ...[
+                                    const SizedBox(width: 6),
+                                    const ExplicitBadge(),
+                                  ],
+                                ],
                               ),
                               subtitle: Row(
                                 children: [
@@ -393,6 +403,13 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
                                     color: TacetColors.popover,
                                     onSelected: (action) {
                                       switch (action) {
+                                        case 'radio':
+                                          triggerRadioStation(
+                                            ref,
+                                            kind: RadioSeedKind.track,
+                                            id: track.id,
+                                            fallbackLabel: track.title,
+                                          );
                                         case 'next':
                                           notifier.addSource(
                                             TracksQueueSource([track.id]),
@@ -406,6 +423,10 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
                                       }
                                     },
                                     itemBuilder: (_) => const [
+                                      PopupMenuItem(
+                                        value: 'radio',
+                                        child: Text('Start Track Radio'),
+                                      ),
                                       PopupMenuItem(
                                         value: 'next',
                                         child: Text('Play Next'),
