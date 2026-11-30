@@ -18,7 +18,9 @@ class DebugModeNotifier extends Notifier<bool> {
     if (state == enabled) return;
     state = enabled;
     final prefs = ref.read(sharedPreferencesProvider);
-    unawaited(prefs.setBool(kDebugModePrefKey, enabled));
+    unawaited(
+      prefs.setBool(kDebugModePrefKey, enabled).catchError((_) => false),
+    );
   }
 }
 

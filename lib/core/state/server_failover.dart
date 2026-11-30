@@ -103,11 +103,15 @@ class ServerFailoverController {
     _inFlight = true;
 
     try {
-      final outcome = await _probeReachable(
-        primaryUrl,
-        tailscaleUrl,
-        knownServerId: _knownServerId,
-      );
+      final outcome =
+          await _probeReachable(
+            primaryUrl,
+            tailscaleUrl,
+            knownServerId: _knownServerId,
+          ).timeout(
+            const Duration(seconds: 6),
+            onTimeout: () => const ServerProbeOutcome(url: null),
+          );
       if (_stopped || gen != _inFlightGen) return;
 
       if (outcome.serverId != null) {
@@ -172,7 +176,8 @@ class ServerFailoverController {
     _inFlight = true;
     var healthy = true;
     try {
-      healthy = await _checkHealth(_activeUrl);
+      healthy = await _checkHealth(_activeUrl)
+          .timeout(const Duration(seconds: 3), onTimeout: () => false);
     } catch (_) {
       if (_stopped || gen != _inFlightGen) return;
       healthy = false;

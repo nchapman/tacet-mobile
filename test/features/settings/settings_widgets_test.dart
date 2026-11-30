@@ -8,6 +8,7 @@ import 'package:tacet_mobile/core/theme/tacet_theme.dart';
 import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/features/settings/settings_activity_strip.dart';
 import 'package:tacet_mobile/features/settings/settings_screen.dart';
+import 'package:tacet_mobile/features/settings/widgets/devices_and_server_sections.dart';
 import 'package:tacet_mobile/features/settings/widgets/settings_primitives.dart';
 import 'package:tacet_mobile/shared/ui/ui.dart';
 
@@ -131,6 +132,15 @@ void main() {
       );
       expect(find.text('Developer mode'), findsOneWidget);
       expect(prefs.getBool('tacet.debugMode'), isNull);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(DeveloperModeSection),
+          matching: find.byType(TacetSwitch),
+        ),
+      );
+      await tester.pump();
+      expect(prefs.getBool('tacet.debugMode'), isTrue);
     },
   );
 
