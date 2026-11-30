@@ -72,6 +72,16 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
   int _generation = 0;
   int _reconnectAttempt = 0;
   bool _pendingSelectAfterConnect = false;
+  final List<Completer<String?>> _connectWaiters = [];
+
+  void _resolveConnectWaiters(String? zoneId) {
+    if (_connectWaiters.isEmpty) return;
+    final pending = List<Completer<String?>>.of(_connectWaiters);
+    _connectWaiters.clear();
+    for (final c in pending) {
+      if (!c.isCompleted) c.complete(zoneId);
+    }
+  }
 
   SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
 
@@ -157,20 +167,24 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
 
     ref.onDispose(_teardown);
 
-    // If the local player finishes connecting before the main SSE snapshot
-    // arrives, wait until hasSnapshot==true (not just connected==true) before
-    // deciding whether a saved remote zone is offline and should fall back.
-    ref.listen<bool>(tacetSessionProvider.select((s) => s.hasSnapshot), (
-      prev,
-      next,
-    ) {
-      if (next &&
-          state.status == LocalPlayerStatus.connected &&
-          state.zoneId != null &&
-          ref.read(tacetSessionProvider).activeZone == null) {
-        ref.read(tacetSessionProvider.notifier).selectZone(state.zoneId!);
-      }
-    });
+    // Whenever the server snapshot is loaded and no active zone is selected
+    // (initial boot, or a previously selected remote zone went offline),
+    // automatically default to THIS phone rather than leaving the user with
+    // no output zone or falling back to an arbitrary network speaker.
+    ref.listen<(bool, bool)>(
+      tacetSessionProvider.select((s) => (s.hasSnapshot, s.activeZone != null)),
+      (prev, next) {
+        final (hasSnapshot, hasActiveZone) = next;
+        if (hasSnapshot &&
+            !hasActiveZone &&
+            state.status == LocalPlayerStatus.connected &&
+            state.zoneId != null) {
+          unawaited(
+            ref.read(tacetSessionProvider.notifier).selectZone(state.zoneId!),
+          );
+        }
+      },
+    );
 
     if (client != null && enabled) {
       Future.microtask(() {
@@ -189,6 +203,38 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
       status: LocalPlayerStatus.disabled,
       name: name,
     );
+  }
+
+  /// Ensures this device is registered and connected as a player zone,
+  /// enabling it if needed, and returns its `zoneId` (or `null` if the server
+  /// cannot be reached within [timeout]).
+  Future<String?> ensureConnected({
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    if (!ref.mounted) return null;
+    if (state.status == LocalPlayerStatus.connected && state.zoneId != null) {
+      return state.zoneId;
+    }
+    final client = ref.read(tacetClientProvider);
+    if (client == null) return null;
+
+    final waiter = Completer<String?>();
+    _connectWaiters.add(waiter);
+
+    if (!state.enabled ||
+        state.status == LocalPlayerStatus.disabled ||
+        state.status == LocalPlayerStatus.error) {
+      unawaited(enable(selectAfter: true));
+    } else if (_commandSse == null &&
+        state.status != LocalPlayerStatus.connecting) {
+      unawaited(_connect(client));
+    }
+
+    try {
+      return await waiter.future.timeout(timeout, onTimeout: () => null);
+    } finally {
+      _connectWaiters.remove(waiter);
+    }
   }
 
   Future<void> enable({bool selectAfter = false}) async {
@@ -419,6 +465,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
           status: LocalPlayerStatus.connected,
           clearError: true,
         );
+        _resolveConnectWaiters(zoneId);
         // Always default to THIS device when no explicit zone is saved or when
         // the server snapshot confirms the saved zone is offline — never fall
         // back to an arbitrary network speaker in another room.
@@ -428,7 +475,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
             session.hasSnapshot && session.activeZone == null;
         if (_pendingSelectAfterConnect || hasNoSelection || savedZoneOffline) {
           _pendingSelectAfterConnect = false;
-          ref.read(tacetSessionProvider.notifier).selectZone(zoneId);
+          unawaited(ref.read(tacetSessionProvider.notifier).selectZone(zoneId));
         }
       },
       onCommand: (cmd) {
@@ -444,6 +491,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
             ref.read(tacetSessionProvider.notifier).clearSelectedZone(),
           );
         }
+        _resolveConnectWaiters(null);
         state = state.copyWith(
           enabled: false,
           status: LocalPlayerStatus.disabled,
@@ -452,20 +500,38 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
       },
       onError: (err) {
         if (!ref.mounted || gen != _generation) return;
+        final msg = err.toString();
         state = state.copyWith(
           status: LocalPlayerStatus.reconnecting,
-          error: err.toString(),
+          error: msg,
         );
+        // If the server restarted and forgot this player registration
+        // (SseClient reports 'SSE connection failed with HTTP 401/404'),
+        // close the dead command stream and re-register via _connect().
+        if (RegExp(r'\bHTTP (401|404)\b').hasMatch(msg)) {
+          unawaited(_commandSse?.close());
+          _commandSse = null;
+          _scheduleReconnect(client, msg);
+        } else {
+          _resolveConnectWaiters(null);
+        }
       },
       onDone: () {
         if (!ref.mounted || gen != _generation) return;
+        _resolveConnectWaiters(null);
         _scheduleReconnect(client, state.error);
       },
     );
   }
 
   void _scheduleReconnect(TacetClient client, String? error) {
-    if (!ref.mounted || !state.enabled) return;
+    if (!ref.mounted || !state.enabled) {
+      _resolveConnectWaiters(null);
+      return;
+    }
+    if (_reconnectAttempt > 0) {
+      _resolveConnectWaiters(null);
+    }
     final idx = _reconnectAttempt.clamp(0, _backoffMs.length - 1);
     final delayMs = _backoffMs[idx];
     _reconnectAttempt++;
@@ -494,6 +560,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
 
   void _teardown() {
     _generation++;
+    _resolveConnectWaiters(null);
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     unawaited(_commandSse?.close());

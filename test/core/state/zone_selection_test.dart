@@ -1,5 +1,14 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tacet_mobile/core/api/models.dart';
+import 'package:tacet_mobile/core/api/tacet_client.dart';
+import 'package:tacet_mobile/core/player/local_player_controller.dart';
+import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
 
 ZoneSnapshot _zone(String id, String name, {String kind = 'upnp'}) =>
@@ -95,5 +104,91 @@ void main() {
         'upnp-bedroom',
       );
     });
+
+    test('playSource auto-selects this phone local player when no zone is active (never a network speaker)', () async {
+      SharedPreferences.setMockInitialValues({
+        kServerUrlPrefKey: 'http://192.168.1.10:4320',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      String? playedPath;
+
+      final mockHttp = MockClient((req) async {
+        if (req.method == 'PUT' && req.url.path.endsWith('/queue')) {
+          playedPath = req.url.path;
+          return http.Response(
+            jsonEncode({
+              'zoneId': 'player-this-phone',
+              'renderer': {
+                'id': 'player-this-phone',
+                'name': 'This Android',
+                'location': '',
+                'host': 'local',
+                'kind': 'player',
+                'hasVolume': true,
+                'supportsSetNext': true,
+                'supportsSeek': true,
+                'supportsEvents': true,
+              },
+              'revision': 2,
+              'state': 'playing',
+              'positionSec': 0,
+              'positionUpdatedAt': '2026-01-01T00:00:00Z',
+              'durationSec': 180,
+              'volume': 100,
+              'muted': false,
+              'queue': <Object>[],
+              'currentIndex': 0,
+              'gaplessArmed': false,
+              'eventsActive': true,
+              'repeat': 'off',
+              'shuffle': false,
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 200);
+      });
+
+      final client = TacetClient(
+        baseUrl: 'http://192.168.1.10:4320',
+        httpClient: mockHttp,
+      );
+      addTearDown(client.close);
+
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          tacetClientProvider.overrideWithValue(client),
+          localPlayerProvider.overrideWith(_StubLocalPlayerNotifier.new),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container
+          .read(tacetSessionProvider.notifier)
+          .playSource(const AlbumQueueSource('qobuz:123'));
+
+      expect(playedPath, '/api/v1/zones/player-this-phone/queue');
+      expect(
+        container.read(tacetSessionProvider).selectedZoneId,
+        'player-this-phone',
+      );
+      expect(container.read(tacetSessionProvider).lastError, isNull);
+    });
   });
+}
+
+class _StubLocalPlayerNotifier extends LocalPlayerNotifier {
+  @override
+  LocalPlayerState build() => const LocalPlayerState(
+    enabled: true,
+    status: LocalPlayerStatus.connected,
+    name: 'This Android',
+    zoneId: 'player-this-phone',
+  );
+
+  @override
+  Future<String?> ensureConnected({
+    Duration timeout = const Duration(seconds: 4),
+  }) async => 'player-this-phone';
 }

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/models.dart';
 import '../api/sse_client.dart';
 import '../api/tacet_client.dart';
+import '../player/local_player_controller.dart';
 import 'server_connection.dart';
 
 class TacetSessionState {
@@ -344,18 +345,38 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     state = state.copyWith(clearSelectedZone: true);
   }
 
+  /// Returns the currently active zone ID, or automatically ensures & selects
+  /// this device's on-device player so playback defaults to the user's phone
+  /// rather than failing with "No output zone selected" (and never falling
+  /// back to a network speaker in another room).
+  Future<String?> _resolvePlayableZoneId() async {
+    final active = state.activeZone;
+    if (active != null) return active.zoneId;
+
+    final localZoneId = await ref
+        .read(localPlayerProvider.notifier)
+        .ensureConnected();
+    if (!ref.mounted) return null;
+    if (localZoneId != null) {
+      await selectZone(localZoneId);
+      return localZoneId;
+    }
+    return null;
+  }
+
   Future<void> playSource(QueueSource source, {int startIndex = 0}) async {
     final client = ref.read(tacetClientProvider);
-    final zone = state.activeZone;
     if (client == null) return;
-    if (zone == null) {
+    final zoneId = await _resolvePlayableZoneId();
+    if (!ref.mounted) return;
+    if (zoneId == null) {
       state = state.copyWith(
         lastError: 'No output zone selected. Choose a zone before playing.',
       );
       return;
     }
     final updated = await client
-        .zone(zone.zoneId)
+        .zone(zoneId)
         .play(source, startIndex: startIndex);
     _replaceZone(updated);
   }
@@ -366,16 +387,17 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     bool autoplay = true,
   }) async {
     final client = ref.read(tacetClientProvider);
-    final zone = state.activeZone;
     if (client == null) return;
-    if (zone == null) {
+    final zoneId = await _resolvePlayableZoneId();
+    if (!ref.mounted) return;
+    if (zoneId == null) {
       state = state.copyWith(
         lastError: 'No output zone selected. Choose a zone before queueing.',
       );
       return;
     }
     final updated = await client
-        .zone(zone.zoneId)
+        .zone(zoneId)
         .addItems(source, position: position, autoplay: autoplay);
     _replaceZone(updated);
   }
@@ -468,13 +490,14 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     RadioScope? scope,
   }) async {
     final client = ref.read(tacetClientProvider);
-    final zone = state.activeZone;
-    if (client == null || zone == null) return null;
+    if (client == null) return null;
+    final zoneId = await _resolvePlayableZoneId();
+    if (!ref.mounted || zoneId == null) return null;
     final seedKey = '${kind.name}:$id';
     state = state.copyWith(startingRadioKey: seedKey);
     try {
       final res = await client
-          .zone(zone.zoneId)
+          .zone(zoneId)
           .startRadio(kind: kind, id: id, limit: limit, scope: scope);
       _replaceZone(res.zone);
       return res.station;

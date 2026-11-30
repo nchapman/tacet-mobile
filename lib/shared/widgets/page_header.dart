@@ -1,7 +1,9 @@
 import 'package:flutter/widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/layout/breakpoints.dart';
 import '../../core/theme/tacet_tokens.dart';
+import '../../features/shell/zone_picker_sheet.dart';
 import '../ui/ui.dart';
 
 /// Top page header bar matching `web/src/components/ui/PageHeader.tsx` —
@@ -65,6 +67,16 @@ class PageHeader extends StatelessWidget {
                   ],
                   const Spacer(),
                   ?trailing,
+                  if (!TacetBreakpoints.isTablet(context)) ...[
+                    if (trailing != null) const SizedBox(width: 8),
+                    TacetIconButton.ghost(
+                      icon: LucideIcons.speaker,
+                      size: 36,
+                      iconSize: 18,
+                      semanticLabel: 'Output devices',
+                      onPressed: () => showZonePickerSheet(context),
+                    ),
+                  ],
                 ],
               ),
               if (bottom != null) ...[const SizedBox(height: 12), bottom!],
