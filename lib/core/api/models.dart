@@ -89,6 +89,7 @@ class ServerInfo {
     required this.capabilities,
     this.hostname,
     this.serverId,
+    this.tailscaleUrl,
   });
 
   final String name;
@@ -97,10 +98,12 @@ class ServerInfo {
   final ServerCapabilities capabilities;
   final String? hostname;
   final String? serverId;
+  final String? tailscaleUrl;
 
   factory ServerInfo.fromJson(Map<String, dynamic> json) {
     final hostname = (json['hostname'] as String?)?.trim();
     final serverId = (json['serverId'] as String?)?.trim();
+    final tailscaleUrl = (json['tailscaleUrl'] as String?)?.trim();
     return ServerInfo(
       name: json['name'] as String? ?? '',
       version: json['version'] as String? ?? '',
@@ -110,6 +113,9 @@ class ServerInfo {
       ),
       hostname: hostname != null && hostname.isNotEmpty ? hostname : null,
       serverId: serverId != null && serverId.isNotEmpty ? serverId : null,
+      tailscaleUrl: tailscaleUrl != null && tailscaleUrl.isNotEmpty
+          ? tailscaleUrl
+          : null,
     );
   }
 }

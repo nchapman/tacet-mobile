@@ -65,15 +65,17 @@ void main() {
       url: 'http://192.168.68.100:4320',
       name: 'Music NAS',
       host: '192.168.68.100:4320',
-      version: '0.11.0',
+      version: '0.12.1',
       source: DiscoverySource.lan,
       tls: false,
+      tailscaleUrl: 'http://music-nas.tail123.ts.net:4320',
     );
     emitFound!(server);
     await tester.pump();
 
     expect(find.text('Music NAS'), findsOneWidget);
     expect(find.text('Local Network'), findsOneWidget);
+    expect(find.text('Tailscale'), findsOneWidget);
     expect(find.text('192.168.68.100:4320'), findsOneWidget);
 
     completer.complete(

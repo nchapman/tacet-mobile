@@ -213,13 +213,20 @@ class ServerConnectionSection extends ConsumerWidget {
     final connected = ref.watch(
       tacetSessionProvider.select((s) => s.connected),
     );
-    final displayUrl = (conn.serverUrl ?? 'Not connected').replaceFirst(
+    final activeUrl = (conn.serverUrl ?? '').replaceFirst(RegExp(r'/+$'), '');
+    final primaryUrl = (conn.primaryServerUrl ?? activeUrl).replaceFirst(
       RegExp(r'/+$'),
       '',
     );
+    final tailscaleUrl = normalizeTailscaleUrl(conn.tailscaleUrl);
+    final serverUrls = <String>{
+      for (final u in <String?>[primaryUrl, tailscaleUrl, activeUrl])
+        if (u != null && u.isNotEmpty) u,
+    }.toList();
 
     return TacetCard.glass(
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           TacetIconBadge(
             icon: LucideIcons.server,
@@ -240,33 +247,24 @@ class ServerConnectionSection extends ConsumerWidget {
                     color: TacetColors.foreground,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: connected
-                            ? TacetColors.emerald
-                            : TacetColors.amber,
-                      ),
+                const SizedBox(height: 3),
+                if (serverUrls.isEmpty)
+                  const Text(
+                    'Not connected',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: TacetColors.mutedForeground,
                     ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        connected ? displayUrl : '$displayUrl · Reconnecting…',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: TacetColors.mutedForeground,
-                        ),
-                      ),
+                  )
+                else
+                  for (var i = 0; i < serverUrls.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 2),
+                    _ServerAddressLine(
+                      url: serverUrls[i],
+                      isActive: serverUrls[i] == activeUrl,
+                      connected: connected,
                     ),
                   ],
-                ),
               ],
             ),
           ),
@@ -279,6 +277,51 @@ class ServerConnectionSection extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ServerAddressLine extends StatelessWidget {
+  const _ServerAddressLine({
+    required this.url,
+    required this.isActive,
+    required this.connected,
+  });
+
+  final String url;
+  final bool isActive;
+  final bool connected;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(
+      isActive && !connected ? '$url · Reconnecting…' : url,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontFamily: TacetTheme.monoFontFamily,
+        fontSize: 11.5,
+        fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
+        color: isActive
+            ? Colors.white.withValues(alpha: 0.85)
+            : TacetColors.mutedForeground.withValues(alpha: 0.75),
+      ),
+    );
+
+    if (!isActive) return text;
+    return Row(
+      children: [
+        Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: connected ? TacetColors.emerald : TacetColors.amber,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(child: text),
+      ],
     );
   }
 }

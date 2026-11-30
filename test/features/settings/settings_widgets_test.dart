@@ -174,6 +174,7 @@ void main() {
   ) async {
     SharedPreferences.setMockInitialValues({
       kServerUrlPrefKey: 'http://192.168.68.100:4320',
+      kTailscaleUrlPrefKey: 'http://music-nas.tail123.ts.net:4320',
     });
     final prefs = await SharedPreferences.getInstance();
 
@@ -196,6 +197,7 @@ void main() {
     expect(find.text('Tacet Server'), findsOneWidget);
     expect(find.text('Change Server'), findsOneWidget);
     expect(find.text('http://192.168.68.100:4320'), findsOneWidget);
+    expect(find.text('http://music-nas.tail123.ts.net:4320'), findsOneWidget);
 
     final serverTop = tester.getTopLeft(find.text('Tacet Server')).dy;
     final libraryTop = tester.getTopLeft(find.text('Library')).dy;

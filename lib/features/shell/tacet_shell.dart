@@ -4,10 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/models.dart';
 import '../../core/cache/prefetcher.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/player/local_player_controller.dart';
 import '../../core/state/playback_clock.dart';
+import '../../core/state/server_connection.dart';
+import '../../core/state/server_failover.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../shared/ui/ui.dart';
@@ -32,6 +35,8 @@ class _TacetShellState extends ConsumerState<TacetShell> {
   DateTime? _backgroundedAt;
   Timer? _warmupTimer;
   String? _lastPrefetchedTrackId;
+  ServerFailoverController? _failover;
+  bool _hasEverConnected = false;
 
   @override
   void initState() {
@@ -41,16 +46,67 @@ class _TacetShellState extends ConsumerState<TacetShell> {
       onPause: _handlePaused,
       onResume: _handleResumed,
     );
-    if (ref.read(tacetSessionProvider).connected) {
+    final session = ref.read(tacetSessionProvider);
+    if (session.connected) {
+      _hasEverConnected = true;
       _scheduleTabWarmup();
     }
+    _syncFailoverController();
   }
 
   @override
   void dispose() {
+    _failover?.stop();
+    _failover = null;
     _warmupTimer?.cancel();
     _lifecycleListener.dispose();
     super.dispose();
+  }
+
+  void _syncFailoverController() {
+    final conn = ref.read(serverConnectionProvider);
+    final primary = conn.primaryServerUrl;
+    final tailscale = conn.tailscaleUrl;
+    final active = conn.serverUrl;
+
+    if (primary == null ||
+        tailscale == null ||
+        active == null ||
+        primary == tailscale) {
+      _failover?.stop();
+      _failover = null;
+      return;
+    }
+
+    if (_failover != null &&
+        _failover!.primaryUrl == primary &&
+        _failover!.tailscaleUrl == tailscale) {
+      _failover!.setActiveUrl(active);
+      return;
+    }
+
+    _failover?.stop();
+    final controller = ServerFailoverController(
+      primaryUrl: primary,
+      tailscaleUrl: tailscale,
+      initialActiveUrl: active,
+      onSwitchUrl: (nextUrl) {
+        if (!mounted) return;
+        ref.read(serverConnectionProvider.notifier).switchActiveUrl(nextUrl);
+      },
+    );
+    final session = ref.read(tacetSessionProvider);
+    controller.setPlaybackActive(
+      session.activeZone?.state == PlaybackState.playing,
+    );
+    controller.setConnection(
+      session.connected
+          ? FailoverConnectionStatus.live
+          : (_hasEverConnected
+                ? FailoverConnectionStatus.reconnecting
+                : FailoverConnectionStatus.connecting),
+    );
+    _failover = controller;
   }
 
   void _scheduleTabWarmup() {
@@ -66,11 +122,13 @@ class _TacetShellState extends ConsumerState<TacetShell> {
 
   void _handleHidden() {
     _backgroundedAt ??= DateTime.now();
+    _failover?.setHidden(true);
     ref.read(playbackPositionProvider.notifier).pauseTicking();
   }
 
   void _handlePaused() {
     _backgroundedAt ??= DateTime.now();
+    _failover?.setHidden(true);
     ref.read(playbackPositionProvider.notifier).pauseTicking();
   }
 
@@ -78,6 +136,7 @@ class _TacetShellState extends ConsumerState<TacetShell> {
     final bgAt = _backgroundedAt;
     _backgroundedAt = null;
     ref.read(playbackPositionProvider.notifier).resumeTicking();
+    _failover?.setHidden(false);
 
     final session = ref.read(tacetSessionProvider);
     final awayLong =
@@ -119,16 +178,40 @@ class _TacetShellState extends ConsumerState<TacetShell> {
     // Keep the on-device player registered while the app shell is active
     // without rebuilding the shell on local player status updates.
     ref.listen(localPlayerProvider, (_, _) {});
+    // Keep LAN <-> Tailscale failover controller synchronized with active
+    // server URLs, SSE connection health, and playback activity.
+    ref.listen<(String?, String?, String?)>(
+      serverConnectionProvider.select(
+        (s) => (s.primaryServerUrl, s.tailscaleUrl, s.serverUrl),
+      ),
+      (_, _) => _syncFailoverController(),
+    );
     // Warm primary tabs once the session connects, and prefetch the active
     // track's album/artist so jumping from Now Playing is instant.
     ref.listen<bool>(tacetSessionProvider.select((s) => s.connected), (
       prev,
       next,
     ) {
-      if (next && prev != true) {
-        _scheduleTabWarmup();
+      if (next) {
+        _hasEverConnected = true;
+        _failover?.setConnection(FailoverConnectionStatus.live);
+        if (prev != true) {
+          _scheduleTabWarmup();
+        }
+      } else {
+        _failover?.setConnection(
+          _hasEverConnected
+              ? FailoverConnectionStatus.reconnecting
+              : FailoverConnectionStatus.connecting,
+        );
       }
     });
+    ref.listen<bool>(
+      tacetSessionProvider.select(
+        (s) => s.activeZone?.state == PlaybackState.playing,
+      ),
+      (_, playing) => _failover?.setPlaybackActive(playing),
+    );
     ref.listen<String?>(
       tacetSessionProvider.select((s) => s.activeZone?.currentTrack?.id),
       (prev, next) {

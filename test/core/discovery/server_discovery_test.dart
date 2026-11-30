@@ -26,45 +26,42 @@ DiscoveredServer _srv({
 }
 
 void main() {
-  test(
-    'mergeDiscoveredServers sorts local < lan < tailscale and dedupes URLs',
-    () {
-      final merged = mergeDiscoveredServers(
-        [
-          _srv(
-            url: 'https://nas.tail.ts.net',
-            name: 'NAS',
-            source: DiscoverySource.tailscale,
-            tls: true,
-          ),
-          _srv(
-            url: 'http://192.168.1.10:4320',
-            name: 'Studio',
-            source: DiscoverySource.lan,
-          ),
-        ],
-        [
-          _srv(
-            url: 'HTTP://192.168.1.10:4320',
-            name: 'Studio Updated',
-            source: DiscoverySource.lan,
-          ),
-          _srv(
-            url: 'http://127.0.0.1:4320',
-            name: 'This Mac',
-            source: DiscoverySource.local,
-          ),
-        ],
-      );
+  test('mergeDiscoveredServers sorts local < lan and dedupes URLs', () {
+    final merged = mergeDiscoveredServers(
+      [
+        _srv(
+          url: 'http://192.168.1.20:4320',
+          name: 'Zeta NAS',
+          source: DiscoverySource.lan,
+        ),
+        _srv(
+          url: 'http://192.168.1.10:4320',
+          name: 'Studio',
+          source: DiscoverySource.lan,
+        ),
+      ],
+      [
+        _srv(
+          url: 'HTTP://192.168.1.10:4320',
+          name: 'Studio Updated',
+          source: DiscoverySource.lan,
+        ),
+        _srv(
+          url: 'http://127.0.0.1:4320',
+          name: 'This Mac',
+          source: DiscoverySource.local,
+        ),
+      ],
+    );
 
-      expect(merged.map((s) => s.source).toList(), [
-        DiscoverySource.local,
-        DiscoverySource.lan,
-        DiscoverySource.tailscale,
-      ]);
-      expect(merged[1].name, 'Studio Updated');
-    },
-  );
+    expect(merged.map((s) => s.source).toList(), [
+      DiscoverySource.local,
+      DiscoverySource.lan,
+      DiscoverySource.lan,
+    ]);
+    expect(merged[1].name, 'Studio Updated');
+    expect(merged[2].name, 'Zeta NAS');
+  });
 
   test('mergeDiscoveredServers dedupes LAN servers sharing a serverId', () {
     final merged = mergeDiscoveredServers(const [], [
@@ -134,6 +131,7 @@ void main() {
             'apiVersion': 1,
             'hostname': 'Music-NAS',
             'serverId': 'abc12345',
+            'tailscaleUrl': 'http://music-nas.tail123.ts.net:4320/',
             'capabilities': {'localLibrary': true, 'qobuz': true, 'gena': true},
           }),
           200,
@@ -154,6 +152,7 @@ void main() {
       expect(srv.host, '192.168.68.100:4320');
       expect(srv.version, '0.11.0');
       expect(srv.serverId, 'abc12345');
+      expect(srv.tailscaleUrl, 'http://music-nas.tail123.ts.net:4320');
       expect(srv.localLibrary, isTrue);
       expect(srv.qobuz, isTrue);
     },

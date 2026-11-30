@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../api/tacet_client.dart';
+import '../state/server_connection.dart';
 
 /// mDNS service type advertised by Tacet servers (`src/advertise.rs`).
 const kTacetMdnsServiceType = '_tacet._tcp';
@@ -17,7 +18,7 @@ const kDefaultDiscoveryWindow = Duration(seconds: 4);
 /// Per-host `/api/v1/info` verification timeout during discovery.
 const kDiscoveryProbeTimeout = Duration(milliseconds: 2500);
 
-enum DiscoverySource { local, lan, tailscale }
+enum DiscoverySource { local, lan }
 
 enum DiscoverySourceStatus { ok, unavailable }
 
@@ -30,6 +31,7 @@ class DiscoveredServer {
     required this.source,
     required this.tls,
     this.serverId,
+    this.tailscaleUrl,
     this.localLibrary = false,
     this.qobuz = false,
   });
@@ -41,6 +43,7 @@ class DiscoveredServer {
   final DiscoverySource source;
   final bool tls;
   final String? serverId;
+  final String? tailscaleUrl;
   final bool localLibrary;
   final bool qobuz;
 }
@@ -92,7 +95,6 @@ final serverDiscoveryRunnerProvider = Provider<ServerDiscoveryRunner>(
 int _sourceOrder(DiscoverySource source) => switch (source) {
   DiscoverySource.local => 0,
   DiscoverySource.lan => 1,
-  DiscoverySource.tailscale => 2,
 };
 
 /// Merges, sorts, and deduplicates discovered servers, matching
@@ -141,9 +143,8 @@ List<DiscoveredServer> mergeDiscoveredServers(
 }
 
 String formatDiscoveryHint(DiscoverySummary? summary) {
-  if (summary == null) return 'Checked local network.';
-  if (summary.mdnsStatus == DiscoverySourceStatus.ok) {
-    return 'Checked local network (mDNS). Make sure your server is running and on the same Wi-Fi.';
+  if (summary == null || summary.mdnsStatus == DiscoverySourceStatus.ok) {
+    return 'Checked your local network. Make sure your server is running and on the same Wi-Fi.';
   }
   return 'Enter your server URL below to connect.';
 }
@@ -213,6 +214,8 @@ Future<DiscoveredServer?> probeTacetServer({
       return null;
     }
     final displayName = _firstNonEmpty([info.hostname, fallbackName, host]);
+    final validTs = normalizeTailscaleUrl(info.tailscaleUrl);
+    final tailscaleUrl = validTs != null && validTs != url ? validTs : null;
     return DiscoveredServer(
       url: url,
       name: displayName,
@@ -221,6 +224,7 @@ Future<DiscoveredServer?> probeTacetServer({
       source: source,
       tls: tls,
       serverId: info.serverId ?? fallbackServerId,
+      tailscaleUrl: tailscaleUrl,
       localLibrary: info.capabilities.localLibrary,
       qobuz: info.capabilities.qobuz,
     );

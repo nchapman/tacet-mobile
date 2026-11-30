@@ -559,7 +559,6 @@ class _DiscoveredServerTile extends StatelessWidget {
         TacetColors.emerald,
         const Color(0xFF6EE7B7),
       ),
-      DiscoverySource.tailscale => ('Tailscale', _kIndigo, _kIndigoLight),
       DiscoverySource.lan => (
         'Local Network',
         TacetColors.sky,
@@ -612,10 +611,6 @@ class _DiscoveredServerTile extends StatelessWidget {
                         size: 16,
                         color: textColor,
                       ),
-                      DiscoverySource.tailscale => _TailscaleMark(
-                        size: 16,
-                        color: textColor,
-                      ),
                       DiscoverySource.lan => Icon(
                         LucideIcons.wifi,
                         size: 16,
@@ -642,7 +637,7 @@ class _DiscoveredServerTile extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6),
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 7,
@@ -677,6 +672,40 @@ class _DiscoveredServerTile extends StatelessWidget {
                                 ],
                               ),
                             ),
+                            if (server.tailscaleUrl != null) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _kIndigo.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: _kIndigo.withValues(alpha: 0.25),
+                                  ),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _TailscaleMark(
+                                      size: 10,
+                                      color: _kIndigoLight,
+                                    ),
+                                    SizedBox(width: 3),
+                                    Text(
+                                      'Tailscale',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w500,
+                                        color: _kIndigoLight,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                         const SizedBox(height: 3),
