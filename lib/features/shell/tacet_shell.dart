@@ -90,9 +90,18 @@ class _TacetShellState extends ConsumerState<TacetShell> {
       primaryUrl: primary,
       tailscaleUrl: tailscale,
       initialActiveUrl: active,
+      initialServerId: conn.serverInfo?.serverId,
       onSwitchUrl: (nextUrl) {
         if (!mounted) return;
         ref.read(serverConnectionProvider.notifier).switchActiveUrl(nextUrl);
+      },
+      onTailscaleUrlChanged: (nextTs) {
+        if (!mounted) return;
+        unawaited(
+          ref
+              .read(serverConnectionProvider.notifier)
+              .updateTailscaleUrl(nextTs),
+        );
       },
     );
     final session = ref.read(tacetSessionProvider);

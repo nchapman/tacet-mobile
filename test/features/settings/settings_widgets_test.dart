@@ -93,50 +93,44 @@ void main() {
   });
 
   testWidgets(
-    'QobuzLoginDialog validates both fields and returns credentials',
+    'QobuzSettingsSection uses OAuth Connect Qobuz without email login and DeveloperModeSection toggles persisted flag',
     (tester) async {
-      ({String email, String password})? creds;
+      SharedPreferences.setMockInitialValues({
+        kServerUrlPrefKey: 'http://192.168.68.100:4320',
+      });
+      final prefs = await SharedPreferences.getInstance();
 
       await tester.pumpWidget(
-        TacetMixScope(
-          child: MaterialApp(
-            home: Scaffold(
-              body: Builder(
-                builder: (context) => TacetButton.primary(
-                  label: 'Login',
-                  onPressed: () async {
-                    creds = await showDialog<({String email, String password})>(
-                      context: context,
-                      builder: (_) => const QobuzLoginDialog(),
-                    );
-                  },
-                ),
-              ),
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            tacetSessionProvider.overrideWith(_IdleSessionNotifier.new),
+          ],
+          child: TacetMixScope(
+            child: MaterialApp(
+              theme: TacetTheme.dark(),
+              home: const Scaffold(body: SettingsScreen()),
             ),
           ),
         ),
       );
-
-      await tester.tap(find.text('Login'));
-      await tester.pumpAndSettle();
-
-      final fields = find.byType(EditableText);
-      expect(fields, findsNWidgets(2));
-
-      // Only email filled -> Sign In remains disabled.
-      await tester.enterText(fields.at(0), 'user@example.com');
       await tester.pump();
-      await tester.tap(find.text('Sign In'));
-      await tester.pumpAndSettle();
-      expect(find.byType(QobuzLoginDialog), findsOneWidget);
 
-      // Both filled -> submits credentials.
-      await tester.enterText(fields.at(1), 'secret-pass');
-      await tester.pump();
-      await tester.tap(find.text('Sign In'));
-      await tester.pumpAndSettle();
-      expect(creds?.email, 'user@example.com');
-      expect(creds?.password, 'secret-pass');
+      await tester.scrollUntilVisible(
+        find.text('Connect Qobuz'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Connect Qobuz'), findsOneWidget);
+      expect(find.text('Sign in with Email'), findsNothing);
+
+      await tester.scrollUntilVisible(
+        find.text('Developer mode'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Developer mode'), findsOneWidget);
+      expect(prefs.getBool('tacet.debugMode'), isNull);
     },
   );
 

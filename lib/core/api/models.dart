@@ -420,6 +420,8 @@ class Album {
     this.isPrimary,
     this.isPartial,
     this.playCount,
+    this.recentPlays,
+    this.lastPlayed,
     this.addedAt,
     this.available,
     this.inLibrary,
@@ -454,6 +456,8 @@ class Album {
   final bool? isPrimary;
   final bool? isPartial;
   final int? playCount;
+  final int? recentPlays;
+  final String? lastPlayed;
   final String? addedAt;
   final bool? available;
   final bool? inLibrary;
@@ -491,6 +495,8 @@ class Album {
       isPrimary: json['isPrimary'] as bool?,
       isPartial: json['isPartial'] as bool?,
       playCount: (json['playCount'] as num?)?.toInt(),
+      recentPlays: (json['recentPlays'] as num?)?.toInt(),
+      lastPlayed: json['lastPlayed'] as String?,
       addedAt: json['addedAt'] as String?,
       available: json['available'] as bool?,
       inLibrary: json['inLibrary'] as bool?,
@@ -1445,6 +1451,8 @@ class ZoneErrorEvent {
     required this.code,
     required this.message,
     required this.occurredAt,
+    this.retryable = false,
+    this.details,
   });
 
   final String id;
@@ -1452,6 +1460,8 @@ class ZoneErrorEvent {
   final String code;
   final String message;
   final String occurredAt;
+  final bool retryable;
+  final Map<String, dynamic>? details;
 
   factory ZoneErrorEvent.fromJson(Map<String, dynamic> json) {
     final rawErr = json['error'];
@@ -1459,12 +1469,15 @@ class ZoneErrorEvent {
     final message = errMap != null
         ? (errMap['message'] as String? ?? 'Playback error')
         : (rawErr is String && rawErr.isNotEmpty ? rawErr : 'Playback error');
+    final rawDetails = errMap?['details'];
     return ZoneErrorEvent(
       id: json['id'] as String? ?? '',
       zoneId: json['zoneId'] as String? ?? '',
       code: errMap?['code'] as String? ?? 'ZONE_ERROR',
       message: message,
       occurredAt: json['occurredAt'] as String? ?? '',
+      retryable: errMap?['retryable'] as bool? ?? false,
+      details: rawDetails is Map<String, dynamic> ? rawDetails : null,
     );
   }
 }

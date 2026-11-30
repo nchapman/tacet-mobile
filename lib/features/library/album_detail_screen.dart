@@ -9,6 +9,7 @@ import '../../core/api/models.dart';
 import '../../core/cache/swr_cache.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/router/app_router.dart';
+import '../../core/state/debug_mode.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
@@ -452,11 +453,13 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                               sliver: SliverToBoxAdapter(
                                 child: SectionHeader(
                                   title: 'Similar Albums',
-                                  trailing: SimilarModeSelect(
-                                    value: _similarMode,
-                                    onChanged: (m) =>
-                                        setState(() => _similarMode = m),
-                                  ),
+                                  trailing: ref.watch(debugModeProvider)
+                                      ? SimilarModeSelect(
+                                          value: _similarMode,
+                                          onChanged: (m) =>
+                                              setState(() => _similarMode = m),
+                                        )
+                                      : null,
                                 ),
                               ),
                             ),

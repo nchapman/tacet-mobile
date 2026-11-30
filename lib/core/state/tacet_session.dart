@@ -438,6 +438,12 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
   Future<void> removeZone(String zoneId) async {
     final client = ref.read(tacetClientProvider);
     if (client == null) return;
+    final existing = state.zones.where((z) => z.zoneId == zoneId).firstOrNull;
+    if (existing != null && existing.renderer.kind?.toLowerCase() == 'player') {
+      throw StateError(
+        'Player zones are managed via the player session and cannot be removed here.',
+      );
+    }
     await client.removeZone(zoneId);
     if (!ref.mounted) return;
     final next = state.zones.where((z) => z.zoneId != zoneId).toList();

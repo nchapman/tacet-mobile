@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tacet_mobile/core/api/models.dart';
+import 'package:tacet_mobile/core/api/tacet_client.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/server_failover.dart';
 
@@ -142,5 +144,37 @@ void main() {
     controller.notifyNetworkWake();
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(switched, [lan]);
+  });
+
+  test('normalizeServerUrl strips trailing slashes and preserves reverse-proxy paths', () {
+    expect(
+      normalizeServerUrl('http://192.168.1.10:4320/'),
+      'http://192.168.1.10:4320',
+    );
+    expect(
+      normalizeServerUrl('https://nas.example.com/tacet/'),
+      'https://nas.example.com/tacet',
+    );
+  });
+
+  test('resolveStartupServerUrl lands on Tailscale when LAN is unreachable and refreshes rotated tailscaleUrl', () async {
+    const lan = 'http://192.168.68.100:4320';
+    const oldTs = 'http://old-nas.tail123.ts.net:4320';
+    const newTs = 'http://new-nas.tail123.ts.net:4320';
+
+    SharedPreferences.setMockInitialValues({
+      kServerUrlPrefKey: lan,
+      kTailscaleUrlPrefKey: oldTs,
+    });
+    final prefs = await SharedPreferences.getInstance();
+
+    final resolved = await resolveStartupServerUrl(
+      prefs,
+      probe: (url, _) async =>
+          url == oldTs ? _info(serverId: 's1', tailscaleUrl: newTs) : null,
+    );
+
+    expect(resolved, oldTs);
+    expect(prefs.getString(kTailscaleUrlPrefKey), newTs);
   });
 }

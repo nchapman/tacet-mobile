@@ -107,6 +107,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const DiscoveryGenresSection(),
                 const SizedBox(height: 16),
                 PlaybackDevicesSection(runAction: _runAction),
+                const SizedBox(height: 16),
+                const DeveloperModeSection(),
               ],
             ),
           ),

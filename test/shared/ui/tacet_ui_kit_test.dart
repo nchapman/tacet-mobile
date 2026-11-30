@@ -472,4 +472,94 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('buildSignalPath handles AAC transcode, DSD->PCM, gapless, and Relay/Handoff', () {
+    const dsdTrack = Track(
+      id: 'local:dsd1',
+      source: 'local',
+      title: 'Blue in Green',
+      artist: 'Miles Davis',
+      album: 'Kind of Blue',
+      durationSec: 327,
+      mime: 'audio/dsd',
+      ext: '.dsf',
+      bitDepth: 1,
+      sampleRate: 2822400,
+      channels: 2,
+    );
+    const qobuzTrack = Track(
+      id: 'qobuz:123',
+      source: 'qobuz',
+      provider: 'qobuz',
+      title: 'So What',
+      artist: 'Miles Davis',
+      album: 'Kind of Blue',
+      durationSec: 545,
+      mime: 'audio/flac',
+      ext: '.flac',
+      bitDepth: 24,
+      sampleRate: 96000,
+      channels: 2,
+    );
+
+    const aacUpnpZone = ZoneSnapshot(
+      zoneId: 'upnp-1',
+      revision: 1,
+      renderer: RendererInfo(
+        id: 'upnp-1',
+        name: 'Living Room',
+        kind: 'upnp',
+        host: '192.168.1.50',
+        location: 'http://192.168.1.50:49152/desc.xml',
+        hasVolume: true,
+        supportsEvents: true,
+        supportsSeek: true,
+        supportsSetNext: true,
+        sinkProtocols: ['http-get:*:audio/aac:*'],
+      ),
+      state: PlaybackState.playing,
+      positionSec: 0,
+      positionUpdatedAt: '2026-01-01T00:00:00Z',
+      durationSec: 300,
+      volume: 50,
+      muted: false,
+      shuffle: false,
+      repeat: PlaybackRepeatMode.off,
+      currentIndex: 0,
+      eventsActive: true,
+      gaplessArmed: true,
+      activeQuality: 'opus_160',
+      queue: [],
+    );
+
+    final aacPath = buildSignalPath(
+      track: qobuzTrack,
+      zone: aacUpnpZone,
+      streamMode: StreamMode.direct,
+    );
+    expect(aacPath.statusLabel, 'Transcoded');
+    expect(aacPath.stages[1].title, 'AAC Transcode');
+    expect(aacPath.stages[1].detail, 'ffmpeg aac · ADTS');
+    expect(aacPath.stages[2].title, 'UPnP / DLNA AVTransport');
+    expect(aacPath.stages[2].detail, 'Gapless armed');
+    expect(aacPath.stages[2].meta, 'Relay');
+
+    final dsdWavZone = aacUpnpZone.copyWith(activeQuality: 'wav');
+    final dsdPath = buildSignalPath(track: dsdTrack, zone: dsdWavZone);
+    expect(dsdPath.statusLabel, 'Lossless · Hi-Res');
+    expect(dsdPath.stages[1].title, 'DSD → PCM Decode');
+    expect(dsdPath.stages[1].detail, '24-bit / 88.2 kHz PCM');
+
+    final handoffZone = aacUpnpZone.copyWith(
+      activeQuality: 'original',
+      gaplessArmed: false,
+    );
+    final handoffPath = buildSignalPath(
+      track: qobuzTrack,
+      zone: handoffZone,
+      streamMode: StreamMode.direct,
+    );
+    expect(handoffPath.stages[2].detail, 'Gapless ready');
+    expect(handoffPath.stages[2].meta, 'Handoff');
+  });
 }

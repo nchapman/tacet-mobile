@@ -35,23 +35,6 @@ class QobuzSettingsSection extends ConsumerWidget {
   final bool syncing;
   final SettingsActionRunner runAction;
 
-  Future<void> _showQobuzLoginDialog(
-    BuildContext context,
-    WidgetRef ref,
-  ) async {
-    final creds = await showDialog<({String email, String password})>(
-      context: context,
-      builder: (_) => const QobuzLoginDialog(),
-    );
-    if (creds == null || !context.mounted) return;
-    final client = ref.read(tacetClientProvider);
-    if (client == null) return;
-    await runAction(
-      () => client.qobuzLogin(email: creds.email, password: creds.password),
-      successMessage: 'Connected to Qobuz.',
-    );
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final snap = ref.watch(
@@ -138,43 +121,30 @@ class QobuzSettingsSection extends ConsumerWidget {
             ),
           ] else ...[
             const SizedBox(height: 14),
-            Wrap(
-              spacing: 10,
-              runSpacing: 8,
-              children: [
-                TacetButton.subtle(
-                  leadingIcon: LucideIcons.externalLink,
-                  label: 'Connect Qobuz',
-                  compact: true,
-                  onPressed: syncing
-                      ? null
-                      : () async {
-                          final client = ref.read(tacetClientProvider);
-                          if (client == null) return;
-                          final uri = client.qobuzOAuthStartUri();
-                          final launched = await launchUrl(
-                            uri,
-                            mode: LaunchMode.externalApplication,
-                          );
-                          if (!launched && context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Could not open Qobuz sign-in in browser.',
-                                ),
-                              ),
-                            );
-                          }
-                        },
-                ),
-                TacetButton.ghost(
-                  label: 'Sign in with Email',
-                  compact: true,
-                  onPressed: syncing
-                      ? null
-                      : () => _showQobuzLoginDialog(context, ref),
-                ),
-              ],
+            TacetButton.subtle(
+              leadingIcon: LucideIcons.externalLink,
+              label: 'Connect Qobuz',
+              compact: true,
+              onPressed: syncing
+                  ? null
+                  : () async {
+                      final client = ref.read(tacetClientProvider);
+                      if (client == null) return;
+                      final uri = client.qobuzOAuthStartUri();
+                      final launched = await launchUrl(
+                        uri,
+                        mode: LaunchMode.externalApplication,
+                      );
+                      if (!launched && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Could not open Qobuz sign-in in browser.',
+                            ),
+                          ),
+                        );
+                      }
+                    },
             ),
           ],
           const Padding(

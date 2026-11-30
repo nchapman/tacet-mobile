@@ -173,10 +173,59 @@ class SignalPathTrigger extends StatelessWidget {
   }
 }
 
-/// Opens the Tacet Signal Path modal bottom sheet showing Source → Processing
-/// → Transport → Output Renderer, matching `SignalPathPopover.tsx`.
-void showSignalPathSheet(
-  BuildContext context, {
+/// Lossy transcode codec negotiated for a renderer, mirroring
+/// `web/src/api/format.ts#rendererLossyCodec`.
+String? rendererLossyCodec(RendererInfo? renderer) {
+  if (renderer == null ||
+      renderer.kind?.toLowerCase() == 'player' ||
+      renderer.sinkProtocols == null ||
+      renderer.sinkProtocols!.isEmpty) {
+    return 'opus';
+  }
+  final protos = renderer.sinkProtocols!.map((p) => p.toLowerCase()).toList();
+  if (protos.any((p) => p.contains('opus'))) return 'opus';
+  if (protos.any(
+    (p) =>
+        p.contains('audio/aac') ||
+        p.contains('audio/m4a') ||
+        p.contains('audio/mp4'),
+  )) {
+    return 'aac';
+  }
+  return null;
+}
+
+class SignalPathStage {
+  const SignalPathStage({
+    required this.icon,
+    required this.title,
+    required this.detail,
+    required this.accent,
+    this.meta,
+  });
+
+  final IconData icon;
+  final String title;
+  final String detail;
+  final String? meta;
+  final Color accent;
+}
+
+class BuiltSignalPath {
+  const BuiltSignalPath({
+    required this.statusLabel,
+    required this.accentColor,
+    required this.stages,
+  });
+
+  final String statusLabel;
+  final Color accentColor;
+  final List<SignalPathStage> stages;
+}
+
+/// Pure builder for the Signal Path stages & summary badge, mirroring
+/// `web/src/lib/signalPath.ts#buildSignalPath`.
+BuiltSignalPath buildSignalPath({
   required Track track,
   required ZoneSnapshot? zone,
   StreamMode? streamMode,
@@ -204,67 +253,165 @@ void showSignalPathSheet(
       ) ??
       '';
   final sourceMeta = [
-    if (qualityStr.isNotEmpty) qualityStr,
     if (_fmtChannels(track.channels).isNotEmpty) _fmtChannels(track.channels),
-    if (_fmtBytes(track.size).isNotEmpty) _fmtBytes(track.size),
+    if (!isQobuz && _fmtBytes(track.size).isNotEmpty) _fmtBytes(track.size),
   ].join(' · ');
 
-  final rendererKind = (zone?.renderer.kind ?? '').toLowerCase();
-  final transportDetail = switch (rendererKind) {
-    'openhome' => 'OpenHome Media · Local LAN',
-    'cast' => 'Google Cast · HTTP',
-    'player' => 'Tacet Native Player · HTTP Stream',
-    _ => 'UPnP / DLNA · Local LAN',
-  };
-
-  final stages = <_SignalStage>[
-    _SignalStage(
+  final stages = <SignalPathStage>[
+    SignalPathStage(
       icon: isQobuz ? LucideIcons.cloud : LucideIcons.hardDrive,
       title: isQobuz ? 'Qobuz Stream' : 'Local File',
-      detail: sourceMeta.isNotEmpty ? sourceMeta : track.mime,
-      meta: isQobuz && streamMode != null
-          ? (streamMode == StreamMode.relay ? 'Relay' : 'Handoff')
-          : null,
+      detail: qualityStr.isNotEmpty
+          ? qualityStr
+          : (isQobuz ? 'Qobuz catalog' : 'Local storage'),
+      meta: sourceMeta.isNotEmpty ? sourceMeta : null,
       accent: isQobuz ? TacetColors.sky : TacetColors.emerald,
     ),
-    if (isOpus)
-      _SignalStage(
+  ];
+
+  if (isOpus) {
+    final codec = rendererLossyCodec(zone?.renderer) ?? 'opus';
+    stages.add(
+      SignalPathStage(
         icon: LucideIcons.cpu,
-        title: 'Opus Transcode',
-        detail: 'Lossy transcode · ${_opusBitrate(activeQ)}',
+        title: codec == 'aac' ? 'AAC Transcode' : 'Opus Transcode',
+        detail: codec == 'aac'
+            ? 'ffmpeg aac · ADTS'
+            : 'ffmpeg libopus · 48 kHz',
+        meta: _opusBitrate(activeQ),
         accent: const Color(0xFFFBBF24),
-      )
-    else if (isWav)
-      const _SignalStage(
+      ),
+    );
+  } else if (isWav) {
+    final sr = track.sampleRate;
+    final bd = track.bitDepth;
+    final wavDetail = bd == 1
+        ? '24-bit / 88.2 kHz PCM'
+        : (bd != null && bd > 0 && sr != null && sr > 0)
+        ? '${bd > 16 ? 24 : 16}-bit / ${(sr / 1000).toStringAsFixed(sr % 1000 == 0 ? 0 : 1)} kHz PCM'
+        : 'Uncompressed PCM';
+    stages.add(
+      SignalPathStage(
         icon: LucideIcons.waves,
-        title: 'WAV PCM Decode',
-        detail: 'Uncompressed lossless PCM',
-        accent: TacetColors.emerald,
-      )
-    else
-      const _SignalStage(
-        icon: LucideIcons.disc3,
-        title: 'Bit-Perfect Pass-Through',
-        detail: 'No resampling or transcoding',
+        title: bd == 1 ? 'DSD → PCM Decode' : 'PCM Decode',
+        detail: wavDetail,
+        meta: 'WAV',
         accent: TacetColors.emerald,
       ),
-    _SignalStage(
-      icon: LucideIcons.radio,
-      title: 'Transport',
-      detail: transportDetail,
-      accent: Colors.white.withValues(alpha: 0.7),
-    ),
-    _SignalStage(
-      icon: LucideIcons.speaker,
-      title: zone?.renderer.name ?? 'Output Device',
-      detail: [
-        if (zone?.renderer.manufacturer?.isNotEmpty == true)
-          zone!.renderer.manufacturer!,
-        if (zone?.renderer.model?.isNotEmpty == true) zone!.renderer.model!,
-      ].join(' · '),
-      accent: accentColor,
-    ),
-  ];
+    );
+  } else {
+    stages.add(
+      SignalPathStage(
+        icon: LucideIcons.waves,
+        title: 'Bit-Perfect Pass-Through',
+        detail: 'No resampling or DSP',
+        meta: 'Original',
+        accent: lossless
+            ? TacetColors.emerald
+            : Colors.white.withValues(alpha: 0.7),
+      ),
+    );
+  }
+
+  if (zone != null) {
+    final rendererKind = (zone.renderer.kind ?? '').toLowerCase();
+    final isPlayerKind = rendererKind == 'player';
+    final isCastKind = rendererKind == 'cast';
+    final isOpenHomeKind = rendererKind == 'openhome';
+
+    if (isPlayerKind) {
+      stages.add(
+        SignalPathStage(
+          icon: LucideIcons.radio,
+          title: 'HTTP Audio Stream',
+          detail: isOpus ? 'Transcoded stream' : 'Direct lossless stream',
+          meta: isQobuz ? 'Relay' : 'LAN HTTP',
+          accent: Colors.white.withValues(alpha: 0.7),
+        ),
+      );
+    } else {
+      final deliveryTag = isQobuz
+          ? isOpenHomeKind
+                ? 'Relay'
+                : (streamMode == StreamMode.direct && !isOpus && !isWav)
+                ? 'Handoff'
+                : 'Relay'
+          : 'LAN HTTP';
+      final transportTitle = isCastKind
+          ? 'Google Cast'
+          : isOpenHomeKind
+          ? 'OpenHome Media'
+          : 'UPnP / DLNA AVTransport';
+      final transportDetail = isCastKind
+          ? 'Cast media session'
+          : isOpenHomeKind
+          ? 'On-device Playlist · Gapless'
+          : zone.gaplessArmed
+          ? 'Gapless armed'
+          : zone.renderer.supportsSetNext
+          ? 'Gapless ready'
+          : 'Standard transport';
+      stages.add(
+        SignalPathStage(
+          icon: LucideIcons.radio,
+          title: transportTitle,
+          detail: transportDetail,
+          meta: deliveryTag,
+          accent: Colors.white.withValues(alpha: 0.7),
+        ),
+      );
+    }
+
+    final rendererFallback = isOpenHomeKind
+        ? 'OpenHome Renderer'
+        : isCastKind
+        ? 'Google Cast Renderer'
+        : 'UPnP Renderer';
+    final rendererMeta = [
+      if (zone.renderer.manufacturer?.isNotEmpty == true)
+        zone.renderer.manufacturer!,
+      if (zone.renderer.model?.isNotEmpty == true) zone.renderer.model!,
+    ].join(' ');
+    final rendererSub = isPlayerKind
+        ? 'Device audio output'
+        : (rendererMeta.isNotEmpty
+              ? rendererMeta
+              : (zone.renderer.host.isNotEmpty
+                    ? zone.renderer.host
+                    : rendererFallback));
+    stages.add(
+      SignalPathStage(
+        icon: LucideIcons.speaker,
+        title: zone.renderer.name,
+        detail: rendererSub,
+        accent: accentColor,
+      ),
+    );
+  }
+
+  return BuiltSignalPath(
+    statusLabel: statusLabel,
+    accentColor: accentColor,
+    stages: stages,
+  );
+}
+
+/// Opens the Tacet Signal Path modal bottom sheet showing Source → Processing
+/// → Transport → Output Renderer, matching `SignalPathPopover.tsx`.
+void showSignalPathSheet(
+  BuildContext context, {
+  required Track track,
+  required ZoneSnapshot? zone,
+  StreamMode? streamMode,
+}) {
+  final built = buildSignalPath(
+    track: track,
+    zone: zone,
+    streamMode: streamMode,
+  );
+  final statusLabel = built.statusLabel;
+  final accentColor = built.accentColor;
+  final stages = built.stages;
 
   showModalBottomSheet<void>(
     context: context,
@@ -341,22 +488,6 @@ void showSignalPathSheet(
   );
 }
 
-class _SignalStage {
-  const _SignalStage({
-    required this.icon,
-    required this.title,
-    required this.detail,
-    required this.accent,
-    this.meta,
-  });
-
-  final IconData icon;
-  final String title;
-  final String detail;
-  final String? meta;
-  final Color accent;
-}
-
 class _SignalStageRow extends StatelessWidget {
   const _SignalStageRow({
     required this.stage,
@@ -364,7 +495,7 @@ class _SignalStageRow extends StatelessWidget {
     required this.spineColor,
   });
 
-  final _SignalStage stage;
+  final SignalPathStage stage;
   final bool isLast;
   final Color spineColor;
 

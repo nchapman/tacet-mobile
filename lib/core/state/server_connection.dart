@@ -9,6 +9,7 @@ import '../api/models.dart';
 import '../api/tacet_client.dart';
 import '../cache/swr_cache.dart';
 import '../cache/swr_disk_store.dart';
+import '../player/tacet_audio_handler.dart';
 
 const kServerUrlPrefKey = 'tacet.serverUrl';
 const kTailscaleUrlPrefKey = 'tacet.tailscaleUrl';
@@ -19,6 +20,10 @@ const kBakedServerUrl = String.fromEnvironment('TACET_SERVER_URL');
 final sharedPreferencesProvider = Provider<SharedPreferences>(
   (ref) => throw UnimplementedError('sharedPreferencesProvider not overridden'),
 );
+
+/// Optional startup-resolved URL computed in `main()` via
+/// [resolveStartupServerUrl] when a remembered Tailscale fallback is present.
+final initialResolvedServerUrlProvider = Provider<String?>((ref) => null);
 
 bool _isTailscaleCgnatIp(String host) {
   final parsed = InternetAddress.tryParse(host);
@@ -85,11 +90,16 @@ class ServerProbeOutcome {
   const ServerProbeOutcome({
     required this.url,
     this.serverId,
+    this.advertisedTailscaleUrl,
     this.primaryForeign = false,
   });
 
   final String? url;
   final String? serverId;
+
+  /// Freshly validated `tailscaleUrl` advertised by the reachable server, if
+  /// distinct from `primaryUrl`.
+  final String? advertisedTailscaleUrl;
 
   /// True when [primaryUrl] responded as a different Tacet server (must not
   /// fall back to it).
@@ -129,15 +139,30 @@ Future<ServerProbeOutcome> probeReachableServer(
         serverId: primaryInfo.serverId,
       );
     }
-    // Primary advertises a different Tailscale node -> foreign Tacet server.
+    // Primary advertises a different Tailscale node -> either the same server
+    // rotated its Tailscale URL (matching knownServerId) or it's a foreign LAN
+    // server.
     if (primaryTs != null && primaryTs != fallbackTailscaleUrl) {
+      if (knownServerId != null &&
+          primaryInfo.serverId != null &&
+          primaryInfo.serverId == knownServerId) {
+        return ServerProbeOutcome(
+          url: primaryUrl,
+          serverId: primaryInfo.serverId,
+          advertisedTailscaleUrl: primaryTs != primaryUrl ? primaryTs : null,
+        );
+      }
       final tsInfo = await runProbe(
         fallbackTailscaleUrl,
         const Duration(milliseconds: 3500),
       );
+      final freshTs = normalizeTailscaleUrl(tsInfo?.tailscaleUrl);
       return ServerProbeOutcome(
         url: tsInfo != null ? fallbackTailscaleUrl : null,
         serverId: tsInfo?.serverId,
+        advertisedTailscaleUrl: freshTs != null && freshTs != primaryUrl
+            ? freshTs
+            : null,
         primaryForeign: true,
       );
     }
@@ -164,9 +189,13 @@ Future<ServerProbeOutcome> probeReachableServer(
           serverId: primaryInfo.serverId,
         );
       }
+      final freshTs = normalizeTailscaleUrl(tsInfo.tailscaleUrl);
       return ServerProbeOutcome(
         url: fallbackTailscaleUrl,
         serverId: tsInfo.serverId,
+        advertisedTailscaleUrl: freshTs != null && freshTs != primaryUrl
+            ? freshTs
+            : null,
       );
     }
     return ServerProbeOutcome(url: primaryUrl, serverId: primaryInfo.serverId);
@@ -177,13 +206,59 @@ Future<ServerProbeOutcome> probeReachableServer(
     const Duration(milliseconds: 3500),
   );
   if (tsInfo != null) {
+    final freshTs = normalizeTailscaleUrl(tsInfo.tailscaleUrl);
     return ServerProbeOutcome(
       url: fallbackTailscaleUrl,
       serverId: tsInfo.serverId,
+      advertisedTailscaleUrl: freshTs != null && freshTs != primaryUrl
+          ? freshTs
+          : null,
     );
   }
 
   return const ServerProbeOutcome(url: null);
+}
+
+/// Probes the remembered primary LAN URL and Tailscale fallback at cold start
+/// so off-LAN launches land directly on Tailscale (mirroring
+/// `web/src/main.tsx#resolveReachableServer`).
+Future<String?> resolveStartupServerUrl(
+  SharedPreferences prefs, {
+  ServerInfoProber? probe,
+}) async {
+  final raw =
+      prefs.getString(kServerUrlPrefKey) ??
+      (kBakedServerUrl.isNotEmpty ? kBakedServerUrl : null);
+  if (raw == null || raw.isEmpty) return null;
+
+  String primary;
+  try {
+    primary = normalizeServerUrl(raw);
+  } on FormatException {
+    return null;
+  }
+
+  final rawTs = prefs.getString(kTailscaleUrlPrefKey);
+  final validTs = normalizeTailscaleUrl(rawTs);
+  if (validTs == null || validTs == primary) return null;
+
+  try {
+    final outcome = await probeReachableServer(primary, validTs, probe: probe)
+        .timeout(
+          const Duration(seconds: 5),
+          onTimeout: () => const ServerProbeOutcome(url: null),
+        );
+    if (outcome.advertisedTailscaleUrl != null &&
+        outcome.advertisedTailscaleUrl != validTs) {
+      await prefs.setString(
+        kTailscaleUrlPrefKey,
+        outcome.advertisedTailscaleUrl!,
+      );
+    }
+    return outcome.url;
+  } catch (_) {
+    return null;
+  }
 }
 
 class ServerConnectionState {
@@ -260,8 +335,14 @@ class ServerConnectionNotifier extends Notifier<ServerConnectionState> {
       final fallbackTs = validTs != null && validTs != normalized
           ? validTs
           : null;
+      final startupResolved = ref.read(initialResolvedServerUrlProvider);
+      final activeUrl =
+          (startupResolved != null &&
+              (startupResolved == normalized || startupResolved == fallbackTs))
+          ? startupResolved
+          : normalized;
       return ServerConnectionState(
-        serverUrl: normalized,
+        serverUrl: activeUrl,
         primaryServerUrl: normalized,
         tailscaleUrl: fallbackTs,
       );
@@ -336,8 +417,34 @@ class ServerConnectionNotifier extends Notifier<ServerConnectionState> {
     state = state.copyWith(serverUrl: nextUrl);
   }
 
-  /// Clears the saved server URLs and returns to the Server Picker.
+  /// Persists a freshly advertised Tailscale URL when the server rotates its
+  /// Tailscale address without changing its primary URL.
+  Future<void> updateTailscaleUrl(String? rawTailscaleUrl) async {
+    if (!state.isConfigured) return;
+    final validTs = normalizeTailscaleUrl(rawTailscaleUrl);
+    final nextTs = validTs != null && validTs != state.primaryServerUrl
+        ? validTs
+        : null;
+    if (nextTs == state.tailscaleUrl) return;
+    final prefs = ref.read(sharedPreferencesProvider);
+    if (nextTs != null) {
+      await prefs.setString(kTailscaleUrlPrefKey, nextTs);
+    } else {
+      await prefs.remove(kTailscaleUrlPrefKey);
+    }
+    state = state.copyWith(
+      tailscaleUrl: nextTs,
+      clearTailscaleUrl: nextTs == null,
+    );
+  }
+
+  /// Clears the saved server URLs, stops local audio, and returns to the
+  /// Server Picker.
   Future<void> disconnect() async {
+    final audioHandler = ref.read(audioHandlerProvider);
+    if (audioHandler != null) {
+      unawaited(audioHandler.stop().catchError((_) {}));
+    }
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.remove(kServerUrlPrefKey);
     await prefs.remove(kTailscaleUrlPrefKey);

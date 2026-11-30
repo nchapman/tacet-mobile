@@ -41,10 +41,13 @@ class ServerFailoverController {
     required this.tailscaleUrl,
     required String initialActiveUrl,
     required this.onSwitchUrl,
+    this.onTailscaleUrlChanged,
+    String? initialServerId,
     FailoverReachableProber? probeReachable,
     FailoverHealthChecker? checkHealth,
     DateTime Function()? now,
   }) : _activeUrl = initialActiveUrl,
+       _knownServerId = initialServerId,
        _probeReachable = probeReachable ?? probeReachableServer,
        _checkHealth =
            checkHealth ?? ((url) async => (await probeServerInfo(url)) != null),
@@ -53,6 +56,7 @@ class ServerFailoverController {
   final String primaryUrl;
   final String tailscaleUrl;
   final void Function(String nextUrl) onSwitchUrl;
+  final void Function(String nextTailscaleUrl)? onTailscaleUrlChanged;
   final FailoverReachableProber _probeReachable;
   final FailoverHealthChecker _checkHealth;
   final DateTime Function() _now;
@@ -108,6 +112,11 @@ class ServerFailoverController {
 
       if (outcome.serverId != null) {
         _knownServerId = outcome.serverId;
+      }
+
+      if (outcome.advertisedTailscaleUrl != null &&
+          outcome.advertisedTailscaleUrl != tailscaleUrl) {
+        onTailscaleUrlChanged?.call(outcome.advertisedTailscaleUrl!);
       }
 
       if (outcome.url != null && outcome.url != _activeUrl) {
@@ -213,6 +222,7 @@ class ServerFailoverController {
     }
 
     if (next == FailoverConnectionStatus.connecting &&
+        prev != FailoverConnectionStatus.connecting &&
         _timer == null &&
         !_inFlight) {
       _scheduleFailoverProbe(_kConnectingStuck);

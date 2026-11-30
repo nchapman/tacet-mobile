@@ -114,6 +114,18 @@ void main() {
     );
 
     expect(
+      selectPreferredHost(const [
+        '172.17.0.1',
+        '10.0.0.5',
+        '192.168.1.42',
+      ], null),
+      '192.168.1.42',
+    );
+    expect(
+      selectPreferredHost(const ['172.17.0.1', '10.0.0.5'], null),
+      '10.0.0.5',
+    );
+    expect(
       selectPreferredHost(const [], 'music-nas.local.'),
       'music-nas.local',
     );

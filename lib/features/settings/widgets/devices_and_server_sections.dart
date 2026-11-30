@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/player/local_player_controller.dart';
+import '../../../core/state/debug_mode.dart';
 import '../../../core/state/server_connection.dart';
 import '../../../core/state/tacet_session.dart';
 import '../../../core/theme/tacet_theme.dart';
@@ -322,6 +323,68 @@ class _ServerAddressLine extends StatelessWidget {
         const SizedBox(width: 6),
         Expanded(child: text),
       ],
+    );
+  }
+}
+
+/// Bottom-of-Settings Developer Mode toggle matching
+/// `web/src/components/settings/SettingsView.tsx`.
+class DeveloperModeSection extends ConsumerWidget {
+  const DeveloperModeSection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final debugMode = ref.watch(debugModeProvider);
+    return TacetCard.glass(
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+            ),
+            child: Icon(
+              LucideIcons.codeXml,
+              size: 19,
+              color: Colors.white.withValues(alpha: 0.75),
+            ),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Developer mode',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: TacetColors.foreground,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'Show diagnostic and debugging controls across the app.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: TacetColors.mutedForeground,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          TacetSwitch(
+            value: debugMode,
+            semanticLabel: 'Developer mode',
+            onChanged: (v) =>
+                ref.read(debugModeProvider.notifier).setEnabled(v),
+          ),
+        ],
+      ),
     );
   }
 }

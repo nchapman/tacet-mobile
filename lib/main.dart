@@ -29,6 +29,7 @@ Future<void> main() async {
   );
 
   final prefs = await SharedPreferences.getInstance();
+  final startupResolvedUrl = await resolveStartupServerUrl(prefs);
 
   TacetAudioHandler? audioHandler;
   try {
@@ -52,6 +53,7 @@ Future<void> main() async {
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
+        initialResolvedServerUrlProvider.overrideWithValue(startupResolvedUrl),
         audioHandlerProvider.overrideWithValue(audioHandler),
       ],
       child: const TacetApp(),

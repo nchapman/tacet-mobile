@@ -150,9 +150,12 @@ String formatDiscoveryHint(DiscoverySummary? summary) {
 }
 
 /// Picks the best reachable URI host from Bonjour/NSD resolved addresses,
-/// preferring routable LAN IPv4 addresses over link-local or IPv6 addresses.
+/// ranking RFC1918 LAN IPv4 subnets (`192.168.x.x` > `10.x.x.x` >
+/// `172.16-31.x.x`) ahead of Docker/link-local/IPv6 addresses, mirroring
+/// `desktop/src-tauri/src/discovery.rs#ordered_lan_candidates_v4`.
 String? selectPreferredHost(List<String> hostAddresses, String? hostname) {
-  String? fallbackIpv4;
+  String? bestIpv4;
+  var bestRank = 99;
   String? routableIpv6;
 
   for (final raw in hostAddresses) {
@@ -162,10 +165,11 @@ String? selectPreferredHost(List<String> hostAddresses, String? hostname) {
     if (parsed == null) continue;
 
     if (parsed.type == InternetAddressType.IPv4) {
-      if (!parsed.isLoopback && !parsed.isLinkLocal) {
-        return parsed.address;
+      final rank = _ipv4LanRank(parsed);
+      if (rank < bestRank) {
+        bestRank = rank;
+        bestIpv4 = parsed.address;
       }
-      fallbackIpv4 ??= parsed.address;
     } else if (parsed.type == InternetAddressType.IPv6) {
       if (!parsed.isLoopback && !parsed.isLinkLocal) {
         // Strip any zone suffix before bracketing for HTTP URI authority.
@@ -175,7 +179,7 @@ String? selectPreferredHost(List<String> hostAddresses, String? hostname) {
     }
   }
 
-  if (fallbackIpv4 != null) return fallbackIpv4;
+  if (bestIpv4 != null) return bestIpv4;
   if (routableIpv6 != null) return routableIpv6;
 
   final cleanHost = hostname?.trim().replaceFirst(RegExp(r'\.+$'), '');
@@ -183,6 +187,19 @@ String? selectPreferredHost(List<String> hostAddresses, String? hostname) {
     return cleanHost;
   }
   return null;
+}
+
+int _ipv4LanRank(InternetAddress addr) {
+  final b = addr.rawAddress;
+  if (b.length != 4) return 50;
+  final b0 = b[0];
+  final b1 = b[1];
+  if (b0 == 192 && b1 == 168) return 0; // Home/office LAN
+  if (b0 == 10) return 1; // Private 10/8
+  if (b0 == 172 && b1 >= 16 && b1 <= 31) return 2; // 172.16/12 (often Docker)
+  if (!addr.isLoopback && !addr.isLinkLocal) return 3;
+  if (addr.isLinkLocal) return 4;
+  return 5;
 }
 
 /// Formats `host:port` for display & URL construction, omitting default ports.
@@ -239,8 +256,20 @@ Future<DiscoveredServer?> probeTacetServer({
 
 String _firstNonEmpty(List<String?> candidates) {
   for (final c in candidates) {
-    final trimmed = c?.trim();
-    if (trimmed != null && trimmed.isNotEmpty) return trimmed;
+    if (c == null) continue;
+    // Strip control / bidi formatting chars and trailing `.local`, cap at 64.
+    var cleaned = c
+        .replaceAll(
+          RegExp(r'[\x00-\x1F\x7F\u200E\u200F\u202A-\u202E\u2066-\u2069]'),
+          '',
+        )
+        .trim()
+        .replaceFirst(RegExp(r'\.local\.?$', caseSensitive: false), '')
+        .trim();
+    if (cleaned.length > 64) {
+      cleaned = cleaned.substring(0, 64).trimRight();
+    }
+    if (cleaned.isNotEmpty) return cleaned;
   }
   return 'Tacet';
 }
