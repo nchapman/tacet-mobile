@@ -163,6 +163,7 @@ class _TacetShellState extends ConsumerState<TacetShell> {
     AppSection.albums,
     AppSection.artists,
     AppSection.songs,
+    AppSection.playlists,
     AppSection.settings,
   ];
 

@@ -9,6 +9,8 @@ import '../../features/library/albums_screen.dart';
 import '../../features/library/artist_detail_screen.dart';
 import '../../features/library/artists_screen.dart';
 import '../../features/library/songs_screen.dart';
+import '../../features/playlists/playlist_detail_screen.dart';
+import '../../features/playlists/playlists_screen.dart';
 import '../../features/search/search_screen.dart';
 import '../../features/server_picker/server_picker_screen.dart';
 import '../../features/settings/settings_screen.dart';
@@ -177,6 +179,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(path: '/songs', builder: (_, _) => const SongsScreen()),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/playlists',
+                builder: (_, _) => const PlaylistsScreen(),
+                routes: [
+                  GoRoute(
+                    path: ':playlistId',
+                    builder: (_, state) => PlaylistDetailScreen(
+                      playlistId: Uri.decodeComponent(
+                        state.pathParameters['playlistId'] ?? '',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
           StatefulShellBranch(

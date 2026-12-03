@@ -6,6 +6,7 @@ import '../../core/api/models.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../ui/ui.dart';
+import 'add_to_playlist_dialog.dart';
 
 /// Shared overflow action menu for track rows across Album Detail, Artist
 /// Detail, Songs, and Search.
@@ -61,6 +62,11 @@ class TrackOverflowMenu extends ConsumerWidget {
               TracksQueueSource([track.id]),
               position: QueuePosition.end,
             );
+          case 'playlist':
+            showAddToPlaylistDialog(
+              context,
+              tracks: [PlaylistTrackInput.fromTrack(track)],
+            );
           case 'add':
             onAddToLibrary?.call();
           case 'album':
@@ -74,6 +80,7 @@ class TrackOverflowMenu extends ConsumerWidget {
         const PopupMenuItem(value: 'radio', child: Text('Start Song Radio')),
         const PopupMenuItem(value: 'next', child: Text('Play Next')),
         const PopupMenuItem(value: 'end', child: Text('Append to Queue')),
+        const PopupMenuItem(value: 'playlist', child: Text('Add to Playlist')),
         if (onAddToLibrary != null)
           const PopupMenuItem(
             value: 'add',

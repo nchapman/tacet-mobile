@@ -1042,6 +1042,31 @@ class PlaylistSummary {
 
   bool get isQobuz => source == 'qobuz';
 
+  PlaylistSummary copyWith({
+    String? name,
+    String? description,
+    String? artworkUrl,
+    List<String>? mosaicArtworkUrls,
+    int? trackCount,
+    int? durationSec,
+    String? updatedAt,
+  }) {
+    return PlaylistSummary(
+      id: id,
+      source: source,
+      isReadOnly: isReadOnly,
+      name: name ?? this.name,
+      description: description ?? this.description,
+      artworkUrl: artworkUrl ?? this.artworkUrl,
+      mosaicArtworkUrls: mosaicArtworkUrls ?? this.mosaicArtworkUrls,
+      trackCount: trackCount ?? this.trackCount,
+      durationSec: durationSec ?? this.durationSec,
+      createdAt: createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      lastPlayedAt: lastPlayedAt,
+    );
+  }
+
   factory PlaylistSummary.fromJson(Map<String, dynamic> json) {
     return PlaylistSummary(
       id: json['id'] as String? ?? '',
@@ -1086,6 +1111,18 @@ class PlaylistItem {
   final bool notSynced;
   final Track track;
 
+  PlaylistItem copyWith({int? position, bool? notSynced, bool? available}) {
+    return PlaylistItem(
+      id: id,
+      position: position ?? this.position,
+      trackId: trackId,
+      addedAt: addedAt,
+      available: available ?? this.available,
+      notSynced: notSynced ?? this.notSynced,
+      track: track,
+    );
+  }
+
   factory PlaylistItem.fromJson(Map<String, dynamic> json) {
     return PlaylistItem(
       id: json['id'] as String? ?? '',
@@ -1112,6 +1149,16 @@ class PlaylistDetail {
   String get id => summary.id;
   String get name => summary.name;
   bool get isReadOnly => summary.isReadOnly;
+
+  PlaylistDetail copyWith({
+    PlaylistSummary? summary,
+    List<PlaylistItem>? items,
+  }) {
+    return PlaylistDetail(
+      summary: summary ?? this.summary,
+      items: items ?? this.items,
+    );
+  }
 
   factory PlaylistDetail.fromJson(Map<String, dynamic> json) {
     return PlaylistDetail(

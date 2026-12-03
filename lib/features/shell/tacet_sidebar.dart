@@ -8,7 +8,7 @@ import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
 
-enum AppSection { home, search, albums, artists, songs, settings }
+enum AppSection { home, search, albums, artists, songs, playlists, settings }
 
 class TacetSidebar extends StatelessWidget {
   const TacetSidebar({
@@ -145,10 +145,17 @@ class TacetSidebar extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   _SidebarNavItem(
-                    icon: LucideIcons.listMusic,
+                    icon: LucideIcons.music,
                     label: 'Songs',
                     active: activeSection == AppSection.songs,
                     onTap: () => onSelectSection(AppSection.songs),
+                  ),
+                  const SizedBox(height: 2),
+                  _SidebarNavItem(
+                    icon: LucideIcons.listMusic,
+                    label: 'Playlists',
+                    active: activeSection == AppSection.playlists,
+                    onTap: () => onSelectSection(AppSection.playlists),
                   ),
                 ],
               ),

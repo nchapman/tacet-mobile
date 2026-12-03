@@ -745,9 +745,22 @@ class TacetClient {
 
   // Playlists
 
-  Future<PlaylistsResponse> listPlaylists() async {
-    final json = await requestJson('/api/v1/playlists');
-    return PlaylistsResponse.fromJson(json);
+  ///
+  /// Served through the SWR cache so the grid shows the last known list
+  /// instantly and live-swaps when revalidation finishes; mutations and the
+  /// `playlists.updated` SSE event invalidate the `/api/v1/playlists` prefix.
+  Future<PlaylistsResponse> listPlaylists({
+    bool forceRefresh = false,
+    void Function(PlaylistsResponse fresh)? onRevalidated,
+  }) async {
+    return cache.fetchJson<PlaylistsResponse>(
+      SwrCache.keyFor('/api/v1/playlists'),
+      () => requestJson('/api/v1/playlists'),
+      PlaylistsResponse.fromJson,
+      staleAfter: SwrTtl.library,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
+    );
   }
 
   /// Pulls Qobuz playlists into the library and returns the merged list.
@@ -756,11 +769,20 @@ class TacetClient {
     return PlaylistsResponse.fromJson(json);
   }
 
-  Future<PlaylistDetail> getPlaylist(String playlistId) async {
-    final json = await requestJson(
-      '/api/v1/playlists/${Uri.encodeComponent(playlistId)}',
+  Future<PlaylistDetail> getPlaylist(
+    String playlistId, {
+    bool forceRefresh = false,
+    void Function(PlaylistDetail fresh)? onRevalidated,
+  }) async {
+    final path = '/api/v1/playlists/${Uri.encodeComponent(playlistId)}';
+    return cache.fetchJson<PlaylistDetail>(
+      SwrCache.keyFor(path),
+      () => requestJson(path),
+      PlaylistDetail.fromJson,
+      staleAfter: SwrTtl.library,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
     );
-    return PlaylistDetail.fromJson(json);
   }
 
   Future<PlaylistDetail> createPlaylist({
@@ -878,16 +900,25 @@ class TacetClient {
     int? limit,
     PlaylistSuggestScope? scope,
     List<String>? exclude,
+    bool forceRefresh = false,
+    void Function(PlaylistSuggestionsResponse fresh)? onRevalidated,
   }) async {
-    final json = await requestJson(
-      '/api/v1/playlists/${Uri.encodeComponent(playlistId)}/suggestions',
-      query: {
-        'limit': ?limit,
-        if (scope != null) 'scope': scope.name,
-        if (exclude != null && exclude.isNotEmpty) 'exclude': exclude.join(','),
-      },
+    final path =
+        '/api/v1/playlists/${Uri.encodeComponent(playlistId)}/suggestions';
+    final query = {
+      'limit': ?limit,
+      if (scope != null) 'scope': scope.name,
+      if (exclude != null && exclude.isNotEmpty) 'exclude': exclude.join(','),
+    };
+    return cache.fetchJson<PlaylistSuggestionsResponse>(
+      SwrCache.keyFor(path, query),
+      () => requestJson(path, query: query),
+      PlaylistSuggestionsResponse.fromJson,
+      // Refresh relies on a fresh `exclude` each call; keep it short-lived.
+      staleAfter: SwrTtl.discover,
+      forceRefresh: forceRefresh,
+      onRevalidated: onRevalidated,
     );
-    return PlaylistSuggestionsResponse.fromJson(json);
   }
 
   // Library Intelligence & Recommendations

@@ -276,6 +276,22 @@ class SwrCache {
     }
   }
 
+  /// Writes a server-confirmed value into the in-memory cache as a fresh
+  /// entry so readers of [key] observe it immediately (web's `setQueryData`).
+  /// Used after mutations whose response carries the updated resource. The
+  /// next regular fetch persists it to disk.
+  void put<T>(String key, T value, {Duration? staleAfter}) {
+    _notFoundKeys.remove(key);
+    _putEntry(
+      key,
+      _SwrEntry(
+        value: value,
+        fetchedAt: _clock(),
+        staleAfter: staleAfter ?? SwrTtl.library,
+      ),
+    );
+  }
+
   /// Evicts all cached entries.
   void clear() {
     _epoch++;

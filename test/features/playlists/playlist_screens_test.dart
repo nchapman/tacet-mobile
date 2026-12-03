@@ -1,0 +1,560 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tacet_mobile/core/api/models.dart';
+import 'package:tacet_mobile/core/api/tacet_client.dart';
+import 'package:tacet_mobile/core/state/server_connection.dart';
+import 'package:tacet_mobile/core/state/tacet_session.dart';
+import 'package:tacet_mobile/core/theme/tacet_theme.dart';
+import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
+import 'package:tacet_mobile/features/playlists/playlist_detail_screen.dart';
+import 'package:tacet_mobile/features/playlists/playlist_providers.dart';
+import 'package:tacet_mobile/features/playlists/playlists_screen.dart';
+import 'package:tacet_mobile/shared/ui/ui.dart';
+import 'package:tacet_mobile/shared/widgets/add_to_playlist_dialog.dart';
+
+class _IdleSession extends TacetSessionNotifier {
+  _IdleSession({this.qobuz = false});
+  final bool qobuz;
+
+  @override
+  TacetSessionState build() => TacetSessionState(
+    connected: true,
+    qobuzStatus: QobuzStatus(
+      configured: qobuz,
+      authenticated: qobuz,
+      maxFormatId: 0,
+      maxQuality: '',
+    ),
+  );
+}
+
+Map<String, dynamic> _track(
+  String id,
+  String title, {
+  String source = 'local',
+}) => {
+  'id': id,
+  'source': source,
+  'title': title,
+  'artist': 'Miles Davis',
+  'album': 'Kind of Blue',
+  'durationSec': 213.4,
+  'mime': 'audio/flac',
+  'ext': 'flac',
+  'albumId': 'local:album-1',
+};
+
+Map<String, dynamic> _summaryJson(
+  String id, {
+  String name = 'Evening Jazz',
+  String source = 'local',
+  bool isReadOnly = false,
+  int trackCount = 2,
+  List<String> mosaic = const [],
+}) => {
+  'id': id,
+  'source': source,
+  'isReadOnly': isReadOnly,
+  'name': name,
+  'trackCount': trackCount,
+  'durationSec': 3720,
+  'createdAt': '2026-11-30T00:00:00Z',
+  'updatedAt': '2026-12-01T00:00:00Z',
+  'mosaicArtworkUrls': mosaic,
+};
+
+Map<String, dynamic> _item(String id, int position, String trackId) => {
+  'id': id,
+  'position': position,
+  'trackId': trackId,
+  'addedAt': '2026-11-30T00:00:00Z',
+  'available': true,
+  'notSynced': false,
+  'track': _track(trackId, 'T-$trackId'),
+};
+
+Map<String, dynamic> _detailJson({bool isReadOnly = false}) => {
+  ..._summaryJson('pl-1', isReadOnly: isReadOnly, trackCount: 3),
+  'description': 'Wind down',
+  'items': [
+    {..._item('i1', 0, 'a'), 'notSynced': true},
+    _item('i2', 1, 'b'),
+    {..._item('i3', 2, 'c'), 'track': _track('c', 'T-c', source: 'qobuz')},
+  ],
+};
+
+/// Captures every request; answers playlist endpoints from the given data.
+class _Server {
+  _Server({
+    this.playlists = const [],
+    Map<String, dynamic>? detail,
+    this.qobuz = false,
+  }) : detail = detail ?? _detailJson();
+
+  final List<Map<String, dynamic>> playlists;
+  final Map<String, dynamic> detail;
+  final bool qobuz;
+  final requests = <(String, String, String)>[]; // method, path, body
+
+  List<Map<String, dynamic>> suggested = [];
+
+  late final client = TacetClient(
+    baseUrl: 'http://127.0.0.1:4320',
+    httpClient: MockClient((req) async {
+      final path = req.url.path;
+      // Record path + query so scope/exclude assertions are possible.
+      final target = '$path${req.url.query.isEmpty ? '' : '?${req.url.query}'}';
+      requests.add((req.method, target, req.body));
+      if (path == '/api/v1/playlists' && req.method == 'GET') {
+        return http.Response(
+          jsonEncode({'playlists': playlists, 'total': playlists.length}),
+          200,
+        );
+      }
+      if (path == '/api/v1/playlists' && req.method == 'POST') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            ..._summaryJson(
+              'pl-new',
+              name: body['name'] as String,
+              trackCount: 1,
+            ),
+            'items': [
+              _item(
+                'n1',
+                0,
+                ((body['tracks'] as List).single
+                        as Map<String, dynamic>)['trackId']
+                    as String,
+              ),
+            ],
+          }),
+          200,
+        );
+      }
+      if (path == '/api/v1/playlists/sync' && req.method == 'POST') {
+        return http.Response(
+          jsonEncode({
+            'playlists': playlists,
+            'total': playlists.length,
+            'synced': 2,
+          }),
+          200,
+        );
+      }
+      if (path == '/api/v1/playlists/pl-1' && req.method == 'GET') {
+        return http.Response(jsonEncode(detail), 200);
+      }
+      if (path == '/api/v1/playlists/pl-1' && req.method == 'PATCH') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            ...detail,
+            'source': body['syncToQobuz'] == true ? 'qobuz' : 'local',
+          }),
+          200,
+        );
+      }
+      if (path.endsWith('/tracks/i2/move') && req.method == 'POST') {
+        return http.Response(jsonEncode(detail), 200);
+      }
+      if (path.contains('/suggestions') && req.method == 'GET') {
+        return http.Response(
+          jsonEncode({'tracks': suggested, 'total': suggested.length}),
+          200,
+        );
+      }
+      if (path.endsWith('/tracks') && req.method == 'POST') {
+        return http.Response(
+          jsonEncode({
+            'playlist': detail,
+            'added': 1,
+            'skipped': 0,
+            'localOnly': 0,
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 500);
+    }),
+  );
+
+  List<String> get paths => requests.map((r) => r.$2).toList();
+}
+
+Future<void> _pump(
+  WidgetTester tester,
+  _Server server, {
+  required Widget home,
+}) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        tacetClientProvider.overrideWithValue(server.client),
+        tacetSessionProvider.overrideWith(
+          () => _IdleSession(qobuz: server.qobuz),
+        ),
+      ],
+      child: TacetMixScope(
+        child: MaterialApp(
+          theme: TacetTheme.dark(),
+          home: Scaffold(body: home),
+        ),
+      ),
+    ),
+  );
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Widget _detailScreen() => const PlaylistDetailScreen(playlistId: 'pl-1');
+
+void main() {
+  group('PlaylistsScreen', () {
+    testWidgets('renders the grid with name, source and duration subtitles', (
+      tester,
+    ) async {
+      final server = _Server(
+        playlists: [
+          _summaryJson('p1', name: 'Road Trip'),
+          _summaryJson('p2', name: 'Jazz', source: 'qobuz'),
+        ],
+      );
+      addTearDown(server.client.close);
+      await _pump(tester, server, home: const PlaylistsScreen());
+
+      expect(find.text('Road Trip'), findsOneWidget);
+      expect(find.text('Jazz'), findsOneWidget);
+      expect(find.text('2 tracks · 1 hr 2 min'), findsOneWidget);
+      // Source is only annotated for Qobuz playlists.
+      expect(find.text('Qobuz · 2 tracks · 1 hr 2 min'), findsOneWidget);
+      // Qobuz playlists exist → the All/Local/Qobuz pill is shown.
+      expect(find.text('All'), findsOneWidget);
+      expect(find.text('Local'), findsOneWidget);
+      expect(find.text('Qobuz'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('hides the source pill when no Qobuz playlists exist', (
+      tester,
+    ) async {
+      final server = _Server(playlists: [_summaryJson('p1')]);
+      addTearDown(server.client.close);
+      await _pump(tester, server, home: const PlaylistsScreen());
+      expect(find.text('All'), findsNothing);
+      expect(find.text('Local'), findsNothing);
+    });
+
+    testWidgets('filters to Qobuz playlists when the pill is tapped', (
+      tester,
+    ) async {
+      final server = _Server(
+        playlists: [
+          _summaryJson('p1', name: 'Road Trip'),
+          _summaryJson('p2', name: 'Jazz', source: 'qobuz'),
+        ],
+      );
+      addTearDown(server.client.close);
+      await _pump(tester, server, home: const PlaylistsScreen());
+      await tester.tap(find.text('Qobuz'));
+      await tester.pumpAndSettle();
+      expect(find.text('Jazz'), findsOneWidget);
+      expect(find.text('Road Trip'), findsNothing);
+    });
+
+    testWidgets('shows the Sync Qobuz button only when connected', (
+      tester,
+    ) async {
+      final server = _Server(playlists: [_summaryJson('p1')]);
+      addTearDown(server.client.close);
+      await _pump(tester, server, home: const PlaylistsScreen());
+      expect(find.bySemanticsLabel('Sync Qobuz playlists'), findsNothing);
+    });
+
+    testWidgets('empty state offers to create the first playlist', (
+      tester,
+    ) async {
+      final server = _Server();
+      addTearDown(server.client.close);
+      await _pump(tester, server, home: const PlaylistsScreen());
+      expect(find.text('No playlists yet'), findsOneWidget);
+      expect(find.text('Create your first playlist'), findsOneWidget);
+    });
+  });
+
+  group('PlaylistDetailScreen', () {
+    testWidgets('renders hero meta, badges and reorder/remove controls', (
+      tester,
+    ) async {
+      final server = _Server();
+      addTearDown(server.client.close);
+      await _pump(tester, server, home: _detailScreen());
+
+      expect(find.text('Evening Jazz'), findsWidgets);
+      expect(find.text('Wind down'), findsOneWidget);
+      expect(find.text('3 tracks · 1 hr 2 min'), findsOneWidget);
+      expect(find.text('Play'), findsOneWidget);
+      expect(find.text('Play Next'), findsOneWidget);
+      expect(find.text('Add to queue'), findsOneWidget);
+      expect(find.text('Duplicate'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Sync to Qobuz'),
+        findsNothing,
+        reason: 'Qobuz not connected',
+      );
+      expect(
+        find.bySemanticsLabel('Local only, not synced to Qobuz'),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('Qobuz track'), findsOneWidget);
+      expect(find.bySemanticsLabel('Move T-b down'), findsOneWidget);
+      expect(find.bySemanticsLabel('Move T-b up'), findsOneWidget);
+      expect(find.bySemanticsLabel('Remove T-b from playlist'), findsOneWidget);
+      expect(find.text('Recommended Songs'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('reorder sends a 0-based toPosition', (tester) async {
+      final server = _Server();
+      addTearDown(server.client.close);
+      await _pump(tester, server, home: _detailScreen());
+      await tester.tap(find.bySemanticsLabel('Move T-b up'));
+      await tester.pumpAndSettle();
+      final move = server.requests.firstWhere(
+        (r) => r.$2.endsWith('/tracks/i2/move'),
+      );
+      expect(move.$1, 'POST');
+      expect(jsonDecode(move.$3), {'toPosition': 0});
+    });
+
+    testWidgets(
+      'Qobuz-connected local playlist: inline confirm then sync request',
+      (tester) async {
+        final server = _Server(qobuz: true);
+        addTearDown(server.client.close);
+        await _pump(tester, server, home: _detailScreen());
+        await tester.tap(find.bySemanticsLabel('Sync to Qobuz'));
+        await tester.pump();
+        expect(find.text('Sync this playlist to Qobuz?'), findsOneWidget);
+        expect(find.text('Sync'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Cancel syncing to Qobuz'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.bySemanticsLabel('Confirm'));
+        await tester.pumpAndSettle();
+
+        final patch = server.requests.singleWhere(
+          (r) => r.$1 == 'PATCH' && r.$2 == '/api/v1/playlists/pl-1',
+        );
+        expect(jsonDecode(patch.$3), {'syncToQobuz': true});
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(MaterialApp)),
+        );
+        final toast = container.read(tacetToastProvider).single;
+        expect(toast.title, 'Synced to Qobuz');
+        expect(toast.detail, 'Evening Jazz');
+        // Confirmed → the pill now reflects the synced state.
+        expect(find.text('Synced to Qobuz'), findsOneWidget);
+        expect(find.text('Sync this playlist to Qobuz?'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Recommended Songs: tapping All selects scope=all (not the default)',
+      (tester) async {
+        final server = _Server();
+        server.suggested = [_track('s1', 'Suggest One')];
+        addTearDown(server.client.close);
+        await _pump(tester, server, home: _detailScreen());
+
+        await tester.tap(find.text('All'));
+        await tester.pumpAndSettle();
+        final last = server.requests.lastWhere(
+          (r) => r.$2.contains('/suggestions'),
+        );
+        expect(last.$2, contains('scope=all'));
+      },
+    );
+
+    testWidgets('read-only Qobuz playlist hides edit controls', (tester) async {
+      final server = _Server(
+        qobuz: true,
+        detail: _detailJson(isReadOnly: true)..['source'] = 'qobuz',
+      );
+      addTearDown(server.client.close);
+      await _pump(tester, server, home: _detailScreen());
+      expect(
+        find.bySemanticsLabel('Synced from Qobuz (read-only)'),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('Move T-b up'), findsNothing);
+      expect(find.bySemanticsLabel('Remove T-b from playlist'), findsNothing);
+      expect(find.bySemanticsLabel('Edit playlist'), findsNothing);
+      expect(find.text('Recommended Songs'), findsNothing);
+    });
+
+    testWidgets(
+      'Recommended Songs: scope pill defaults by source and Refresh excludes shown ids',
+      (tester) async {
+        final server = _Server();
+        server.suggested = [
+          _track('s1', 'Suggest One'),
+          _track('s2', 'Suggest Two'),
+        ];
+        addTearDown(server.client.close);
+        await _pump(tester, server, home: _detailScreen());
+
+        expect(find.text('Suggest One'), findsOneWidget);
+        final first = server.requests.firstWhere(
+          (r) => r.$2.contains('/suggestions'),
+        );
+        // Local playlist → default scope is `local` (web mirrors this).
+        expect(
+          first.$2,
+          '/api/v1/playlists/pl-1/suggestions?limit=20&scope=local',
+        );
+        expect(server.suggested.length, 2);
+
+        await tester.tap(find.bySemanticsLabel('Refresh recommended songs'));
+        await tester.pumpAndSettle();
+        final last = server.requests.lastWhere(
+          (r) => r.$2.contains('/suggestions'),
+        );
+        // Refresh excludes the ids just shown (comma-joined, capped at 60).
+        expect(
+          last.$2,
+          '/api/v1/playlists/pl-1/suggestions?limit=20&scope=local&exclude=s1%2Cs2',
+        );
+      },
+    );
+  });
+
+  group('AddToPlaylistDialog', () {
+    testWidgets('adding to an existing playlist shows the web toast', (
+      tester,
+    ) async {
+      final server = _Server(
+        playlists: [_summaryJson('p1', name: 'Road Trip')],
+      );
+      addTearDown(server.client.close);
+      await _pump(
+        tester,
+        server,
+        home: Builder(
+          builder: (context) => Center(
+            child: TacetButton.primary(
+              label: 'Open',
+              onPressed: () => showAddToPlaylistDialog(
+                context,
+                tracks: [
+                  PlaylistTrackInput.fromTrack(
+                    Track.fromJson(_track('a', 'Blue in Green')),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add 1 track to playlist'), findsOneWidget);
+      expect(find.text('New playlist name…'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Sync to Qobuz'),
+        findsNothing,
+        reason: 'Qobux not connected',
+      );
+
+      await tester.tap(find.text('Road Trip'));
+      await tester.pumpAndSettle();
+
+      final add = server.requests.firstWhere(
+        (r) => r.$2 == '/api/v1/playlists/p1/tracks',
+      );
+      final body = jsonDecode(add.$3) as Map<String, dynamic>;
+      expect(body['allowDuplicates'], false);
+      expect(
+        ((body['tracks'] as List).single as Map<String, dynamic>)['trackId'],
+        'a',
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(
+          find.byType(PlaylistsScreen).evaluate().isEmpty
+              ? find.byType(MaterialApp)
+              : find.byType(PlaylistsScreen),
+        ),
+      );
+      final toasts = container.read(tacetToastProvider);
+      expect(toasts.single.title, 'Added to Playlist');
+      expect(toasts.single.detail, 'Road Trip');
+    });
+
+    testWidgets('creating a playlist with a track shows Saved to Playlist', (
+      tester,
+    ) async {
+      final server = _Server();
+      addTearDown(server.client.close);
+      await _pump(
+        tester,
+        server,
+        home: Builder(
+          builder: (context) => Center(
+            child: TacetButton.primary(
+              label: 'Open',
+              onPressed: () => showAddToPlaylistDialog(
+                context,
+                tracks: [
+                  PlaylistTrackInput.fromTrack(
+                    Track.fromJson(_track('a', 'Blue in Green')),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TacetTextField), 'Late Night');
+      await tester.pump();
+      await tester.ensureVisible(find.widgetWithText(TacetButton, 'Create'));
+      await tester.tap(
+        find.widgetWithText(TacetButton, 'Create'),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+
+      final create = server.requests.firstWhere(
+        (r) => r.$1 == 'POST' && r.$2 == '/api/v1/playlists',
+      );
+      expect(create.$2, '/api/v1/playlists');
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MaterialApp)),
+      );
+      expect(
+        container.read(tacetToastProvider).single.title,
+        'Saved to Playlist',
+      );
+      expect(
+        container.read(tacetToastProvider).single.detail,
+        '1 track · Late Night',
+      );
+    });
+  });
+
+  // Keep the analyzer happy about the unused import target used only for
+  // the route-builder type in the real app.
+  test('route helpers encode playlist ids', () {
+    expect(playlistPath('a/b'), '/playlists/a%2Fb');
+  });
+}

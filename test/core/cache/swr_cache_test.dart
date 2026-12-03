@@ -6,6 +6,38 @@ import 'package:tacet_mobile/core/cache/swr_cache.dart';
 import 'package:tacet_mobile/core/cache/swr_disk_store.dart';
 
 void main() {
+  test(
+    'put writes a fresh server copy that readers observe immediately',
+    () async {
+      var now = DateTime(2026, 1, 1, 12, 0, 0);
+      final cache = SwrCache(clock: () => now);
+      var calls = 0;
+      await cache.fetch<String>('/api/v1/playlists/p1', () async {
+        calls++;
+        return 'stale';
+      }, staleAfter: const Duration(minutes: 15));
+
+      // A mutation's response is written back (web's setQueryData)…
+      cache.put('/api/v1/playlists/p1', 'fresh');
+      // …and the next read sees it without a network fetch.
+      now = now.add(const Duration(minutes: 1));
+      final read = await cache.fetch<String>('/api/v1/playlists/p1', () async {
+        calls++;
+        return 'refetched';
+      }, staleAfter: const Duration(minutes: 15));
+      expect(read, 'fresh');
+      expect(calls, 1);
+      // The entry is stamped at put() time: it ages out like any other entry.
+      now = now.add(const Duration(minutes: 30));
+      final stale = await cache.fetch<String>('/api/v1/playlists/p1', () async {
+        calls++;
+        return 'refetched';
+      }, staleAfter: const Duration(minutes: 15));
+      expect(stale, 'fresh', reason: 'stale-while-revalidate returns the copy');
+      expect(calls, 2);
+    },
+  );
+
   test('fresh hit returns cached value without invoking fetcher', () async {
     var now = DateTime(2026, 1, 1, 12, 0, 0);
     final cache = SwrCache(clock: () => now);

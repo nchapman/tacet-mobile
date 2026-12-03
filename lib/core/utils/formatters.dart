@@ -1,4 +1,16 @@
 /// Formatting helpers mirroring `web/src/api/format.ts`.
+/// Human-readable total length for cards ("42 min", "1 hr 5 min", "2 hr"),
+/// matching `fmtTotalDuration`. Returns '' for zero/undefined durations.
+String formatTotalDuration(num seconds) {
+  final secs = seconds.floor();
+  if (secs <= 0) return '';
+  final mins = (secs / 60).round();
+  if (mins < 60) return '$mins min';
+  final h = mins ~/ 60;
+  final m = mins % 60;
+  return m > 0 ? '$h hr $m min' : '$h hr';
+}
+
 String formatDuration(num seconds) {
   if (seconds.isNaN || seconds.isInfinite || seconds < 0) return '0:00';
   final total = seconds.floor();
