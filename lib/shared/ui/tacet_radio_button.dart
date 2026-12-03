@@ -168,32 +168,41 @@ class TacetRadioIconButton extends ConsumerWidget {
       tacetSessionProvider.select((s) => s.startingRadioKey != null),
     );
 
-    return Tooltip(
-      message: tooltip ?? 'Start ${radioKindLabel(kind)}',
-      child: IconButton(
-        onPressed: anyBusy
-            ? null
-            : () => triggerRadioStation(
-                ref,
-                kind: kind,
-                id: seedId,
-                fallbackLabel: fallbackLabel,
-                options: options,
-              ),
-        icon: isBusy
-            ? SizedBox(
-                width: size,
-                height: size,
-                child: const CircularProgressIndicator(
-                  strokeWidth: 1.8,
-                  color: Colors.white,
+    final label = tooltip ?? 'Start ${radioKindLabel(kind)}';
+    // Explicit label so screen readers announce the action (web's
+    // aria-label) rather than an unlabeled icon button.
+    return Semantics(
+      container: true,
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        child: IconButton(
+          onPressed: anyBusy
+              ? null
+              : () => triggerRadioStation(
+                  ref,
+                  kind: kind,
+                  id: seedId,
+                  fallbackLabel: fallbackLabel,
+                  options: options,
                 ),
-              )
-            : Icon(
-                LucideIcons.radio,
-                size: size,
-                color: TacetColors.mutedForeground,
-              ),
+          icon: isBusy
+              ? SizedBox(
+                  width: size,
+                  height: size,
+                  child: const CircularProgressIndicator(
+                    strokeWidth: 1.8,
+                    color: Colors.white,
+                  ),
+                )
+              : Icon(
+                  LucideIcons.radio,
+                  size: size,
+                  color: TacetColors.mutedForeground,
+                ),
+        ),
       ),
     );
   }

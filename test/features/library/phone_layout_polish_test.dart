@@ -94,6 +94,17 @@ void main() {
       expect(find.text('3:33'), findsOneWidget);
     });
 
+    testWidgets('search track row exposes an inline Song Radio trigger', (
+      tester,
+    ) async {
+      await _setViewport(tester, 360);
+      await _pump(tester, SearchTrackRow(track: _track()));
+      expect(
+        find.bySemanticsLabel('Start Song Radio from Blue in Green'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('album hero hides the record label on phones', (tester) async {
       await _setViewport(tester, 360);
       await _pump(tester, _header());

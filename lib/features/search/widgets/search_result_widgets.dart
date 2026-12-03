@@ -46,6 +46,18 @@ class SearchTrackRow extends ConsumerWidget {
                 color: TacetColors.subtleForeground,
               ),
             ),
+          // Inline song-radio trigger, matching web's TrackResultRow
+          // (`RadioIconButton kind="track"`), which also surfaces the action
+          // instead of burying it in the overflow menu.
+          const SizedBox(width: 6),
+          TacetRadioIconButton(
+            kind: RadioSeedKind.track,
+            seedId: track.id,
+            fallbackLabel: track.title,
+            size: 18,
+            tooltip: 'Start Song Radio from ${track.title}',
+          ),
+          const SizedBox(width: 2),
           TrackOverflowMenu(
             track: track,
             onPlay: playTrack,
