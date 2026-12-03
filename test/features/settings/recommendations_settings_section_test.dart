@@ -1,8 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tacet_mobile/core/api/models.dart';
+import 'package:tacet_mobile/core/api/tacet_client.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
 import 'package:tacet_mobile/core/theme/tacet_theme.dart';
@@ -80,6 +85,7 @@ Future<void> _pumpSection(
   required RecommendStatus? status,
   bool debugMode = false,
   _SessionWithRecommend? notifier,
+  TacetClient? client,
 }) async {
   SharedPreferences.setMockInitialValues({
     if (debugMode) 'tacet.debugMode': true,
@@ -91,6 +97,7 @@ Future<void> _pumpSection(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
         tacetSessionProvider.overrideWith(() => session),
+        if (client != null) tacetClientProvider.overrideWithValue(client),
       ],
       child: TacetMixScope(
         child: MaterialApp(
@@ -213,6 +220,64 @@ void main() {
       SimilarMode.qobuz,
     ]);
     expect(SimilarMode.tryFromJson('sonic'), isNull);
+  });
+
+  testWidgets('fetches the status on mount when the session has none', (
+    tester,
+  ) async {
+    // Web's useRecommendationsStatus: GET /recommendations/status once
+    // (staleTime: ∞); live updates then arrive via SSE into the session.
+    final requests = <String>[];
+    final client = TacetClient(
+      baseUrl: 'http://127.0.0.1:4320',
+      httpClient: MockClient((req) async {
+        requests.add('${req.method} ${req.url.path}');
+        return http.Response(
+          jsonEncode({
+            'enabled': true,
+            'variant': 'mini',
+            'approxSizeMb': 527,
+            'bundleReady': true,
+            'loaded': true,
+            'loading': false,
+            'downloading': false,
+            'hasVibe': true,
+            'hasAcarec': true,
+            'modelVersion': 'tacet-rec 0.8.4-mini',
+            'tasteProfile': {
+              'itemCount': 321,
+              'clusters': [
+                {
+                  'weight': 0.2,
+                  'itemCount': 40,
+                  'topGenres': ['Jazz'],
+                },
+                {
+                  'weight': 0.5,
+                  'itemCount': 101,
+                  'topGenres': ['Soul', 'Funk'],
+                },
+              ],
+            },
+          }),
+          200,
+        );
+      }),
+    );
+    addTearDown(client.close);
+
+    await _pumpSection(tester, status: null, client: client);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    expect(requests, contains('GET /api/v1/recommendations/status'));
+    // The fetched status drives the card like web's recQuery.data.
+    expect(find.text(formatRecommendSummarySubtitle(_kLoaded)), findsOneWidget);
+    expect(
+      tester.widget<RemixSwitch>(find.byType(RemixSwitch)).selected,
+      isTrue,
+    );
   });
 
   testWidgets(

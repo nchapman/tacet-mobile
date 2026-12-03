@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/state/debug_mode.dart';
+import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
@@ -103,6 +104,17 @@ List<TasteInterest> buildTasteInterests(TasteProfileSummary? profile) {
 /// toggle lives in the card header, the model-size selector is a Developer
 /// Mode diagnostic directly under the header, and the taste profile is the
 /// card body (falling back to the value proposition when no profile exists).
+/// Web's `useRecommendationsStatus`: `GET /recommendations/status` once
+/// (`staleTime: ∞`); live updates arrive via SSE into the session. The
+/// session snapshot normally already carries the status, so the card only
+/// consults this while the session has none.
+final _recommendStatusFetchProvider =
+    FutureProvider.autoDispose<RecommendStatus?>((ref) async {
+      final client = ref.watch(tacetClientProvider);
+      if (client == null) return null;
+      return client.getRecommendStatus();
+    });
+
 class RecommendationsSettingsSection extends ConsumerStatefulWidget {
   const RecommendationsSettingsSection({super.key});
 
@@ -152,9 +164,15 @@ class _RecommendationsSettingsSectionState
 
   @override
   Widget build(BuildContext context) {
-    final rec = ref.watch(
+    final sessionRec = ref.watch(
       tacetSessionProvider.select((s) => s.recommendStatus),
     );
+    final statusFetch = sessionRec == null
+        ? ref.watch(_recommendStatusFetchProvider)
+        : null;
+    final rec = sessionRec ?? statusFetch?.value;
+    // Web: `disabled={recBusy || recQuery.isLoading}`.
+    final loadingStatus = rec == null && (statusFetch?.isLoading ?? false);
     final debugMode = ref.watch(debugModeProvider);
 
     final stages = <ActivityStage>[];
@@ -240,8 +258,8 @@ class _RecommendationsSettingsSectionState
               const SizedBox(width: 12),
               TacetSwitch(
                 value: rec?.enabled ?? false,
-                onChanged: _recBusy
-                    ? (_) {}
+                onChanged: _recBusy || loadingStatus
+                    ? null
                     : (v) => _updateRec(enabled: v, variant: rec?.variant),
                 semanticLabel: 'Recommendations',
               ),

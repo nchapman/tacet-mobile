@@ -100,7 +100,7 @@ RecommendStatus {
 - Debug-only model-size selector sits directly under the header.
 - Value-prop line shown as fallback when off / loading / no matches.
 
-**Mobile status: [x] done** — `recommendations_settings_section.dart` rewritten to match web: toggle in header, Developer-Mode-only model-size selector directly under the header (wraps on narrow phones; switching size never flips the toggle on), taste profile as weighted-interest rows (sorted by weight, normalized %, deduped genres, "Mixed styles"), value-prop fallback, Retry on model error, MB/file download progress. Pure helpers `formatRecommendSummarySubtitle` / `buildTasteInterests` are exported and unit-tested; widget tests in `recommendations_settings_section_test.dart`.
+**Mobile status: [x] done** — `recommendations_settings_section.dart` rewritten to match web: toggle in header, Developer-Mode-only model-size selector directly under the header (wraps on narrow phones; switching size never flips the toggle on), taste profile as weighted-interest rows (sorted by weight, normalized %, deduped genres, "Mixed styles"), value-prop fallback, Retry on model error, MB/file download progress. The card also ports web's `useRecommendationsStatus`: when the session snapshot carries no status it fetches `GET /recommendations/status` itself, and the toggle is disabled while that is in flight (`disabled={recBusy || recQuery.isLoading}`). Pure helpers `formatRecommendSummarySubtitle` / `buildTasteInterests` are exported and unit-tested; widget tests in `recommendations_settings_section_test.dart`.
 
 ### 2.4 Cross-surface normalization (`282861c`)
 - One shared scoring path (`score_local_index`) for Similar shelves, Discover rerank, Radio rescore, and playlist suggestions; real artist MBID passed in fallback.
@@ -115,7 +115,7 @@ UnifiedTracksResponse  { items: UnifiedTrackItem[],    signals?, availableModes?
 ```
 `availableModes` drives the Developer-mode `SimilarModeSelect` (hidden unless debug mode and >1 mode).
 
-**Mobile status: [x] done** — `SimilarModeSelect` is driven by server `availableModes` (hidden when ≤1 mode) with Personalized / Smart / Qobuz labels; album screen's provider surfaces `availableModes`.
+**Mobile status: [x] done** — `SimilarModeSelect` is driven by server `availableModes` (hidden when ≤1 mode, falling back to `["smart"]` like web) with Personalized / Smart / Qobuz labels, shown only in Developer Mode. Album, Artist and the queue's Suggested tab share web's `useSimilarQuery` model: `defaultSimilarModeProvider` ports `useDefaultSimilarMode` (`loaded && clusters > 0 ? personalized : smart`, else `personalized` before any status), the selection is a Developer-Mode-only override (scoped to the track in the queue tab), a remembered server clamp, or the default; requests run under the selection and `availableModes` clamps the effective mode (`clampSimilarMode`). The artist page runs its Suggested Artists query separately from the detail query (keyed by mode, Qobuz-id gated like `readyForUnifiedSimilar`, inline Qobuz similar artists only as the blended-mode warm-up fallback); the queue's Suggested tab queries `limit: 20` and falls back to a Radio *preview* (`limit: 25`) only in blended modes, with web's loading/empty copy. Tests: `default_similar_mode_test.dart`, `similar_mode_select_test.dart`, `artist_detail_screen_test.dart`, `queue_related_tab_test.dart`.
 
 ---
 

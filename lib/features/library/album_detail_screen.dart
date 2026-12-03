@@ -10,6 +10,7 @@ import '../../core/cache/swr_cache.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/router/app_router.dart';
 import '../../core/state/debug_mode.dart';
+import '../../core/state/default_similar_mode.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
@@ -180,7 +181,15 @@ class AlbumDetailScreen extends ConsumerStatefulWidget {
 class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
   bool _togglingLibrary = false;
   bool _savingPrimary = false;
-  SimilarMode _similarMode = SimilarMode.personalized;
+
+  /// Developer-mode override (web's `userSelection`); null → default mode.
+  /// Only honored while Developer Mode is on (web's `hasUserOverride`).
+  SimilarMode? _similarModeOverride;
+
+  /// Server clamp remembered against the default it was derived from (web's
+  /// `clampedSelection`), so the selection survives rebuilds without
+  /// oscillating between the requested and the advertised mode.
+  ({SimilarMode base, SimilarMode mode})? _similarModeClamp;
 
   Future<void> _makePrimary(Album album) async {
     final client = ref.read(tacetClientProvider);
@@ -356,10 +365,26 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                         final isRemote =
                             album.sourceType == 'remote' ||
                             album.source == 'qobuz';
+                        // Web's useSimilarQuery: the selection is the user
+                        // override (Developer Mode only), else a remembered
+                        // clamp, else the default mode; the request runs under
+                        // the selection and the server-reported modes clamp
+                        // what is shown/used.
+                        final debugMode = ref.watch(debugModeProvider);
+                        final defaultMode = ref.watch(
+                          defaultSimilarModeProvider,
+                        );
+                        final hasOverride =
+                            debugMode && _similarModeOverride != null;
+                        final selectedMode = hasOverride
+                            ? _similarModeOverride!
+                            : _similarModeClamp?.base == defaultMode
+                            ? _similarModeClamp!.mode
+                            : defaultMode;
                         final similarAsync = ref.watch(
                           _similarAlbumsProvider((
                             albumId: widget.albumId,
-                            mode: _similarMode,
+                            mode: selectedMode,
                           )),
                         );
                         final displayedSimilar =
@@ -371,9 +396,30 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                         final availableSimilarModes =
                             similarAsync.value?.availableModes ??
                             const <SimilarMode>[];
+                        final similarMode = clampSimilarMode(
+                          selectedMode,
+                          availableSimilarModes,
+                        );
+                        if (similarMode != selectedMode) {
+                          // Web's useEffect: rewrite an override to the
+                          // clamped mode, or remember the clamp for this default.
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (!mounted) return;
+                            setState(() {
+                              if (hasOverride) {
+                                _similarModeOverride = similarMode;
+                              } else {
+                                _similarModeClamp = (
+                                  base: defaultMode,
+                                  mode: similarMode,
+                                );
+                              }
+                            });
+                          });
+                        }
                         final showSimilarSection =
                             displayedSimilar.isNotEmpty ||
-                            _similarMode != SimilarMode.personalized;
+                            similarMode != defaultMode;
 
                         // Flatten multi-disc headers + track indices into a
                         // lightweight entry list so SliverList.builder only
@@ -477,13 +523,15 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                                             keySuffix: 'suggested',
                                           ),
                                         ),
-                                      if (ref.watch(debugModeProvider) &&
+                                      if (debugMode &&
                                           availableSimilarModes.length > 1)
                                         SimilarModeSelect(
-                                          value: _similarMode,
+                                          value: similarMode,
                                           availableModes: availableSimilarModes,
-                                          onChanged: (m) =>
-                                              setState(() => _similarMode = m),
+                                          onChanged: (m) => setState(() {
+                                            _similarModeOverride = m;
+                                            _similarModeClamp = null;
+                                          }),
                                         ),
                                     ],
                                   ),

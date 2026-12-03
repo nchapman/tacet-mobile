@@ -5,44 +5,80 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
+import '../../core/state/debug_mode.dart';
+import '../../core/state/default_similar_mode.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
 
-final _queueRelatedTracksProvider = FutureProvider.autoDispose
-    .family<List<Track>, String>((ref, trackId) async {
-      final client = ref.watch(tacetClientProvider);
-      if (client == null || trackId.isEmpty) return const [];
+typedef _QueueRelatedQuery = ({String trackId, SimilarMode mode});
+typedef _QueueRelated = ({
+  List<Track> tracks,
+  List<SimilarMode> availableModes,
+});
 
-      Object? firstError;
-      try {
-        final res = await client.getUnifiedSimilarTracks(trackId, limit: 20);
-        final similar = res.items.map((i) => i.track).toList(growable: false);
-        if (similar.isNotEmpty) return similar;
-      } catch (err) {
-        firstError = err;
+/// Web's `QueueRelatedTab`: unified similar tracks under the selected mode
+/// (`RELATED_LIMIT = 20`), falling back to a Radio *preview* (`limit: 25`)
+/// only in the blended modes (personalized / smart) when that comes back
+/// empty — e.g. a cold track with no signals.
+final _queueRelatedProvider = FutureProvider.autoDispose
+    .family<_QueueRelated, _QueueRelatedQuery>((ref, query) async {
+      final client = ref.watch(tacetClientProvider);
+      final trackId = query.trackId;
+      if (client == null || trackId.isEmpty) {
+        return (tracks: const <Track>[], availableModes: const <SimilarMode>[]);
       }
 
-      // Fallback to Radio preview only for cold tracks without similarity neighbors.
+      var availableModes = const <SimilarMode>[];
+      List<Track> keep(Iterable<Track> tracks) => tracks
+          .where((t) => t.id.isNotEmpty && t.id != trackId)
+          .take(20)
+          .toList(growable: false);
+
+      final isBlendedMode =
+          query.mode == SimilarMode.personalized ||
+          query.mode == SimilarMode.smart;
+      Object? firstError;
+      try {
+        final res = await client.getUnifiedSimilarTracks(
+          trackId,
+          mode: query.mode,
+          limit: 20,
+        );
+        final similar = keep(res.items.map((i) => i.track));
+        // Web's needsFallback: only a blended mode that fetched nothing
+        // (or failed) consults the Radio preview.
+        if (similar.isNotEmpty || !isBlendedMode) {
+          return (tracks: similar, availableModes: res.availableModes);
+        }
+        if (res.availableModes.isNotEmpty) {
+          // Keep the server's modes for the selector even on the fallback.
+          availableModes = res.availableModes;
+        }
+      } catch (err) {
+        // Qobuz mode surfaces the similar failure itself.
+        if (!isBlendedMode) rethrow;
+        firstError = err;
+      }
       try {
         final radio = await client.previewRadio(
           kind: RadioSeedKind.track,
           id: trackId,
-          limit: 20,
+          limit: 25,
         );
-        return radio.tracks
-            .where((t) => t.id != trackId)
-            .toList(growable: false);
+        return (tracks: keep(radio.tracks), availableModes: availableModes);
       } catch (_) {
+        // Web keeps the (empty) list when the preview also fails; surface
+        // the original similar error if there was one.
         if (firstError != null) throw firstError;
-        return const [];
+        return (tracks: const <Track>[], availableModes: availableModes);
       }
     });
 
-/// "Similar" tab inside [QueuePanel], mirroring
-/// `web/src/components/QueueRelatedTab.tsx`.
+/// "Suggested" tab inside [QueuePanel], mirroring
+/// `web/src/components/player/QueueRelatedTab.tsx`.
 class QueueRelatedTab extends ConsumerStatefulWidget {
   const QueueRelatedTab({super.key, required this.currentTrackId});
 
@@ -53,6 +89,15 @@ class QueueRelatedTab extends ConsumerStatefulWidget {
 }
 
 class _QueueRelatedTabState extends ConsumerState<QueueRelatedTab> {
+  /// Developer-mode override scoped to the track it was made on (web's
+  /// `userSelection { seedKey, mode }`): the queue tab outlives tracks, so a
+  /// mode picked for one track must not stick to the next.
+  ({String trackId, SimilarMode mode})? _similarModeOverride;
+
+  /// Server clamp remembered against the track and the default it was
+  /// derived from (web's `clampedSelection`), so the selection survives
+  /// rebuilds without oscillating between the requested and advertised mode.
+  ({String trackId, SimilarMode base, SimilarMode mode})? _similarModeClamp;
   final Set<String> _recentlyAdded = <String>{};
   final Map<String, Timer> _timers = <String, Timer>{};
 
@@ -143,8 +188,47 @@ class _QueueRelatedTabState extends ConsumerState<QueueRelatedTab> {
       );
     }
 
-    final asyncTracks = ref.watch(_queueRelatedTracksProvider(trackId));
-    return asyncTracks.when(
+    // Web's useSimilarQuery: the selection is the user override (Developer
+    // Mode only), else a remembered clamp, else the default mode; the request
+    // runs under the selection and the server-reported modes clamp what is
+    // shown/used.
+    final debugMode = ref.watch(debugModeProvider);
+    final defaultMode = ref.watch(defaultSimilarModeProvider);
+    final hasOverride = debugMode && _similarModeOverride?.trackId == trackId;
+    final selectedMode = hasOverride
+        ? _similarModeOverride!.mode
+        : _similarModeClamp?.trackId == trackId &&
+              _similarModeClamp?.base == defaultMode
+        ? _similarModeClamp!.mode
+        : defaultMode;
+    final asyncRelated = ref.watch(
+      _queueRelatedProvider((trackId: trackId, mode: selectedMode)),
+    );
+    final availableModes =
+        asyncRelated.value?.availableModes ?? const <SimilarMode>[];
+    final similarMode = clampSimilarMode(selectedMode, availableModes);
+    if (similarMode != selectedMode) {
+      // Web's useEffect: rewrite an override to the clamped mode, or remember
+      // the clamp for this default.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          if (hasOverride) {
+            _similarModeOverride = (trackId: trackId, mode: similarMode);
+          } else {
+            _similarModeClamp = (
+              trackId: trackId,
+              base: defaultMode,
+              mode: similarMode,
+            );
+          }
+        });
+      });
+    }
+    // Web: `showModeSelect = debugMode && availableModes.length > 1` (the
+    // selector itself hides for a single advertised mode).
+    final showModeSelect = debugMode && availableModes.length > 1;
+    final Widget body = asyncRelated.when(
       loading: () => const Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -156,7 +240,7 @@ class _QueueRelatedTabState extends ConsumerState<QueueRelatedTab> {
             ),
             SizedBox(height: 12),
             Text(
-              'Finding similar tracks…',
+              'Finding suggested tracks…',
               style: TextStyle(
                 fontSize: 12.5,
                 color: TacetColors.mutedForeground,
@@ -169,7 +253,7 @@ class _QueueRelatedTabState extends ConsumerState<QueueRelatedTab> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            'Could not load similar tracks: $err',
+            'Could not load suggested tracks: $err',
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 12.5,
@@ -178,27 +262,36 @@ class _QueueRelatedTabState extends ConsumerState<QueueRelatedTab> {
           ),
         ),
       ),
-      data: (tracks) {
+      data: (related) {
+        final tracks = related.tracks;
         if (tracks.isEmpty) {
-          return const Center(
+          return Center(
             child: Padding(
-              padding: EdgeInsets.all(24),
+              padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    'No suggested tracks yet',
+                  const Icon(
+                    LucideIcons.radio,
+                    size: 32,
+                    color: Color(0x33FFFFFF),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'No suggested tracks found',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                       color: TacetColors.foreground,
                     ),
                   ),
-                  SizedBox(height: 6),
+                  const SizedBox(height: 6),
                   Text(
-                    'Connect Qobuz in Settings or enable Recommendations to discover similar tracks.',
+                    similarMode == SimilarMode.smart
+                        ? 'Connect Qobuz in Settings to discover similar tracks.'
+                        : 'No similar tracks found for this source.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 12.5,
                       color: TacetColors.mutedForeground,
                     ),
@@ -300,6 +393,27 @@ class _QueueRelatedTabState extends ConsumerState<QueueRelatedTab> {
           },
         );
       },
+    );
+
+    return Column(
+      children: [
+        if (showModeSelect)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 10, 2),
+              child: SimilarModeSelect(
+                value: similarMode,
+                availableModes: availableModes,
+                onChanged: (m) => setState(() {
+                  _similarModeOverride = (trackId: trackId, mode: m);
+                  _similarModeClamp = null;
+                }),
+              ),
+            ),
+          ),
+        Expanded(child: body),
+      ],
     );
   }
 }

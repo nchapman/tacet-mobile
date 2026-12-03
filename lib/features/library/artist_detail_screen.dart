@@ -10,6 +10,7 @@ import '../../core/cache/swr_cache.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/router/app_router.dart';
 import '../../core/state/debug_mode.dart';
+import '../../core/state/default_similar_mode.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
@@ -21,49 +22,46 @@ import '../../shared/widgets/ambient_backdrop.dart';
 import '../../shared/widgets/section_header.dart';
 import 'widgets/artist_detail_sections.dart';
 
+/// Web's `useSimilarQuery` for the Suggested Artists shelf: one query per
+/// mode, kept separate from the artist detail so switching modes (and the
+/// default mode changing when the model loads) never reloads the page.
 final _similarArtistsProvider = StreamProvider.autoDispose
     .family<
-      List<UnifiedArtistItem>,
+      UnifiedArtistsResponse,
       ({String name, int? qobuzId, SimilarMode mode})
     >((ref, query) {
       final client = ref.watch(tacetClientProvider);
-      if (client == null) return Stream.value(const []);
-      return swrLiveStream<List<UnifiedArtistItem>>((onRevalidated) async {
+      if (client == null) {
+        return Stream.value(const UnifiedArtistsResponse(items: []));
+      }
+      return swrLiveStream<UnifiedArtistsResponse>((onRevalidated) async {
         try {
-          final res = await client.getUnifiedSimilarArtists(
+          return await client.getUnifiedSimilarArtists(
             query.name,
             qobuzId: query.qobuzId,
             mode: query.mode,
             limit: 10,
-            onRevalidated: (fresh) => onRevalidated(fresh.items),
+            onRevalidated: onRevalidated,
           );
-          return res.items;
         } catch (_) {
-          return const [];
+          return const UnifiedArtistsResponse(items: []);
         }
       });
     });
 
 class _ArtistDetailData {
-  const _ArtistDetailData({
-    required this.libraryAlbums,
-    this.qobuzDetail,
-    this.similarArtists = const [],
-  });
+  const _ArtistDetailData({required this.libraryAlbums, this.qobuzDetail});
 
   final List<Album> libraryAlbums;
   final QobuzArtistDetail? qobuzDetail;
-  final List<UnifiedArtistItem> similarArtists;
 
   _ArtistDetailData copyWith({
     List<Album>? libraryAlbums,
     QobuzArtistDetail? qobuzDetail,
-    List<UnifiedArtistItem>? similarArtists,
   }) {
     return _ArtistDetailData(
       libraryAlbums: libraryAlbums ?? this.libraryAlbums,
       qobuzDetail: qobuzDetail ?? this.qobuzDetail,
-      similarArtists: similarArtists ?? this.similarArtists,
     );
   }
 }
@@ -85,7 +83,6 @@ final _artistDetailProvider = StreamProvider.autoDispose
       var current = const _ArtistDetailData(libraryAlbums: []);
       List<Album>? pendingLibrary;
       QobuzArtistDetail? pendingQobuz;
-      List<UnifiedArtistItem>? pendingSimilar;
 
       void emitLive(_ArtistDetailData next) {
         current = next;
@@ -124,29 +121,12 @@ final _artistDetailProvider = StreamProvider.autoDispose
             )
             .then<QobuzArtistDetail?>((v) => v)
             .catchError((_) => null),
-        client
-            .getUnifiedSimilarArtists(
-              query.name,
-              qobuzId: query.qobuzId,
-              limit: 10,
-              onRevalidated: (fresh) {
-                if (!initialEmitted) {
-                  pendingSimilar = fresh.items;
-                } else {
-                  emitLive(current.copyWith(similarArtists: fresh.items));
-                }
-              },
-            )
-            .then((r) => r.items)
-            .catchError((_) => const <UnifiedArtistItem>[]),
       ]).then(
         (results) {
           if (controller.isClosed) return;
           current = _ArtistDetailData(
             libraryAlbums: pendingLibrary ?? results[0] as List<Album>,
             qobuzDetail: pendingQobuz ?? results[1] as QobuzArtistDetail?,
-            similarArtists:
-                pendingSimilar ?? results[2] as List<UnifiedArtistItem>,
           );
           initialEmitted = true;
           controller.add(current);
@@ -178,7 +158,14 @@ class ArtistDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
-  SimilarMode _similarMode = SimilarMode.personalized;
+  /// Developer-mode override (web's `userSelection`); null → default mode.
+  /// Only honored while Developer Mode is on (web's `hasUserOverride`).
+  SimilarMode? _similarModeOverride;
+
+  /// Server clamp remembered against the default it was derived from (web's
+  /// `clampedSelection`), so the selection survives rebuilds without
+  /// oscillating between the requested and the advertised mode.
+  ({SimilarMode base, SimilarMode mode})? _similarModeClamp;
 
   @override
   Widget build(BuildContext context) {
@@ -268,25 +255,85 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                           // Resolve the Suggested Artists once, up front, so the
                           // section header can seed "Artist Radio from Suggested
                           // Artists" from the same list the grid renders.
-                          final modeAsync =
-                              _similarMode == SimilarMode.personalized
-                              ? null
-                              : ref.watch(
+                          // Web's useSimilarQuery: the selection is the user
+                          // override (Developer Mode only), else a remembered
+                          // clamp, else the default mode; the request runs
+                          // under the selection and the server-reported modes
+                          // clamp what is shown/used.
+                          final debugMode = ref.watch(debugModeProvider);
+                          final defaultMode = ref.watch(
+                            defaultSimilarModeProvider,
+                          );
+                          final hasOverride =
+                              debugMode && _similarModeOverride != null;
+                          final selectedMode = hasOverride
+                              ? _similarModeOverride!
+                              : _similarModeClamp?.base == defaultMode
+                              ? _similarModeClamp!.mode
+                              : defaultMode;
+                          // Web's readyForUnifiedSimilar: with Qobuz connected,
+                          // wait for the artist id (or the remote lookup to
+                          // finish) before the unified query.
+                          final qobuzConnected = ref.watch(
+                            tacetSessionProvider.select(
+                              (s) => s.qobuzStatus?.authenticated ?? false,
+                            ),
+                          );
+                          final similarArtistId =
+                              widget.qobuzArtistId ?? qobuz?.artist.id;
+                          final readyForUnifiedSimilar =
+                              !qobuzConnected ||
+                              widget.qobuzArtistId != null ||
+                              asyncData.hasValue;
+                          final modeAsync = readyForUnifiedSimilar
+                              ? ref.watch(
                                   _similarArtistsProvider((
                                     name: widget.artistName,
-                                    qobuzId: widget.qobuzArtistId,
-                                    mode: _similarMode,
+                                    qobuzId: similarArtistId,
+                                    mode: selectedMode,
                                   )),
-                                );
+                                )
+                              : null;
+                          final availableSimilarModes =
+                              modeAsync?.value?.availableModes ??
+                              const <SimilarMode>[];
+                          final similarMode = clampSimilarMode(
+                            selectedMode,
+                            availableSimilarModes,
+                          );
+                          if (similarMode != selectedMode) {
+                            // Web's useEffect: rewrite an override to the
+                            // clamped mode, or remember the clamp for this default.
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (!mounted) return;
+                              setState(() {
+                                if (hasOverride) {
+                                  _similarModeOverride = similarMode;
+                                } else {
+                                  _similarModeClamp = (
+                                    base: defaultMode,
+                                    mode: similarMode,
+                                  );
+                                }
+                              });
+                            });
+                          }
+                          final isBlendedMode =
+                              similarMode == SimilarMode.personalized ||
+                              similarMode == SimilarMode.smart;
                           final qobuzSimilar =
                               qobuz?.similarArtists ?? const <QobuzArtist>[];
-                          final suggestedArtists =
-                              _similarMode != SimilarMode.personalized
-                              ? (modeAsync?.value ??
-                                    const <UnifiedArtistItem>[])
-                              : data.similarArtists.isNotEmpty
-                              ? data.similarArtists
-                              : qobuzSimilar
+                          final unified =
+                              modeAsync?.value?.items ??
+                              const <UnifiedArtistItem>[];
+                          final loadingSimilar = modeAsync?.isLoading ?? false;
+                          // Web: unified results win; while they warm up in a
+                          // blended mode the inline Qobuz similar artists show.
+                          final suggestedArtists = unified.isNotEmpty
+                              ? unified
+                              : isBlendedMode
+                              ? qobuzSimilar
+                                    .where((a) => a.id != similarArtistId)
                                     .map(
                                       (a) => UnifiedArtistItem(
                                         name: a.name,
@@ -298,7 +345,14 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                         score: 0,
                                       ),
                                     )
-                                    .toList(growable: false);
+                                    .toList(growable: false)
+                              : const <UnifiedArtistItem>[];
+                          // Web hides the shelf when a blended mode has nothing
+                          // to show and is not loading; Qobuz mode always shows.
+                          final showSimilarArtists =
+                              suggestedArtists.isNotEmpty ||
+                              loadingSimilar ||
+                              !isBlendedMode;
 
                           final totalLibraryTracks = data.libraryAlbums.fold(
                             0,
@@ -509,10 +563,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                     },
                                   ),
                                 ],
-                                if (data.similarArtists.isNotEmpty ||
-                                    (qobuz != null &&
-                                        qobuz.similarArtists.isNotEmpty) ||
-                                    _similarMode != SimilarMode.personalized)
+                                if (showSimilarArtists)
                                   SliverToBoxAdapter(
                                     child: Column(
                                       crossAxisAlignment:
@@ -551,11 +602,18 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                                     keySuffix: 'suggested',
                                                   ),
                                                 ),
-                                              if (ref.watch(debugModeProvider))
+                                              if (debugMode &&
+                                                  availableSimilarModes.length >
+                                                      1)
                                                 SimilarModeSelect(
-                                                  value: _similarMode,
+                                                  value: similarMode,
+                                                  availableModes:
+                                                      availableSimilarModes,
                                                   onChanged: (m) => setState(
-                                                    () => _similarMode = m,
+                                                    () {
+                                                      _similarModeOverride = m;
+                                                      _similarModeClamp = null;
+                                                    },
                                                   ),
                                                 ),
                                             ],
@@ -588,7 +646,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                                   vertical: 16,
                                                 ),
                                                 child: Text(
-                                                  'No similar artists for this source.',
+                                                  'No suggested artists found for this source.',
                                                   style: TextStyle(
                                                     fontSize: 13,
                                                     color: TacetColors
