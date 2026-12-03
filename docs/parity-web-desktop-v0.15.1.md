@@ -151,7 +151,7 @@ Server-side robustness; mostly transparent to clients, but with two client-visib
 - Qobuz matching: bracketed edition suffixes and ensemble variants normalized when matching local albums to Qobuz; unified album/artist matcher with shared cached IDs (`cf22d01`, `006fb4f`, `39b0689`).
 - `Track.isrc` added to `PlaylistTrackInput` (and tracks); ISRC fallback in Qobuz resolution.
 
-**Mobile status: [~]** `Album.addedAt` exists; Recently Added ordering will just improve server-side.
+**Mobile status: [x] done (server-side)** — `Album.addedAt` exists and Recently Added is ordered by the server, so the scan-time change needs no client work. `Track.isrc` is parsed and `PlaylistTrackInput.fromTrack` carries it (§1). Matcher normalization is server-only.
 
 ---
 
@@ -161,7 +161,7 @@ Server-side robustness; mostly transparent to clients, but with two client-visib
 - Sonic / Library Intelligence controls removed.
 - `SimilarModeSelect` options: Personalized / Smart / Qobuz (no Sonic).
 
-**Mobile status: [ ]** needs sonic removal + taste-profile body. — **Done**, see §2.1/§2.3.
+**Mobile status: [x] done** — Sonic removal (`821a42a`, §2.1), Recommendations card rewrite (§2.3), and `SimilarModeSelect` options (§2.5) are all in place.
 
 ---
 
@@ -169,11 +169,11 @@ Server-side robustness; mostly transparent to clients, but with two client-visib
 
 | Change | Mobile relevance |
 |---|---|
-| Circular icon-only secondary actions (Play Next → Add to Queue → Radio → Library) with Play as the only pill; consistent order across heroes, cards, track rows (`ac2a87c`) | Worth mirroring in `TrackOverflowMenu`/album hero if not already |
-| Radix `Tip` tooltips + confirmation toasts for Play Next / Add to Queue / Added–Removed from Library (`3779504`, `c74731e`) | Mobile has `TacetToaster`; check parity of feedback |
-| Track-row library `+` becomes a removable emerald checkmark when saved; optimistic with spinner (`92dd996`) | Check `AlbumTrackRow` saved state |
-| Search: Start Radio on `TopResultCard` + `TrackResultRow`; action order Play → Play Next → Add to Queue → Radio (`60d659a`) | Check `SearchTrackRow`/`TopResultCard` |
-| Mobile web polish (`11ad22a`): hide per-track checkmarks on `<sm` when whole album is in library; hide duration on `<sm` in search rows; hide label in hero on `<sm` | **Directly applicable** — these are mobile-web decisions worth matching in the Flutter phone layout |
+| Circular icon-only secondary actions (Play Next → Add to Queue → Radio → Library) with Play as the only pill; consistent order across heroes, cards, track rows (`ac2a87c`) | Mobile keeps `TacetButton` pills in heroes (touch targets) and the overflow-menu order Play → Start Song Radio → Play Next → Append to Queue → Add to Playlist → Library; not ported. |
+| Radix `Tip` tooltips + confirmation toasts for Play Next / Add to Queue / Added–Removed from Library (`3779504`, `c74731e`) | **Open**: mobile's `TrackOverflowMenu`/album hero queue actions are silent (no confirmation toast). `TacetToaster` exists; wiring is small but out of the v0.15.1 scope above. |
+| Track-row library `+` becomes a removable emerald checkmark when saved; optimistic with spinner (`92dd996`) | **Open**: mobile track rows have no per-track saved indicator; library add is album-level via the hero. |
+| Search: Start Radio on `TopResultCard` + `TrackResultRow`; action order Play → Play Next → Add to Queue → Radio (`60d659a`) | **Done** for track rows: `SearchTrackRow` has an inline `TacetRadioIconButton` ("Start Song Radio from <title>"); `TopResultCard` has no radio yet. Other actions stay in the overflow menu on mobile. |
+| Mobile web polish (`11ad22a`): hide per-track checkmarks on `<sm` when whole album is in library; hide duration on `<sm` in search rows; hide label in hero on `<sm` | **Done** (`cc1d60f`): `TacetBreakpoints.isSmUp` (Tailwind `sm` = 640px) gates the search-row duration and the hero label; the credits footer shows the label independently of the release date. Per-track checkmarks are not rendered by the mobile `AlbumTrackRow`, so that rule needs no port. |
 | Queue icon standardized to `ListOrdered`; `ListMusic` reserved for playlists (`d4c1d49`) | Check `LucideIcons` usage in `QueueRelatedTab`/drawer |
 | Device picker: protocol badge + IP removed; model name in secondary line (`dd261bd`) | Check `ZonePickerSheet` rows |
 | Album art in desktop player bar navigates to album (`76a017f`) | Check `MobileMiniPlayer` tap behavior |
@@ -189,4 +189,4 @@ Server-side robustness; mostly transparent to clients, but with two client-visib
 3. ~~**Radio wording + Suggested radio**~~ — **done**. — §3
 4. ~~**External playback**~~ — **done** (client scope; see §4).
 5. ~~**Playlists**~~ — **done** (`14715cc`, `cbc661c`; see §1).
-6. **Mobile-web layout polish** from `11ad22a` where the Flutter phone layout differs. — §7
+6. ~~**Mobile-web layout polish**~~ — **done** (`cc1d60f`; see §7).
