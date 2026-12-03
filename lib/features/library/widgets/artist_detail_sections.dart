@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/models.dart';
+import '../../../core/layout/breakpoints.dart';
 import '../../../core/theme/tacet_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/ui/ui.dart';
@@ -34,14 +35,16 @@ class ArtistPopularTrackRow extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            formatDuration(track.durationSec),
-            style: TextStyle(
-              fontFamily: TacetTheme.monoFontFamily,
-              fontSize: 12,
-              color: TacetColors.subtleForeground,
+          // Hidden on phones, like web's `hidden sm:inline` duration.
+          if (TacetBreakpoints.isSmUp(context))
+            Text(
+              formatDuration(track.durationSec),
+              style: TextStyle(
+                fontFamily: TacetTheme.monoFontFamily,
+                fontSize: 12,
+                color: TacetColors.subtleForeground,
+              ),
             ),
-          ),
           TrackOverflowMenu(
             track: track,
             onPlay: onPlay,

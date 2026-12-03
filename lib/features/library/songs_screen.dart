@@ -263,12 +263,12 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
                         isTablet ? 36 : 104,
                       ),
                       sliver: SliverPrototypeExtentList.builder(
-                        prototypeItem: _SongTrackRow(
+                        prototypeItem: SongTrackRow(
                           track: _items.first,
                           isTablet: isTablet,
                         ),
                         itemCount: _items.length,
-                        itemBuilder: (context, index) => _SongTrackRow(
+                        itemBuilder: (context, index) => SongTrackRow(
                           track: _items[index],
                           isTablet: isTablet,
                         ),
@@ -300,8 +300,8 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
 
 /// Leaf row isolating current-track selection so track changes only rebuild
 /// the previous and next active rows rather than all of [SongsScreen].
-class _SongTrackRow extends ConsumerWidget {
-  const _SongTrackRow({required this.track, required this.isTablet});
+class SongTrackRow extends ConsumerWidget {
+  const SongTrackRow({super.key, required this.track, required this.isTablet});
 
   final Track track;
   final bool isTablet;
@@ -346,14 +346,16 @@ class _SongTrackRow extends ConsumerWidget {
             ),
             const SizedBox(width: 12),
           ],
-          Text(
-            formatDuration(track.durationSec),
-            style: TextStyle(
-              fontFamily: TacetTheme.monoFontFamily,
-              fontSize: 12,
-              color: TacetColors.subtleForeground,
+          // Web hides the duration below `md` (tablet) in SongsView.
+          if (isTablet)
+            Text(
+              formatDuration(track.durationSec),
+              style: TextStyle(
+                fontFamily: TacetTheme.monoFontFamily,
+                fontSize: 12,
+                color: TacetColors.subtleForeground,
+              ),
             ),
-          ),
           TrackOverflowMenu(
             track: track,
             onPlay: () => notifier.playSource(TracksQueueSource([track.id])),

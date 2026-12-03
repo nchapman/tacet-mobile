@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/models.dart';
+import '../../../core/layout/breakpoints.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/state/tacet_session.dart';
 import '../../../core/theme/tacet_theme.dart';
@@ -72,13 +73,15 @@ class AlbumTrackRow extends ConsumerWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            formatDuration(track.durationSec),
-            style: const TextStyle(
-              fontSize: 12.5,
-              color: TacetColors.subtleForeground,
+          // Hidden on phones, like web's `hidden sm:block` duration.
+          if (TacetBreakpoints.isSmUp(context))
+            Text(
+              formatDuration(track.durationSec),
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: TacetColors.subtleForeground,
+              ),
             ),
-          ),
           TrackOverflowMenu(
             track: track,
             playLabel: 'Play from here',

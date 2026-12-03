@@ -140,6 +140,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MobileBottomNav), findsOneWidget);
+    // Web's mobile nav: Home, Search, Albums, Playlists, Artists, Settings.
+    expect(find.text('Playlists'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
     expect(find.byType(MobileMiniPlayer), findsNothing);
     expect(find.byType(TacetSidebar), findsNothing);
     expect(find.byType(DesktopPlayerBar), findsNothing);

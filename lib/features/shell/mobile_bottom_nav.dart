@@ -20,6 +20,8 @@ class MobileBottomNav extends StatelessWidget {
     (AppSection.home, 'Home', LucideIcons.house),
     (AppSection.search, 'Search', LucideIcons.search),
     (AppSection.albums, 'Albums', LucideIcons.disc3),
+    // Web's mobile nav has six items with Playlists in this slot.
+    (AppSection.playlists, 'Playlists', LucideIcons.listMusic),
     (AppSection.artists, 'Artists', LucideIcons.users),
     (AppSection.settings, 'Settings', LucideIcons.settings),
   ];

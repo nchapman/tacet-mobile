@@ -5,8 +5,11 @@ import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
 import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
+import 'package:tacet_mobile/features/library/songs_screen.dart';
 import 'package:tacet_mobile/features/library/widgets/album_credits_sheet.dart';
 import 'package:tacet_mobile/features/library/widgets/album_detail_header.dart';
+import 'package:tacet_mobile/features/library/widgets/album_track_row.dart';
+import 'package:tacet_mobile/features/library/widgets/artist_detail_sections.dart';
 import 'package:tacet_mobile/features/search/widgets/search_result_widgets.dart';
 
 /// Phone-only layout polish ported from web `11ad22a`: below Tailwind `sm`
@@ -77,6 +80,68 @@ Widget _header() => SingleChildScrollView(
 
 void main() {
   group('web 11ad22a phone polish', () {
+    testWidgets('album track row hides the duration on phones', (tester) async {
+      await _setViewport(tester, 360);
+      await _pump(
+        tester,
+        AlbumTrackRow(
+          album: _album,
+          track: _track(),
+          trackIndex: 0,
+          isRemote: false,
+          onAddRemoteTrack: (_) async {},
+        ),
+      );
+      expect(find.text('Blue in Green'), findsOneWidget);
+      expect(find.text('3:33'), findsNothing);
+    });
+
+    testWidgets('album track row keeps the duration from sm up', (
+      tester,
+    ) async {
+      await _setViewport(tester, 700);
+      await _pump(
+        tester,
+        AlbumTrackRow(
+          album: _album,
+          track: _track(),
+          trackIndex: 0,
+          isRemote: false,
+          onAddRemoteTrack: (_) async {},
+        ),
+      );
+      expect(find.text('3:33'), findsOneWidget);
+    });
+
+    testWidgets('artist popular track row hides the duration on phones', (
+      tester,
+    ) async {
+      await _setViewport(tester, 360);
+      await _pump(
+        tester,
+        ArtistPopularTrackRow(track: _track(), onPlay: () {}),
+      );
+      expect(find.text('Blue in Green'), findsOneWidget);
+      expect(find.text('3:33'), findsNothing);
+      await _setViewport(tester, 700);
+      await _pump(
+        tester,
+        ArtistPopularTrackRow(track: _track(), onPlay: () {}),
+      );
+      expect(find.text('3:33'), findsOneWidget);
+    });
+
+    testWidgets('songs row hides the duration below tablet width', (
+      tester,
+    ) async {
+      await _setViewport(tester, 360);
+      await _pump(tester, SongTrackRow(track: _track(), isTablet: false));
+      expect(find.text('Blue in Green'), findsOneWidget);
+      expect(find.text('3:33'), findsNothing);
+      await _pump(tester, SongTrackRow(track: _track(), isTablet: true));
+      expect(find.text('3:33'), findsOneWidget);
+    });
+
     testWidgets('search track row hides the duration on phones', (
       tester,
     ) async {
