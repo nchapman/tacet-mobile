@@ -197,11 +197,11 @@ void main() {
     });
 
     test(
-      'parses unified similarity, sonic, enrichment, and recommend status',
+      'parses unified similarity, enrichment, and recommend status',
       () async {
         final mock = MockClient((req) async {
           if (req.url.path == '/api/v1/tracks/t1/similar') {
-            expect(req.url.queryParameters['mode'], 'sonic');
+            expect(req.url.queryParameters['mode'], 'smart');
             return http.Response(
               jsonEncode({
                 'items': [
@@ -220,8 +220,8 @@ void main() {
                     'sources': ['sonic'],
                   },
                 ],
-                'signals': ['sonic'],
-                'availableModes': ['personalized', 'smart', 'sonic'],
+                'signals': ['smart'],
+                'availableModes': ['personalized', 'smart', 'qobuz'],
               }),
               200,
             );
@@ -295,11 +295,15 @@ void main() {
         );
         final tracks = await client.getUnifiedSimilarTracks(
           't1',
-          mode: SimilarMode.sonic,
+          mode: SimilarMode.smart,
         );
         expect(tracks.items, hasLength(1));
         expect(tracks.items.first.track.title, 'So What');
-        expect(tracks.availableModes, contains(SimilarMode.sonic));
+        expect(tracks.availableModes, [
+          SimilarMode.personalized,
+          SimilarMode.smart,
+          SimilarMode.qobuz,
+        ]);
 
         final rec = await client.getRecommendStatus();
         expect(rec.loaded, isTrue);

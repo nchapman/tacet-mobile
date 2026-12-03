@@ -51,7 +51,6 @@ class TacetEventHandlers {
     this.onSettingsUpdated,
     this.onQobuzStatus,
     this.onLibraryUpdated,
-    this.onSonicStatus,
     this.onEnrichmentStatus,
     this.onRecommendStatus,
     this.onResync,
@@ -68,7 +67,6 @@ class TacetEventHandlers {
   final void Function(TacetSettings settings)? onSettingsUpdated;
   final void Function(QobuzStatus status)? onQobuzStatus;
   final void Function(LibraryStatus status)? onLibraryUpdated;
-  final void Function(SonicStatus status)? onSonicStatus;
   final void Function(EnrichmentStatus status)? onEnrichmentStatus;
   final void Function(RecommendStatus status)? onRecommendStatus;
   final void Function()? onResync;
@@ -731,20 +729,6 @@ class TacetClient {
   }
 
   // Library Intelligence & Recommendations
-  Future<SonicStatus> getSonicStatus() async {
-    final json = await requestJson('/api/v1/library/sonic');
-    return SonicStatus.fromJson(json);
-  }
-
-  Future<SonicStatus> runSonic({bool? enable}) async {
-    final json = await requestJson(
-      '/api/v1/library/sonic/run',
-      method: 'POST',
-      query: enable == null ? null : {'enable': enable ? 'true' : 'false'},
-    );
-    return SonicStatus.fromJson(json);
-  }
-
   Future<EnrichmentStatus> getEnrichmentStatus() async {
     final json = await requestJson('/api/v1/library/enrichment');
     return EnrichmentStatus.fromJson(json);
@@ -1037,8 +1021,6 @@ class TacetClient {
             handlers.onQobuzStatus?.call(QobuzStatus.fromJson(data));
           case 'library.updated':
             handlers.onLibraryUpdated?.call(LibraryStatus.fromJson(data));
-          case 'sonic.status':
-            handlers.onSonicStatus?.call(SonicStatus.fromJson(data));
           case 'enrichment.status':
             handlers.onEnrichmentStatus?.call(EnrichmentStatus.fromJson(data));
           case 'recommendations.status':

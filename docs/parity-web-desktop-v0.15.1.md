@@ -1,0 +1,183 @@
+# Web/Desktop parity: what changed since v0.12.1
+
+Reference: `../tacet` `2c0668e` (Release v0.12.1) → `1bc54fc` (Release v0.15.1), 2026‑11‑29 → 2026‑12‑02.
+Releases in that window: **v0.12.2, v0.12.3, v0.13.0, v0.14.0, v0.15.0, v0.15.1**.
+Scope of this doc: user-facing features and API/model changes that mobile does not yet have. Pure web/desktop UI polish (Tauri titlebar drag, Radix tooltips, Tailwind hover polish) is summarized at the end and mostly N/A for Flutter.
+
+Status legend: **[ ]** not started · **[~]** partially present in mobile · **N/A** web/desktop-only.
+
+---
+
+## 1. Playlists (new feature, v0.13.0) — biggest gap
+
+A full local + Qobuz-hybrid playlist system: REST API, SSE, SQLite store, web UI, and `tacet-rec`-powered suggestions.
+
+### 1.1 REST API (`src/api/handlers_playlists.rs`, `web/src/api/client.ts`)
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/api/v1/playlists` | `{ playlists: PlaylistSummary[], total }` |
+| `POST` | `/api/v1/playlists` | body `{ name, description?, trackIds?, tracks?: PlaylistTrackInput[], syncToQobuz? }` → `PlaylistDetail` |
+| `POST` | `/api/v1/playlists/sync` | Pull Qobuz playlists → `{ synced, playlists, total }` |
+| `GET` | `/api/v1/playlists/{id}` | `PlaylistDetail` |
+| `PATCH` | `/api/v1/playlists/{id}` | `{ name?, description?, syncToQobuz? }`; name/description + `syncToQobuz` are applied atomically |
+| `DELETE` | `/api/v1/playlists/{id}` | `{ removed, id }`; emits `playlists.updated { playlistId, deleted: true }` |
+| `POST` | `/api/v1/playlists/{id}/copy` | `{ name?, syncToQobuz? }` → `PlaylistDetail` ("Duplicate"; `syncToQobuz` publishes a new remote playlist with rollback on failure) |
+| `POST` | `/api/v1/playlists/{id}/tracks` | `{ trackIds?, tracks?, allowDuplicates? }` → `{ playlist, added, skipped, localOnly? }` |
+| `DELETE` | `/api/v1/playlists/{id}/tracks/{itemId}` | `PlaylistDetail` |
+| `POST` | `/api/v1/playlists/{id}/tracks/{itemId}/move` | `{ toPosition }` → `PlaylistDetail` |
+| `GET` | `/api/v1/playlists/{id}/suggestions?limit&scope=all\|local\|qobuz&exclude=` | `{ tracks: Track[], sourceCounts, signalsUsed }`; `exclude` lets "Refresh" return a fresh batch |
+
+Note: these routes are **not** in `src/api/openapi.yaml`; the source of truth is `handlers_playlists.rs` + `web/src/api/client.ts`.
+
+### 1.2 Models (`web/src/api/types.ts`)
+
+```ts
+PlaylistTrackInput { trackId, title?, artist?, album?, albumId?, durationSec?, artworkUrl?, isrc? }
+PlaylistSummary    { id, source, isReadOnly, name, description?, artworkUrl?, mosaicArtworkUrls[], trackCount, durationSec, createdAt, updatedAt, lastPlayedAt? }
+PlaylistItem       { id, position, trackId, addedAt, available, notSynced?, track: Track }
+PlaylistDetail     extends PlaylistSummary { items: PlaylistItem[] }
+PlaylistsUpdatedEvent { playlistId, deleted? }   // SSE "playlists.updated"
+```
+
+Semantics worth preserving on mobile:
+- `source`: `local` vs `qobuz` (read-only remote mirror) vs hybrid (local playlist linked via `qobuz_id`).
+- `isReadOnly` for Qobuz-imported playlists; `notSynced: true` marks local-only tracks kept on a synced playlist.
+- Hybrid sync preserves interleaved local-only positions and matched `local:...` track IDs; Qobuz logout / remote deletion demotes to local instead of wiping items.
+- Linking/unlinking requires a non-readonly playlist and a positive `qobuz_id`.
+
+### 1.3 UI (web)
+
+- **Playlists** route `/playlists` with a 4-album grid (`mosaicArtworkUrls`), matching Albums PageHeader; muted "New Playlist" button until hover.
+- **PlaylistView**: hero, reordering (move up/down arrows removed; drag + instant move/remove buttons), `Sync to Qobuz` pill toggle with confirm dialog, generic `Duplicate` modal, quiet `CloudOff` badge on `notSynced` rows, `Cloud` indicator on Qobuz tracks.
+- **Add to Playlist** context action on track rows (the `ListMusic` icon is reserved for playlists; `ListOrdered` is used for Queue everywhere).
+- **Recommended Songs** drawer: scope `All | Local | Qobuz` (smart default: Local for local playlists, Qobuz for Qobuz playlists), Refresh, stays mounted while refreshing to avoid page jump; softly demotes artists/albums already in the playlist; one track per artist.
+- Playback of a playlist uses the existing album/queue playback path (`start_index` etc.).
+- Automatic playlist naming was **removed**.
+
+**Mobile status: [ ]** no playlist feature at all (`grep -ri playlist lib` only hits Signal Path copy).
+
+---
+
+## 2. Recommendations: sonic analysis removed, `tacet-rec` 0.8.4 default-on
+
+### 2.1 Removal of Sonic (v0.15.0, `06c0039`)
+- Deleted `src/sonic/*`, `track_sonic*` tables (migration v7), the `/similar-sonic` endpoints, `GET /api/v1/library/sonic`, `POST /api/v1/library/sonic/run`, the `sonic.status` SSE event, the Settings card, and `SimilarMode.sonic`.
+- OpenAPI paths removed: `/api/v1/tracks/{id}/similar-sonic`, `/api/v1/albums/{id}/similar-sonic`, `/api/v1/artists/similar-sonic`.
+- `SimilarMode` is now `"personalized" | "smart" | "qobuz"`.
+- Without Qobuz and without a loaded model, Similar shelves return empty; Radio still builds from local metadata.
+
+**Mobile status: [x] done ** — removed `SimilarMode.sonic`, `SonicStatus`, `SnapshotEvent.sonic`, `onSonicStatus`/`sonic.status`, `runSonic`/`getSonicStatus`, and all Settings copy. `SimilarMode.tryFromJson('sonic')` returns null. Tests: `tacet_client_test.dart`, `recommendations_settings_section_test.dart`.
+
+### 2.2 Model defaults, bundles, and status
+- `tacet-rec` upgraded to **0.8.4** (decoupled entity-folding basis; `audio_features` API removed). Bundle dirs are `0.8.4-{mini,lite,full}`.
+- **Enabled by default** (`a13d678`); stored explicit opt-out (`"false"`/`"0"`) is honored.
+- Default **Mini** bundle (~527 MB) is baked into the Docker image; Lite (~1.0 GB) / Full (~3.2 GB) are opt-in under Developer/Debug mode via `PUT /api/v1/recommendations/config { enabled?, variant }`.
+- `GET /api/v1/recommendations/status` (also SSE `recommendations.status` and in the initial snapshot):
+
+```ts
+RecommendStatus {
+  enabled, variant: "mini"|"lite"|"full", approxSizeMb, bundleReady, loaded, loading,
+  downloading, hasVibe, hasAcarec, modelVersion?, downloadProgress?, lastError?,
+  tasteProfile?: { itemCount, clusters: { weight, itemCount, topGenres[] }[] }
+}
+```
+
+- Taste profile now rebuilds whenever `(catalog_generation, model_version)` changes (`refresh_taste_profile_if_stale`), so it tracks per-cluster counts/weights live.
+
+### 2.3 Settings → Recommendations UI (web)
+- Toggle moved into the card header; the **taste profile is the card body**, rendered as one row per discovered cluster (largest first): proportional weight bar, that cluster's genres, match count. Headline: "Your taste spans N styles · M matched items".
+- Debug-only model-size selector sits directly under the header.
+- Value-prop line shown as fallback when off / loading / no matches.
+
+**Mobile status: [x] done** — `recommendations_settings_section.dart` rewritten to match web: toggle in header, Developer-Mode-only model-size selector directly under the header (wraps on narrow phones; switching size never flips the toggle on), taste profile as weighted-interest rows (sorted by weight, normalized %, deduped genres, "Mixed styles"), value-prop fallback, Retry on model error, MB/file download progress. Pure helpers `formatRecommendSummarySubtitle` / `buildTasteInterests` are exported and unit-tested; widget tests in `recommendations_settings_section_test.dart`.
+
+### 2.4 Cross-surface normalization (`282861c`)
+- One shared scoring path (`score_local_index`) for Similar shelves, Discover rerank, Radio rescore, and playlist suggestions; real artist MBID passed in fallback.
+- Shared dedup/identity module (`recommend/dedup.rs`): one conservative `strip_edition_suffix` title normalizer (reissues merge; live/remix stay distinct — note: shelves no longer collapse `(Live)` variants; Radio now merges edition reissues), and shared `artist_spacing_key` that collapses ensemble credits (Trio/Quartet/Orchestra/…).
+- Suggested Albums exclude alternate editions and ensemble-credit variants of the seed album.
+
+### 2.5 Unified responses
+```ts
+UnifiedAlbumsResponse  { items: Album[],               signals?, availableModes?: SimilarMode[] }
+UnifiedArtistsResponse { items: UnifiedArtistItem[],   signals?, availableModes? }
+UnifiedTracksResponse  { items: UnifiedTrackItem[],    signals?, availableModes? }
+```
+`availableModes` drives the Developer-mode `SimilarModeSelect` (hidden unless debug mode and >1 mode).
+
+**Mobile status: [x] done** — `SimilarModeSelect` is driven by server `availableModes` (hidden when ≤1 mode) with Personalized / Smart / Qobuz labels; album screen's provider surfaces `availableModes`.
+
+---
+
+## 3. Radio
+
+- **"Similar" → "Suggested"** everywhere user-facing (Queue tab, Album page, Artist page); radio actions labeled by seed kind: **Song / Album / Artist Radio** (tooltips "Start Song Radio", aria-labels "Start Song Radio from X").
+- **Suggested Albums / Artists Radio** (`fab26f2`): `candidateAlbumIds` / `candidateArtistIds` optional on the radio request (mutually exclusive, capped at `MAX_SHELF_SEEDS`); a new shelf source gathers playable tracks from the displayed suggested albums or top/local tracks from suggested artists, reranks against the seed + taste profile, sequences ≤25 tracks. Compact icon-only radio buttons next to the Suggested headers.
+- Qobuz artist IDs resolved locally in shelf radio; API candidate lists capped.
+- Radio engine is `tacet-rec` + local metadata fallback + Qobuz `/radio/*` (→ `/dynamic/suggest` only when sparse); ListenBrains removed earlier, Sonic source removed now.
+- Per-artist repeat penalty and ensemble-normalized spacing keys for broader early variety.
+
+**Mobile status: [~]** mobile has `startRadio({kind, id, limit, scope})` and still says **"Start Track Radio"** (`now_playing_sheet.dart:318`, `player_bar.dart:316`, `track_overflow_menu.dart:74`). Missing: `candidateAlbumIds`/`candidateArtistIds`, "Song" wording, Suggested Albums/Artists radio buttons, and "Suggested" labels if not already used.
+
+---
+
+## 4. External (UPnP/OpenHome/LinkPlay) playback sync — v0.14.0
+
+Server-side robustness; mostly transparent to clients, but with two client-visible additions.
+
+- `ZoneSnapshot.currentTrack` now reflects **external playback** (Spotify Connect / AirPlay / Bluetooth / renderer-native queue) via `external_track`, with `currentItemId: ""`. Native-queue auto-advance on LinkPlay/WiiM is recognized so history stays on Tacet's Track.
+- External takeovers with empty `TrackURI` are detected; position resets on first takeover; `position_updated_at` re-anchors on `!Playing → Playing` and buffering→playing at 0:00.
+- Polling at 2 s during `TRANSITIONING` and for 8 s after a command; stale pre-seek positions (>3 s off) ignored for 2 s after seek.
+- **`GET /api/v1/zones/{zoneId}/external-art`**: proxies self-signed LAN HTTPS cover art (e.g. WiiM `lmp_cover_*.jpeg`), pinned to the renderer IP, per-zone cached, with size + magic-byte checks.
+- LinkPlay: targets the named `tacet` queue; `insert_queue_at` via `AppendTracksInQueueEx` so Play Next works natively; `native_queue_dirty` reloads Tacet's authoritative queue after a failed sync.
+- Fixed off-by-one in native radio tail sync (`remove_queue_range`) that restarted the current track.
+
+**Mobile status: [ ]** mobile has no `externalTrack`/`external-art` handling. Needs: parse `currentTrack` for external playback (already arrives in `currentTrack`, so Now Playing should mostly work), route external artwork through `external-art` when `artworkUrl` is a LAN HTTPS URL, and treat `currentItemId == ""` as "external" (hide queue-position highlighting, avoid queue actions).
+
+---
+
+## 5. Library / metadata
+
+- `added_at` for newly added files is now the **scan time**, not filesystem mtime, so copied/moved folders surface at the top of Recently Added (`864640e`).
+- Qobuz matching: bracketed edition suffixes and ensemble variants normalized when matching local albums to Qobuz; unified album/artist matcher with shared cached IDs (`cf22d01`, `006fb4f`, `39b0689`).
+- `Track.isrc` added to `PlaylistTrackInput` (and tracks); ISRC fallback in Qobuz resolution.
+
+**Mobile status: [~]** `Album.addedAt` exists; Recently Added ordering will just improve server-side.
+
+---
+
+## 6. Settings
+
+- Recommendations card rewritten (§2.3).
+- Sonic / Library Intelligence controls removed.
+- `SimilarModeSelect` options: Personalized / Smart / Qobuz (no Sonic).
+
+**Mobile status: [ ]** needs sonic removal + taste-profile body. — **Done**, see §2.1/§2.3.
+
+---
+
+## 7. Web/desktop UI polish (mostly N/A for Flutter)
+
+| Change | Mobile relevance |
+|---|---|
+| Circular icon-only secondary actions (Play Next → Add to Queue → Radio → Library) with Play as the only pill; consistent order across heroes, cards, track rows (`ac2a87c`) | Worth mirroring in `TrackOverflowMenu`/album hero if not already |
+| Radix `Tip` tooltips + confirmation toasts for Play Next / Add to Queue / Added–Removed from Library (`3779504`, `c74731e`) | Mobile has `TacetToaster`; check parity of feedback |
+| Track-row library `+` becomes a removable emerald checkmark when saved; optimistic with spinner (`92dd996`) | Check `AlbumTrackRow` saved state |
+| Search: Start Radio on `TopResultCard` + `TrackResultRow`; action order Play → Play Next → Add to Queue → Radio (`60d659a`) | Check `SearchTrackRow`/`TopResultCard` |
+| Mobile web polish (`11ad22a`): hide per-track checkmarks on `<sm` when whole album is in library; hide duration on `<sm` in search rows; hide label in hero on `<sm` | **Directly applicable** — these are mobile-web decisions worth matching in the Flutter phone layout |
+| Queue icon standardized to `ListOrdered`; `ListMusic` reserved for playlists (`d4c1d49`) | Check `LucideIcons` usage in `QueueRelatedTab`/drawer |
+| Device picker: protocol badge + IP removed; model name in secondary line (`dd261bd`) | Check `ZonePickerSheet` rows |
+| Album art in desktop player bar navigates to album (`76a017f`) | Check `MobileMiniPlayer` tap behavior |
+| Tauri titlebar drag/maximize, drag cursor (`75b4ad3`, `fcdd0fa`, `3440448`, `08d2f74`) | N/A |
+| Test coverage pushes (`5a1f430`, `0b10cef`, `1f96011`) | N/A |
+
+---
+
+## 8. Suggested mobile work order
+
+1. ~~**Remove Sonic** from mobile~~ — **done**.
+2. ~~**Recommendations Settings parity**~~ — **done**.
+3. **Radio wording + Suggested radio**: "Song Radio" labels, `candidateAlbumIds`/`candidateArtistIds` on `startRadio`, radio buttons on Suggested Albums/Artists shelves. — §3 *(in progress; "Suggested Albums/Artists" section titles already renamed)*
+4. **External playback**: `currentItemId == ""` handling, external-art proxy for LAN HTTPS artwork. — §4
+5. **Playlists**: models + client (§1.1–1.2), `playlists.updated` SSE, `PlaylistsScreen`, `PlaylistView` (reorder, sync toggle, duplicate, notSynced badges), Add-to-Playlist action, Recommended Songs drawer with scope + refresh. Largest item; suggest a dedicated phase. — §1
+6. **Mobile-web layout polish** from `11ad22a` where the Flutter phone layout differs. — §7

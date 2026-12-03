@@ -1081,7 +1081,6 @@ class SnapshotEvent {
     required this.qobuz,
     required this.library,
     this.serverTime,
-    this.sonic,
     this.enrichment,
     this.recommendations,
   });
@@ -1091,12 +1090,10 @@ class SnapshotEvent {
   final TacetSettings settings;
   final QobuzStatus qobuz;
   final LibraryStatus library;
-  final SonicStatus? sonic;
   final EnrichmentStatus? enrichment;
   final RecommendStatus? recommendations;
 
   factory SnapshotEvent.fromJson(Map<String, dynamic> json) {
-    final sonicMap = json['sonic'] as Map<String, dynamic>?;
     final enrichmentMap = json['enrichment'] as Map<String, dynamic>?;
     final recMap = json['recommendations'] as Map<String, dynamic>?;
     return SnapshotEvent(
@@ -1114,7 +1111,6 @@ class SnapshotEvent {
       library: LibraryStatus.fromJson(
         (json['library'] as Map<String, dynamic>?) ?? const {},
       ),
-      sonic: sonicMap != null ? SonicStatus.fromJson(sonicMap) : null,
       enrichment: enrichmentMap != null
           ? EnrichmentStatus.fromJson(enrichmentMap)
           : null,
@@ -1605,14 +1601,12 @@ class RadioPreviewResponse {
 enum SimilarMode {
   personalized,
   smart,
-  sonic,
   qobuz;
 
   static SimilarMode? tryFromJson(String? value) {
     return switch (value) {
       'personalized' => SimilarMode.personalized,
       'smart' => SimilarMode.smart,
-      'sonic' => SimilarMode.sonic,
       'qobuz' => SimilarMode.qobuz,
       _ => null,
     };
@@ -1763,53 +1757,6 @@ class UnifiedTracksResponse {
           .map(SimilarMode.tryFromJson)
           .whereType<SimilarMode>()
           .toList(growable: false),
-    );
-  }
-}
-
-class SonicStatus {
-  const SonicStatus({
-    required this.enabled,
-    required this.modelsReady,
-    required this.downloading,
-    required this.running,
-    required this.ffmpegAvailable,
-    required this.indexedTracks,
-    required this.totalLocalTracks,
-    required this.analyzedTracks,
-    required this.headsComputedTracks,
-    required this.pendingTracks,
-    this.lastRunAt,
-    this.lastError,
-  });
-
-  final bool enabled;
-  final bool modelsReady;
-  final bool downloading;
-  final bool running;
-  final bool ffmpegAvailable;
-  final int indexedTracks;
-  final int totalLocalTracks;
-  final int analyzedTracks;
-  final int headsComputedTracks;
-  final int pendingTracks;
-  final String? lastRunAt;
-  final String? lastError;
-
-  factory SonicStatus.fromJson(Map<String, dynamic> json) {
-    return SonicStatus(
-      enabled: json['enabled'] as bool? ?? false,
-      modelsReady: json['modelsReady'] as bool? ?? false,
-      downloading: json['downloading'] as bool? ?? false,
-      running: json['running'] as bool? ?? false,
-      ffmpegAvailable: json['ffmpegAvailable'] as bool? ?? false,
-      indexedTracks: (json['indexedTracks'] as num?)?.toInt() ?? 0,
-      totalLocalTracks: (json['totalLocalTracks'] as num?)?.toInt() ?? 0,
-      analyzedTracks: (json['analyzedTracks'] as num?)?.toInt() ?? 0,
-      headsComputedTracks: (json['headsComputedTracks'] as num?)?.toInt() ?? 0,
-      pendingTracks: (json['pendingTracks'] as num?)?.toInt() ?? 0,
-      lastRunAt: json['lastRunAt'] as String?,
-      lastError: json['lastError'] as String?,
     );
   }
 }

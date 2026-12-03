@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
+import '../../core/state/debug_mode.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
@@ -14,7 +15,7 @@ export 'settings_activity_strip.dart';
 const _kIndigo = Color(0xFF818CF8);
 
 const _variantOptions = <(RecommendBundleVariant, String, String)>[
-  (RecommendBundleVariant.mini, 'Mini', '474 MB'),
+  (RecommendBundleVariant.mini, 'Mini', '527 MB'),
   (RecommendBundleVariant.lite, 'Lite', '1.0 GB'),
   (RecommendBundleVariant.full, 'Full', '3.2 GB'),
 ];
@@ -27,15 +28,13 @@ String _variantLabel(RecommendBundleVariant variant) {
   };
 }
 
-String _formatSummarySubtitle(
-  RecommendStatus? rec,
-  SonicStatus? sonic,
-  bool localConfigured,
-) {
-  if (rec == null && sonic == null) return 'Loading status…';
+/// Matches `formatSummarySubtitle` in
+/// `web/src/components/settings/RecommendationsSettingsSection.tsx`.
+String formatRecommendSummarySubtitle(RecommendStatus? rec) {
+  if (rec == null) return 'Loading status…';
 
-  if (rec?.downloading == true) {
-    final prog = rec!.downloadProgress;
+  if (rec.downloading) {
+    final prog = rec.downloadProgress;
     if (prog != null && prog.totalBytes > 0) {
       final pct = ((prog.downloadedBytes / prog.totalBytes) * 100)
           .round()
@@ -44,40 +43,66 @@ String _formatSummarySubtitle(
     }
     return 'Downloading ${_variantLabel(rec.variant)} model…';
   }
-  if (rec?.loading == true) {
-    return 'Loading ${_variantLabel(rec!.variant)} model…';
-  }
-  if (sonic?.downloading == true) {
-    return 'Downloading sonic audio model…';
-  }
-  if (sonic?.running == true) {
-    return 'Analyzing audio (${formatCount(sonic!.analyzedTracks)} of ${formatCount(sonic.totalLocalTracks)})…';
-  }
+  if (rec.loading) return 'Loading ${_variantLabel(rec.variant)} model…';
 
-  final parts = <String>[];
-  if (rec?.enabled == true) {
-    if (rec!.loaded) {
-      parts.add(rec.modelVersion ?? '${_variantLabel(rec.variant)} model');
-    } else if (rec.bundleReady) {
-      parts.add('${_variantLabel(rec.variant)} downloaded');
-    } else {
-      parts.add('${_variantLabel(rec.variant)} pending');
+  if (rec.enabled) {
+    if (rec.loaded) {
+      return rec.modelVersion ?? '${_variantLabel(rec.variant)} model';
     }
+    if (rec.bundleReady) return '${_variantLabel(rec.variant)} downloaded';
+    return '${_variantLabel(rec.variant)} pending';
   }
-  if (localConfigured && sonic?.enabled == true) {
-    if (sonic!.totalLocalTracks > 0) {
-      parts.add(
-        '${formatCount(sonic.analyzedTracks)} of ${formatCount(sonic.totalLocalTracks)} tracks analyzed',
-      );
-    } else if (sonic.modelsReady) {
-      parts.add('Sonic ready');
-    }
-  }
-  return parts.isNotEmpty ? parts.join(' · ') : 'Off';
+  return 'Off';
 }
 
-/// Unified Recommendations & Sonic Analysis Settings card matching
-/// `web/src/components/RecommendationsSettingsSection.tsx`.
+/// One discovered taste interest, with its weight normalized to a display
+/// percentage so bars read correctly regardless of how the model scales them.
+class TasteInterest {
+  const TasteInterest({
+    required this.genres,
+    required this.itemCount,
+    required this.percent,
+  });
+
+  final List<String> genres;
+  final int itemCount;
+  final int percent;
+}
+
+/// Matches `tasteInterests` in the web Recommendations settings card: clusters
+/// sorted largest share first, genres deduped/trimmed (max 4), weights
+/// normalized across clusters.
+List<TasteInterest> buildTasteInterests(TasteProfileSummary? profile) {
+  if (profile == null) return const [];
+  final weightTotal = profile.clusters.fold<double>(
+    0,
+    (sum, c) => sum + (c.weight > 0 ? c.weight : 0),
+  );
+  final sorted = [...profile.clusters]
+    ..sort((a, b) => b.weight.compareTo(a.weight));
+  return sorted
+      .map((c) {
+        final genres = c.topGenres
+            .map((g) => g.trim())
+            .where((g) => g.isNotEmpty)
+            .toSet()
+            .take(4)
+            .toList(growable: false);
+        final weight = c.weight > 0 ? c.weight : 0;
+        return TasteInterest(
+          genres: genres,
+          itemCount: c.itemCount,
+          percent: weightTotal > 0 ? ((weight / weightTotal) * 100).round() : 0,
+        );
+      })
+      .toList(growable: false);
+}
+
+/// Recommendations Settings card matching
+/// `web/src/components/settings/RecommendationsSettingsSection.tsx`: the
+/// toggle lives in the card header, the model-size selector is a Developer
+/// Mode diagnostic directly under the header, and the taste profile is the
+/// card body (falling back to the value proposition when no profile exists).
 class RecommendationsSettingsSection extends ConsumerStatefulWidget {
   const RecommendationsSettingsSection({super.key});
 
@@ -89,29 +114,30 @@ class RecommendationsSettingsSection extends ConsumerStatefulWidget {
 class _RecommendationsSettingsSectionState
     extends ConsumerState<RecommendationsSettingsSection> {
   bool _recBusy = false;
-  bool _sonicBusy = false;
 
   Future<void> _updateRec({
     required bool enabled,
     RecommendBundleVariant? variant,
+    bool announce = true,
   }) async {
     if (_recBusy) return;
     final session = ref.read(tacetSessionProvider.notifier);
     final toast = ref.read(tacetToastProvider.notifier);
     setState(() => _recBusy = true);
     try {
-      await session.updateRecommendConfig(enabled: enabled, variant: variant);
-      if (!mounted) return;
-      if (enabled) {
-        final rec = ref.read(tacetSessionProvider).recommendStatus;
-        if (rec != null && !rec.loaded) {
-          toast.show(
-            'Music Graph Model Enabled',
-            detail: rec.bundleReady
-                ? 'Loading recommendation model…'
-                : 'Downloading ${_variantLabel(rec.variant)} model (~${rec.approxSizeMb} MB)…',
-          );
-        }
+      final next = await session.updateRecommendConfig(
+        enabled: enabled,
+        variant: variant,
+      );
+      if (!mounted || next == null) return;
+      // Announce an enable or retry, but not a model-size switch.
+      if (announce && enabled && !next.loaded) {
+        toast.show(
+          'Recommendations Enabled',
+          detail: next.bundleReady
+              ? 'Loading recommendation model…'
+              : 'Downloading ${_variantLabel(next.variant)} model (~${next.approxSizeMb} MB)…',
+        );
       }
     } catch (err) {
       toast.show(
@@ -124,43 +150,12 @@ class _RecommendationsSettingsSectionState
     }
   }
 
-  Future<void> _toggleSonic(bool enabled) async {
-    if (_sonicBusy) return;
-    final session = ref.read(tacetSessionProvider.notifier);
-    final toast = ref.read(tacetToastProvider.notifier);
-    setState(() => _sonicBusy = true);
-    try {
-      await session.runSonic(enable: enabled);
-      if (!mounted) return;
-      if (enabled) {
-        final sonic = ref.read(tacetSessionProvider).sonicStatus;
-        toast.show(
-          'Sonic Analysis Enabled',
-          detail: sonic?.modelsReady == true
-              ? 'Analyzing local audio in the background…'
-              : 'Downloading audio model (~25 MB) and starting analysis…',
-        );
-      }
-    } catch (err) {
-      toast.show(
-        'Could not update Sonic Analysis',
-        detail: err.toString(),
-        tone: TacetToastTone.error,
-      );
-    } finally {
-      if (mounted) setState(() => _sonicBusy = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final rec = ref.watch(
       tacetSessionProvider.select((s) => s.recommendStatus),
     );
-    final sonic = ref.watch(tacetSessionProvider.select((s) => s.sonicStatus));
-    final localConfigured = ref.watch(
-      tacetSessionProvider.select((s) => s.libraryStatus?.configured == true),
-    );
+    final debugMode = ref.watch(debugModeProvider);
 
     final stages = <ActivityStage>[];
     if (rec?.downloading == true) {
@@ -171,44 +166,38 @@ class _RecommendationsSettingsSectionState
               100,
             )
           : null;
+      final mbDone = prog != null
+          ? (prog.downloadedBytes / (1024 * 1024)).round()
+          : 0;
+      final mbTotal = prog != null && prog.totalBytes > 0
+          ? (prog.totalBytes / (1024 * 1024)).round()
+          : rec.approxSizeMb;
+      final fileNote = prog != null && prog.totalFiles > 1
+          ? ' · file ${(prog.completedFiles + 1).clamp(1, prog.totalFiles)}/${prog.totalFiles}'
+          : '';
       stages.add(
         ActivityStage(
           id: 'rec-download',
-          label: 'Downloading ${_variantLabel(rec.variant)} model…',
+          label:
+              'Downloading ${_variantLabel(rec.variant)} model · $mbDone / $mbTotal MB$fileNote',
           pct: pct,
         ),
       );
     } else if (rec?.loading == true) {
       stages.add(
         ActivityStage(
-          id: 'rec-loading',
-          label: 'Loading ${_variantLabel(rec!.variant)} model into memory…',
-        ),
-      );
-    }
-    if (sonic?.downloading == true) {
-      stages.add(
-        const ActivityStage(
-          id: 'sonic-download',
-          label: 'Downloading sonic audio model…',
-        ),
-      );
-    } else if (sonic?.running == true) {
-      final total = sonic!.totalLocalTracks;
-      final pct = total > 0
-          ? ((sonic.analyzedTracks / total) * 100).round().clamp(0, 100)
-          : null;
-      stages.add(
-        ActivityStage(
-          id: 'sonic-run',
-          label:
-              'Analyzing local audio (${formatCount(sonic.analyzedTracks)} of ${formatCount(total)})',
-          pct: pct,
+          id: 'rec-load',
+          label: 'Loading ${_variantLabel(rec!.variant)} model…',
         ),
       );
     }
 
-    final tasteProfile = rec?.tasteProfile;
+    final tasteProfile =
+        rec?.loaded == true && (rec!.tasteProfile?.clusters.isNotEmpty ?? false)
+        ? rec.tasteProfile
+        : null;
+    final interests = buildTasteInterests(tasteProfile);
+    final busy = _recBusy || rec?.downloading == true || rec?.loading == true;
 
     return TacetCard.glass(
       child: Column(
@@ -237,56 +226,12 @@ class _RecommendationsSettingsSectionState
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      _formatSummarySubtitle(rec, sonic, localConfigured),
+                      formatRecommendSummarySubtitle(rec),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: TacetColors.mutedForeground,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (stages.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            SettingsActivityStrip(stages: stages, accentColor: _kIndigo),
-          ],
-          if (rec?.lastError != null && rec!.lastError!.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              rec.lastError!,
-              style: const TextStyle(
-                fontSize: 12,
-                color: TacetColors.destructive,
-              ),
-            ),
-          ],
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Divider(height: 1),
-          ),
-          Row(
-            children: [
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Music Graph Model',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: TacetColors.foreground,
-                      ),
-                    ),
-                    SizedBox(height: 3),
-                    Text(
-                      'Powers personalized Radio, Similar Albums, and Queue Related tracks locally.',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: TacetColors.mutedForeground,
-                        height: 1.35,
                       ),
                     ),
                   ],
@@ -298,132 +243,276 @@ class _RecommendationsSettingsSectionState
                 onChanged: _recBusy
                     ? (_) {}
                     : (v) => _updateRec(enabled: v, variant: rec?.variant),
-                semanticLabel: 'Music Graph Model',
+                semanticLabel: 'Recommendations',
               ),
             ],
           ),
-          if (rec?.enabled == true) ...[
-            const SizedBox(height: 14),
-            const Text(
-              'Model Bundle Size',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                color: TacetColors.mutedForeground,
-              ),
-            ),
-            const SizedBox(height: 8),
+          // Model size is a diagnostic control: Mini is baked into the server
+          // image; larger variants are opt-in under Developer Mode.
+          if (debugMode) ...[
+            const SizedBox(height: 12),
+            // Wrap (not Row) so the pill group drops below the label on narrow
+            // phones or with a large text scale instead of overflowing.
             Wrap(
-              spacing: 8,
+              alignment: WrapAlignment.spaceBetween,
               runSpacing: 8,
-              children: [
-                for (final (variant, label, size) in _variantOptions)
-                  TacetChip(
-                    label: '$label · $size',
-                    selected: rec!.variant == variant,
-                    onTap: _recBusy || rec.variant == variant
-                        ? () {}
-                        : () => _updateRec(enabled: true, variant: variant),
-                  ),
-              ],
-            ),
-          ],
-          if (localConfigured) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
-              child: Divider(height: 1),
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Sonic Audio Analysis',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: TacetColors.foreground,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        sonic != null && sonic.totalLocalTracks > 0
-                            ? '${formatCount(sonic.analyzedTracks)} of ${formatCount(sonic.totalLocalTracks)} local tracks analyzed'
-                                  '${sonic.pendingTracks > 0 ? ' (${formatCount(sonic.pendingTracks)} pending)' : ''}.'
-                            : 'Extracts acoustic embeddings from local audio files for sonically similar tracks.',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: TacetColors.mutedForeground,
-                          height: 1.35,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                TacetSwitch(
-                  value: sonic?.enabled ?? false,
-                  onChanged: _sonicBusy ? (_) {} : _toggleSonic,
-                  semanticLabel: 'Sonic Audio Analysis',
-                ),
-              ],
-            ),
-            if (sonic?.enabled == true &&
-                sonic?.running != true &&
-                (sonic?.pendingTracks ?? 0) > 0) ...[
-              const SizedBox(height: 10),
-              TacetButton.secondary(
-                label: 'Analyze Pending Tracks',
-                leadingIcon: LucideIcons.play,
-                compact: true,
-                onPressed: _sonicBusy ? null : () => _toggleSonic(true),
-              ),
-            ],
-          ],
-          if (tasteProfile != null && tasteProfile.clusters.isNotEmpty) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
-              child: Divider(height: 1),
-            ),
-            Row(
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 const Text(
-                  'Taste Profile',
+                  'Model size',
                   style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w500,
-                    color: TacetColors.foreground,
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  '${formatCount(tasteProfile.itemCount)} tracks',
-                  style: const TextStyle(
-                    fontFamily: TacetTheme.monoFontFamily,
-                    fontSize: 11.5,
+                    fontSize: 12,
                     color: TacetColors.mutedForeground,
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final cluster in tasteProfile.clusters.take(5))
-                  if (cluster.topGenres.isNotEmpty)
-                    TacetBadge(
-                      label:
-                          '${cluster.topGenres.take(2).join(' · ')} ${(cluster.weight * 100).round()}%',
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.03),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.08),
                     ),
+                  ),
+                  child: Wrap(
+                    spacing: 2,
+                    runSpacing: 2,
+                    children: [
+                      for (final (variant, label, size) in _variantOptions)
+                        _ModelSizePill(
+                          label: '$label $size',
+                          active:
+                              (rec?.variant ?? RecommendBundleVariant.mini) ==
+                              variant,
+                          enabled: !busy,
+                          onPressed: () {
+                            if ((rec?.variant ?? RecommendBundleVariant.mini) !=
+                                variant) {
+                              // Switching size is a diagnostic; it must not flip
+                              // the Recommendations toggle on behind the user's back.
+                              _updateRec(
+                                enabled: rec?.enabled ?? false,
+                                variant: variant,
+                                announce: false,
+                              );
+                            }
+                          },
+                        ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ],
+          if (stages.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            SettingsActivityStrip(stages: stages, accentColor: _kIndigo),
+          ],
+          if (rec?.lastError != null && rec!.lastError!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0x59450A0A),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0x40EF4444)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Model error: ${rec.lastError}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFFFECACA),
+                      ),
+                    ),
+                  ),
+                  if (rec.enabled && !rec.downloading && !rec.loading)
+                    TacetButton.ghost(
+                      label: 'Retry',
+                      compact: true,
+                      onPressed: _recBusy
+                          ? null
+                          : () =>
+                                _updateRec(enabled: true, variant: rec.variant),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          if (tasteProfile != null)
+            _TasteProfileBody(
+              interests: interests,
+              itemCount: tasteProfile.itemCount,
+            )
+          else
+            const Text(
+              'Curates recommendations, radio, and Discover, privately, on your server.',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: TacetColors.mutedForeground,
+                height: 1.35,
+              ),
+            ),
         ],
       ),
+    );
+  }
+}
+
+class _ModelSizePill extends StatelessWidget {
+  const _ModelSizePill({
+    required this.label,
+    required this.active,
+    required this.enabled,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool active;
+  final bool enabled;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = enabled || active ? 1.0 : 0.5;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: enabled ? onPressed : null,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: active ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+            color: active
+                ? Colors.black
+                : TacetColors.mutedForeground.withValues(alpha: ink),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TasteProfileBody extends StatelessWidget {
+  const _TasteProfileBody({required this.interests, required this.itemCount});
+
+  final List<TasteInterest> interests;
+  final int itemCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final styleLabel = interests.length == 1 ? 'style' : 'styles';
+    final itemLabel = itemCount == 1 ? 'item' : 'items';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Your taste spans ${interests.length} $styleLabel · '
+          '${formatCount(itemCount)} matched $itemLabel',
+          style: const TextStyle(
+            fontSize: 12,
+            color: TacetColors.mutedForeground,
+          ),
+        ),
+        const SizedBox(height: 10),
+        for (var i = 0; i < interests.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          _TasteInterestRow(interest: interests[i]),
+        ],
+      ],
+    );
+  }
+}
+
+class _TasteInterestRow extends StatelessWidget {
+  const _TasteInterestRow({required this.interest});
+
+  final TasteInterest interest;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  if (interest.genres.isEmpty)
+                    const Text(
+                      'Mixed styles',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: TacetColors.mutedForeground,
+                      ),
+                    )
+                  else
+                    for (final genre in interest.genres)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.03),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.08),
+                          ),
+                        ),
+                        child: Text(
+                          genre,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.white.withValues(alpha: 0.7),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '${interest.percent}% · ${formatCount(interest.itemCount)}',
+              style: const TextStyle(
+                fontFamily: TacetTheme.monoFontFamily,
+                fontSize: 11,
+                color: TacetColors.mutedForeground,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: SizedBox(
+            height: 4,
+            child: LinearProgressIndicator(
+              value: interest.percent / 100,
+              minHeight: 4,
+              backgroundColor: Colors.white.withValues(alpha: 0.06),
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                Color(0xB3818CF8),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

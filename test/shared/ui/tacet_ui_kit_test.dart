@@ -232,6 +232,11 @@ void main() {
             body: StatefulBuilder(
               builder: (context, setState) => SimilarModeSelect(
                 value: mode,
+                availableModes: const [
+                  SimilarMode.personalized,
+                  SimilarMode.smart,
+                  SimilarMode.qobuz,
+                ],
                 onChanged: (next) => setState(() => mode = next),
               ),
             ),
@@ -240,34 +245,34 @@ void main() {
       ),
     );
 
-    expect(find.text('Auto'), findsOneWidget);
-    expect(find.text('Sonic'), findsOneWidget);
+    expect(find.text('Personalized'), findsOneWidget);
+    expect(find.text('Smart'), findsOneWidget);
     expect(find.text('Qobuz'), findsOneWidget);
+    expect(find.text('Sonic'), findsNothing);
 
-    await tester.tap(find.text('Sonic'));
+    await tester.tap(find.text('Smart'));
     await tester.pump();
-    expect(mode, SimilarMode.sonic);
+    expect(mode, SimilarMode.smart);
 
     await tester.tap(find.text('Qobuz'));
     await tester.pump();
     expect(mode, SimilarMode.qobuz);
 
-    // Single option hides widget
+    // Server advertising a single mode hides the widget.
     await tester.pumpWidget(
       TacetMixScope(
         child: MaterialApp(
           home: Scaffold(
             body: SimilarModeSelect(
-              value: SimilarMode.personalized,
-              showSonic: false,
-              showQobuz: false,
+              value: SimilarMode.smart,
+              availableModes: const [SimilarMode.smart],
               onChanged: (_) {},
             ),
           ),
         ),
       ),
     );
-    expect(find.text('Auto'), findsNothing);
+    expect(find.text('Smart'), findsNothing);
   });
 
   testWidgets('AlbumCard displays DSD, HI-RES, Library, and versions badges', (

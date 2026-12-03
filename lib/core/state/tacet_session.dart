@@ -18,7 +18,6 @@ class TacetSessionState {
     this.settings,
     this.qobuzStatus,
     this.libraryStatus,
-    this.sonicStatus,
     this.enrichmentStatus,
     this.recommendStatus,
     this.startingRadioKey,
@@ -41,7 +40,6 @@ class TacetSessionState {
   final TacetSettings? settings;
   final QobuzStatus? qobuzStatus;
   final LibraryStatus? libraryStatus;
-  final SonicStatus? sonicStatus;
   final EnrichmentStatus? enrichmentStatus;
   final RecommendStatus? recommendStatus;
   final String? startingRadioKey;
@@ -66,7 +64,6 @@ class TacetSessionState {
     TacetSettings? settings,
     QobuzStatus? qobuzStatus,
     LibraryStatus? libraryStatus,
-    SonicStatus? sonicStatus,
     EnrichmentStatus? enrichmentStatus,
     RecommendStatus? recommendStatus,
     String? startingRadioKey,
@@ -85,7 +82,6 @@ class TacetSessionState {
       settings: settings ?? this.settings,
       qobuzStatus: qobuzStatus ?? this.qobuzStatus,
       libraryStatus: libraryStatus ?? this.libraryStatus,
-      sonicStatus: sonicStatus ?? this.sonicStatus,
       enrichmentStatus: enrichmentStatus ?? this.enrichmentStatus,
       recommendStatus: recommendStatus ?? this.recommendStatus,
       startingRadioKey: clearStartingRadio
@@ -150,7 +146,6 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
             settings: snap.settings,
             qobuzStatus: snap.qobuz,
             libraryStatus: snap.library,
-            sonicStatus: snap.sonic,
             enrichmentStatus: snap.enrichment,
             recommendStatus: snap.recommendations,
             selectedZoneId: resolveSelectedZone(
@@ -246,9 +241,6 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
                 ? state.libraryRevision + 1
                 : state.libraryRevision,
           );
-        },
-        onSonicStatus: (sonic) {
-          state = state.copyWith(sonicStatus: sonic);
         },
         onEnrichmentStatus: (enrichment) {
           state = state.copyWith(enrichmentStatus: enrichment);
@@ -508,14 +500,6 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     }
   }
 
-  Future<void> runSonic({bool? enable}) async {
-    final client = ref.read(tacetClientProvider);
-    if (client == null) return;
-    final status = await client.runSonic(enable: enable);
-    if (!ref.mounted) return;
-    state = state.copyWith(sonicStatus: status);
-  }
-
   Future<void> runEnrichment({bool retryFailed = false}) async {
     final client = ref.read(tacetClientProvider);
     if (client == null) return;
@@ -524,18 +508,21 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     state = state.copyWith(enrichmentStatus: status);
   }
 
-  Future<void> updateRecommendConfig({
+  /// Applies the new recommendations config and returns the server's
+  /// resulting [RecommendStatus] so callers can announce enable/retry state.
+  Future<RecommendStatus?> updateRecommendConfig({
     bool? enabled,
     RecommendBundleVariant? variant,
   }) async {
     final client = ref.read(tacetClientProvider);
-    if (client == null) return;
+    if (client == null) return null;
     final status = await client.updateRecommendConfig(
       enabled: enabled,
       variant: variant,
     );
-    if (!ref.mounted) return;
+    if (!ref.mounted) return status;
     state = state.copyWith(recommendStatus: status);
+    return status;
   }
 
   Future<void> jumpItem(String itemId) async {

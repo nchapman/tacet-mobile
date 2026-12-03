@@ -187,7 +187,7 @@ class _QueueRelatedTabState extends ConsumerState<QueueRelatedTab> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'No similar tracks yet',
+                    'No suggested tracks yet',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -196,7 +196,7 @@ class _QueueRelatedTabState extends ConsumerState<QueueRelatedTab> {
                   ),
                   SizedBox(height: 6),
                   Text(
-                    'Enable Sonic Analysis or Recommendations in Settings to discover related tracks.',
+                    'Connect Qobuz in Settings or enable Recommendations to discover similar tracks.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12.5,

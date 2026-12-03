@@ -3,30 +3,33 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/models.dart';
 import '../../core/theme/tacet_theme.dart';
 
-/// Compact segmented selector for unified similarity mode (`Auto` / `Sonic` /
-/// `Qobuz`), matching `web/src/components/SimilarModeSelect.tsx`.
+/// Compact segmented selector for unified similarity mode (`Auto` / `Smart` /
+/// `Qobuz`), matching `web/src/components/SimilarModeSelect.tsx`. Sonic analysis
+/// was retired on the server in v0.15.0.
 class SimilarModeSelect extends StatelessWidget {
   const SimilarModeSelect({
     super.key,
     required this.value,
     required this.onChanged,
-    this.showSonic = true,
-    this.showQobuz = true,
+    this.availableModes,
   });
 
   final SimilarMode value;
   final ValueChanged<SimilarMode> onChanged;
-  final bool showSonic;
-  final bool showQobuz;
+
+  /// Server-advertised modes for this shelf. When provided (and more than one)
+  /// the selector shows exactly these; otherwise it falls back to every mode.
+  final List<SimilarMode>? availableModes;
 
   @override
   Widget build(BuildContext context) {
+    final modes = (availableModes == null || availableModes!.isEmpty)
+        ? SimilarMode.values
+        : availableModes!;
+    if (modes.length <= 1) return const SizedBox.shrink();
     final options = <(SimilarMode, String)>[
-      (SimilarMode.personalized, 'Auto'),
-      if (showSonic) (SimilarMode.sonic, 'Sonic'),
-      if (showQobuz) (SimilarMode.qobuz, 'Qobuz'),
+      for (final mode in modes) (mode, _labelFor(mode)),
     ];
-    if (options.length <= 1) return const SizedBox.shrink();
 
     return Container(
       padding: const EdgeInsets.all(2),
@@ -74,4 +77,12 @@ class SimilarModeSelect extends StatelessWidget {
       ),
     );
   }
+}
+
+String _labelFor(SimilarMode mode) {
+  return switch (mode) {
+    SimilarMode.personalized => 'Personalized',
+    SimilarMode.smart => 'Smart',
+    SimilarMode.qobuz => 'Qobuz',
+  };
 }

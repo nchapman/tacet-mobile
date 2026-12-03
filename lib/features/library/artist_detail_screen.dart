@@ -485,7 +485,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                       children: [
                                         const SizedBox(height: 28),
                                         SectionHeader(
-                                          title: 'Similar Artists',
+                                          title: 'Suggested Artists',
                                           trailing: ref.watch(debugModeProvider)
                                               ? SimilarModeSelect(
                                                   value: _similarMode,
