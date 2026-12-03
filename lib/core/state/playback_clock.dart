@@ -10,6 +10,21 @@ const double kJitterThresholdSec = 4.0;
 const double _minSlewRate = 0.85;
 const double _maxSlewRate = 1.15;
 
+/// Identity of the track the clock is tracking, matching `usePlaybackClock`
+/// on web. During external playback (Spotify Connect / AirPlay / a renderer's
+/// own queue) the server reports an empty [currentItemId] and often no track
+/// id, so fall back to `title\0artist` so metadata-only track changes reset
+/// the clock cleanly; an empty-string id is treated as absent.
+String playbackTrackKey(ZoneSnapshot z) {
+  final itemId = z.currentItemId;
+  if (itemId != null && itemId.isNotEmpty) return itemId;
+  final trackId = z.currentTrack?.id;
+  if (trackId != null && trackId.isNotEmpty) return trackId;
+  final track = z.currentTrack;
+  if (track != null) return '${track.title}\u0000${track.artist}';
+  return 'idx:${z.currentIndex}';
+}
+
 class PlaybackClockState {
   const PlaybackClockState({
     required this.zoneId,
@@ -210,8 +225,7 @@ class PlaybackClockNotifier extends Notifier<double> {
           durationSec: z.durationSec > 0
               ? z.durationSec
               : (z.currentTrack?.durationSec ?? 0),
-          trackKey:
-              z.currentItemId ?? z.currentTrack?.id ?? 'idx:${z.currentIndex}',
+          trackKey: playbackTrackKey(z),
         );
       }),
     );

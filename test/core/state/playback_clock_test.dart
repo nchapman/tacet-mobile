@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/state/playback_clock.dart';
 
 void main() {
@@ -82,6 +83,115 @@ void main() {
         nowMs: 12000,
       );
       expect(nextTrack.displayPos, 0.0);
+    });
+  });
+
+  group('playbackTrackKey', () {
+    ZoneSnapshot zone({
+      String? currentItemId,
+      Track? currentTrack,
+      int currentIndex = -1,
+    }) => ZoneSnapshot(
+      zoneId: 'z1',
+      renderer: const RendererInfo(
+        id: 'wiim',
+        name: 'WiiM',
+        location: 'http://192.168.1.5/desc.xml',
+        host: '192.168.1.5',
+        kind: 'upnp',
+        hasVolume: true,
+        supportsSetNext: true,
+        supportsSeek: true,
+        supportsEvents: true,
+      ),
+      revision: 1,
+      state: PlaybackState.playing,
+      positionSec: 0,
+      positionUpdatedAt: '',
+      durationSec: 0,
+      volume: 50,
+      muted: false,
+      queue: const [],
+      currentIndex: currentIndex,
+      currentItemId: currentItemId,
+      currentTrack: currentTrack,
+      gaplessArmed: false,
+      eventsActive: true,
+      repeat: PlaybackRepeatMode.off,
+      shuffle: false,
+    );
+
+    const external = Track(
+      id: '',
+      source: 'upnp',
+      title: 'Blue in Green',
+      artist: 'Miles Davis',
+      album: 'Kind of Blue',
+      durationSec: 213,
+      mime: 'audio/flac',
+      ext: 'flac',
+    );
+
+    test('prefers a non-empty currentItemId', () {
+      expect(playbackTrackKey(zone(currentItemId: 'item-1')), 'item-1');
+    });
+
+    test(
+      'treats an empty currentItemId as external and keys on title+artist',
+      () {
+        expect(
+          playbackTrackKey(zone(currentItemId: '', currentTrack: external)),
+          'Blue in Green\u0000Miles Davis',
+        );
+        expect(
+          playbackTrackKey(zone(currentTrack: external)),
+          'Blue in Green\u0000Miles Davis',
+        );
+      },
+    );
+
+    test('prefers the track id when the external track carries one', () {
+      expect(
+        playbackTrackKey(
+          zone(
+            currentItemId: '',
+            currentTrack: const Track(
+              id: 'qobuz:42',
+              source: 'qobuz',
+              title: 'So What',
+              artist: 'Miles Davis',
+              album: 'Kind of Blue',
+              durationSec: 562,
+              mime: 'audio/flac',
+              ext: 'flac',
+            ),
+          ),
+        ),
+        'qobuz:42',
+      );
+    });
+
+    test('falls back to the queue index when nothing else is known', () {
+      expect(playbackTrackKey(zone(currentIndex: 3)), 'idx:3');
+    });
+
+    test('blank external metadata yields a stable (degenerate) key like web', () {
+      // Mirrors usePlaybackClock: a current track with no id, title, or artist
+      // keys on the empty title\0artist pair rather than the queue index.
+      const blank = Track(
+        id: '',
+        source: 'upnp',
+        title: '',
+        artist: '',
+        album: '',
+        durationSec: 0,
+        mime: 'audio/flac',
+        ext: 'flac',
+      );
+      expect(
+        playbackTrackKey(zone(currentItemId: '', currentTrack: blank)),
+        '\u0000',
+      );
     });
   });
 }

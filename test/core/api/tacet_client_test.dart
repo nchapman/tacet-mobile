@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/api/sse_client.dart';
 import 'package:tacet_mobile/core/api/tacet_client.dart';
+import 'package:tacet_mobile/shared/widgets/ambient_backdrop.dart';
 
 void main() {
   group('normalizeServerUrl', () {
@@ -57,7 +58,28 @@ void main() {
         'https://static.qobuz.com/images/cover.jpg',
       );
       expect(client.resolveUrl(null), '');
+      // External (renderer-sourced) cover art arrives as a server-relative proxy
+      // path and must resolve against the server, not the renderer.
+      expect(
+        client.resolveUrl('/api/v1/zones/upnp%3Awiim/external-art?v=1a2b3c'),
+        'http://192.168.1.50:4320/api/v1/zones/upnp%3Awiim/external-art?v=1a2b3c',
+      );
       client.close();
+    });
+
+    test('resolveArtworkUrl leaves the external-art proxy path untouched', () {
+      final client = TacetClient(baseUrl: 'http://192.168.1.50:4320');
+      addTearDown(client.close);
+      const proxied = '/api/v1/zones/upnp%3Awiim/external-art?v=ff';
+      // No /media/art/ segment, so no width bucket is appended (large or not).
+      expect(
+        resolveArtworkUrl(proxied, client.resolveUrl),
+        'http://192.168.1.50:4320$proxied',
+      );
+      expect(
+        resolveArtworkUrl(proxied, client.resolveUrl, large: true),
+        'http://192.168.1.50:4320$proxied',
+      );
     });
 
     test('info parses /api/v1/info payload', () async {

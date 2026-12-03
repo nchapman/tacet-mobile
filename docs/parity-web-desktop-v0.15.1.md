@@ -132,7 +132,7 @@ Server-side robustness; mostly transparent to clients, but with two client-visib
 - LinkPlay: targets the named `tacet` queue; `insert_queue_at` via `AppendTracksInQueueEx` so Play Next works natively; `native_queue_dirty` reloads Tacet's authoritative queue after a failed sync.
 - Fixed off-by-one in native radio tail sync (`remove_queue_range`) that restarted the current track.
 
-**Mobile status: [ ]** mobile has no `externalTrack`/`external-art` handling. Needs: parse `currentTrack` for external playback (already arrives in `currentTrack`, so Now Playing should mostly work), route external artwork through `external-art` when `artworkUrl` is a LAN HTTPS URL, and treat `currentItemId == ""` as "external" (hide queue-position highlighting, avoid queue actions).
+**Mobile status: [x] done (client scope)** — investigation showed the web client has no `external-art` code: for LAN-HTTPS renderer art the **server** rewrites `artwork_url` to a relative `/api/v1/zones/{id}/external-art?v=…` path. Mobile's `TacetClient.resolveUrl` already resolves server-relative paths and `resolveArtworkUrl` leaves the proxy path untouched (no width bucket); both now covered by tests. Queue highlighting already treats an empty `currentItemId` as "no current item" (index -1), same as web. The one real divergence was the playback-clock key: web's `||` treats the server's `currentItemId: ""` for external tracks as absent, while Dart's `??` returned `""`, so successive external tracks shared one key. `playbackTrackKey(ZoneSnapshot)` now ports web's precedence exactly: non-empty `currentItemId` → track id → `title\0artist` → `idx:n`. Transport commands are forwarded to the server like web (no client gating). Tests: `playback_clock_test.dart` (+5), `tacet_client_test.dart`.
 
 ---
 
@@ -178,6 +178,6 @@ Server-side robustness; mostly transparent to clients, but with two client-visib
 1. ~~**Remove Sonic** from mobile~~ — **done**.
 2. ~~**Recommendations Settings parity**~~ — **done**.
 3. ~~**Radio wording + Suggested radio**~~ — **done**. — §3
-4. **External playback**: `currentItemId == ""` handling, external-art proxy for LAN HTTPS artwork. — §4
+4. ~~**External playback**~~ — **done** (client scope; see §4).
 5. **Playlists**: models + client (§1.1–1.2), `playlists.updated` SSE, `PlaylistsScreen`, `PlaylistView` (reorder, sync toggle, duplicate, notSynced badges), Add-to-Playlist action, Recommended Songs drawer with scope + refresh. Largest item; suggest a dedicated phase. — §1
 6. **Mobile-web layout polish** from `11ad22a` where the Flutter phone layout differs. — §7
