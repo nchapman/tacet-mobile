@@ -13,6 +13,7 @@ class TacetSessionState {
     this.connected = false,
     this.hasSnapshot = false,
     this.libraryRevision = 0,
+    this.playlistsRevision = 0,
     this.zones = const [],
     this.selectedZoneId,
     this.settings,
@@ -35,6 +36,10 @@ class TacetSessionState {
   /// Monotonically incremented only when `libraryStatus.etag` genuinely changes
   /// from one non-null value to another (never on initial `null -> etag` boot).
   final int libraryRevision;
+
+  /// Bumped on every `playlists.updated` SSE event so playlist screens
+  /// refetch (and drop deleted playlists) like web's query invalidation.
+  final int playlistsRevision;
   final List<ZoneSnapshot> zones;
   final String? selectedZoneId;
   final TacetSettings? settings;
@@ -58,6 +63,7 @@ class TacetSessionState {
     bool? connected,
     bool? hasSnapshot,
     int? libraryRevision,
+    int? playlistsRevision,
     List<ZoneSnapshot>? zones,
     String? selectedZoneId,
     bool clearSelectedZone = false,
@@ -75,6 +81,7 @@ class TacetSessionState {
       connected: connected ?? this.connected,
       hasSnapshot: hasSnapshot ?? this.hasSnapshot,
       libraryRevision: libraryRevision ?? this.libraryRevision,
+      playlistsRevision: playlistsRevision ?? this.playlistsRevision,
       zones: zones ?? this.zones,
       selectedZoneId: clearSelectedZone
           ? null
@@ -240,6 +247,14 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
             libraryRevision: etagChanged
                 ? state.libraryRevision + 1
                 : state.libraryRevision,
+          );
+        },
+        onPlaylistsUpdated: (event) {
+          // Forget cached list/detail payloads for this playlist so a delete
+          // never resurrects from disk and edits show up immediately.
+          client.cache.invalidateByPrefix('/api/v1/playlists');
+          state = state.copyWith(
+            playlistsRevision: state.playlistsRevision + 1,
           );
         },
         onEnrichmentStatus: (enrichment) {

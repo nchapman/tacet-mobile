@@ -53,6 +53,7 @@ class TacetEventHandlers {
     this.onLibraryUpdated,
     this.onEnrichmentStatus,
     this.onRecommendStatus,
+    this.onPlaylistsUpdated,
     this.onResync,
     this.onOpen,
     this.onError,
@@ -69,6 +70,7 @@ class TacetEventHandlers {
   final void Function(LibraryStatus status)? onLibraryUpdated;
   final void Function(EnrichmentStatus status)? onEnrichmentStatus;
   final void Function(RecommendStatus status)? onRecommendStatus;
+  final void Function(PlaylistsUpdatedEvent event)? onPlaylistsUpdated;
   final void Function()? onResync;
   final void Function()? onOpen;
   final void Function(Object error)? onError;
@@ -741,7 +743,155 @@ class TacetClient {
     return RadioPreviewResponse.fromJson(json);
   }
 
+  // Playlists
+
+  Future<PlaylistsResponse> listPlaylists() async {
+    final json = await requestJson('/api/v1/playlists');
+    return PlaylistsResponse.fromJson(json);
+  }
+
+  /// Pulls Qobuz playlists into the library and returns the merged list.
+  Future<PlaylistsResponse> syncPlaylists() async {
+    final json = await requestJson('/api/v1/playlists/sync', method: 'POST');
+    return PlaylistsResponse.fromJson(json);
+  }
+
+  Future<PlaylistDetail> getPlaylist(String playlistId) async {
+    final json = await requestJson(
+      '/api/v1/playlists/${Uri.encodeComponent(playlistId)}',
+    );
+    return PlaylistDetail.fromJson(json);
+  }
+
+  Future<PlaylistDetail> createPlaylist({
+    required String name,
+    String? description,
+    List<String>? trackIds,
+    List<PlaylistTrackInput>? tracks,
+    bool syncToQobuz = false,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/playlists',
+      method: 'POST',
+      body: {
+        'name': name,
+        'description': ?description,
+        'trackIds': ?trackIds,
+        'tracks': ?tracks?.map((t) => t.toJson()).toList(growable: false),
+        if (syncToQobuz) 'syncToQobuz': true,
+      },
+    );
+    return PlaylistDetail.fromJson(json);
+  }
+
+  /// Updates name/description and/or the Qobuz sync link atomically.
+  Future<PlaylistDetail> updatePlaylist(
+    String playlistId, {
+    String? name,
+    String? description,
+    bool? syncToQobuz,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/playlists/${Uri.encodeComponent(playlistId)}',
+      method: 'PATCH',
+      body: {
+        'name': ?name,
+        'description': ?description,
+        'syncToQobuz': ?syncToQobuz,
+      },
+    );
+    return PlaylistDetail.fromJson(json);
+  }
+
+  Future<void> deletePlaylist(String playlistId) async {
+    await requestJson(
+      '/api/v1/playlists/${Uri.encodeComponent(playlistId)}',
+      method: 'DELETE',
+    );
+  }
+
+  /// Duplicates a playlist ("Copy to Local" for Qobuz mirrors). When
+  /// [syncToQobuz] is true the copy is published to Qobuz too.
+  Future<PlaylistDetail> copyPlaylist(
+    String playlistId, {
+    String? name,
+    bool syncToQobuz = false,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/playlists/${Uri.encodeComponent(playlistId)}/copy',
+      method: 'POST',
+      body: {'name': ?name, if (syncToQobuz) 'syncToQobuz': true},
+    );
+    return PlaylistDetail.fromJson(json);
+  }
+
+  Future<PlaylistAddTracksResponse> addPlaylistTracks(
+    String playlistId, {
+    List<String>? trackIds,
+    List<PlaylistTrackInput>? tracks,
+    bool allowDuplicates = false,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/playlists/${Uri.encodeComponent(playlistId)}/tracks',
+      method: 'POST',
+      body: {
+        'trackIds': ?trackIds,
+        'tracks': ?tracks?.map((t) => t.toJson()).toList(growable: false),
+        'allowDuplicates': allowDuplicates,
+      },
+    );
+    return PlaylistAddTracksResponse.fromJson(json);
+  }
+
+  Future<PlaylistDetail> removePlaylistTrack(
+    String playlistId,
+    String itemId,
+  ) async {
+    final json = await requestJson(
+      '/api/v1/playlists/${Uri.encodeComponent(playlistId)}'
+      '/tracks/${Uri.encodeComponent(itemId)}',
+      method: 'DELETE',
+    );
+    return PlaylistDetail.fromJson(json);
+  }
+
+  /// [toPosition] is a 0-based index into the reordered list (the server
+  /// clamps it to `len - 1`), matching web's `idx - 1` / `idx + 1` moves.
+  Future<PlaylistDetail> movePlaylistTrack(
+    String playlistId,
+    String itemId,
+    int toPosition,
+  ) async {
+    final json = await requestJson(
+      '/api/v1/playlists/${Uri.encodeComponent(playlistId)}'
+      '/tracks/${Uri.encodeComponent(itemId)}/move',
+      method: 'POST',
+      body: {'toPosition': toPosition},
+    );
+    return PlaylistDetail.fromJson(json);
+  }
+
+  /// Model-assisted continuation suggestions. [exclude] lets Refresh return a
+  /// fresh batch; the server caps it at 60 ids.
+  Future<PlaylistSuggestionsResponse> getPlaylistSuggestions(
+    String playlistId, {
+    int? limit,
+    PlaylistSuggestScope? scope,
+    List<String>? exclude,
+  }) async {
+    final json = await requestJson(
+      '/api/v1/playlists/${Uri.encodeComponent(playlistId)}/suggestions',
+      query: {
+        'limit': ?limit,
+        if (scope != null) 'scope': scope.name,
+        if (exclude != null && exclude.isNotEmpty) 'exclude': exclude.join(','),
+      },
+    );
+    return PlaylistSuggestionsResponse.fromJson(json);
+  }
+
   // Library Intelligence & Recommendations
+
   Future<EnrichmentStatus> getEnrichmentStatus() async {
     final json = await requestJson('/api/v1/library/enrichment');
     return EnrichmentStatus.fromJson(json);
@@ -991,6 +1141,9 @@ class TacetClient {
   SseConnection subscribeEvents(TacetEventHandlers handlers) {
     final connection = SseConnection(
       uri: _buildUri('/api/v1/events'),
+      // Share this client's HTTP stack so SSE honors the same custom client
+      // (mocks in tests, pinned certs/proxies in production) as REST calls.
+      httpClient: _httpClient,
       onOpen: handlers.onOpen,
       onError: handlers.onError,
       onFrame: (frame) {
@@ -1038,6 +1191,10 @@ class TacetClient {
             handlers.onEnrichmentStatus?.call(EnrichmentStatus.fromJson(data));
           case 'recommendations.status':
             handlers.onRecommendStatus?.call(RecommendStatus.fromJson(data));
+          case 'playlists.updated':
+            handlers.onPlaylistsUpdated?.call(
+              PlaylistsUpdatedEvent.fromJson(data),
+            );
         }
       },
     );
