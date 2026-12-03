@@ -126,7 +126,8 @@ final playlistSuggestionsProvider = StreamProvider.autoDispose
       return swrLiveStream<PlaylistSuggestionsResponse>((onRevalidated) async {
         return client.getPlaylistSuggestions(
           query.playlistId,
-          limit: 20,
+          // Web: `limit: 12` (server default 12, max 30).
+          limit: 12,
           scope: query.scope,
           exclude: query.exclude,
           forceRefresh: true,

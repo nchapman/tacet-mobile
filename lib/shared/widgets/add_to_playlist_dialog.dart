@@ -20,18 +20,37 @@ import 'playlist_artwork.dart';
 Future<String?> showAddToPlaylistDialog(
   BuildContext context, {
   required List<PlaylistTrackInput> tracks,
+
+  /// Dialog heading; defaults to web's "Add to Playlist".
+  String? title,
+
+  /// Prefill for the new-playlist name (web's `defaultName`, e.g. an album).
+  String? defaultName,
   void Function(String playlistId)? onDone,
 }) {
   return showDialog<String>(
     context: context,
-    builder: (_) => AddToPlaylistDialog(tracks: tracks, onDone: onDone),
+    builder: (_) => AddToPlaylistDialog(
+      tracks: tracks,
+      title: title,
+      defaultName: defaultName,
+      onDone: onDone,
+    ),
   );
 }
 
 class AddToPlaylistDialog extends ConsumerStatefulWidget {
-  const AddToPlaylistDialog({super.key, required this.tracks, this.onDone});
+  const AddToPlaylistDialog({
+    super.key,
+    required this.tracks,
+    this.title,
+    this.defaultName,
+    this.onDone,
+  });
 
   final List<PlaylistTrackInput> tracks;
+  final String? title;
+  final String? defaultName;
   final void Function(String playlistId)? onDone;
 
   @override
@@ -40,7 +59,7 @@ class AddToPlaylistDialog extends ConsumerStatefulWidget {
 }
 
 class _AddToPlaylistDialogState extends ConsumerState<AddToPlaylistDialog> {
-  final _nameController = TextEditingController();
+  late final _nameController = TextEditingController(text: widget.defaultName);
   bool _syncToQobuz = false;
   String? _busyId;
   String? _error;
@@ -166,7 +185,8 @@ class _AddToPlaylistDialogState extends ConsumerState<AddToPlaylistDialog> {
     final qobuzConnected = ref.watch(
       tacetSessionProvider.select((s) => s.qobuzStatus?.authenticated ?? false),
     );
-    final playlists = ref.watch(dialogPlaylistsProvider).value ?? const [];
+    final playlistsAsync = ref.watch(dialogPlaylistsProvider);
+    final playlists = playlistsAsync.value ?? const [];
     final editable = playlists
         .where((p) => !p.isReadOnly)
         .toList(growable: false);
@@ -177,14 +197,36 @@ class _AddToPlaylistDialogState extends ConsumerState<AddToPlaylistDialog> {
     return PopScope(
       canPop: _busyId == null,
       child: TacetDialog(
-        title: trackCount > 0
-            ? 'Add $trackCount ${trackCount == 1 ? 'track' : 'tracks'} to playlist'
-            : 'New playlist',
+        // Web: `req?.title ?? "Add to Playlist"`.
+        title: widget.title ?? 'Add to Playlist',
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (editable.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                // Web's DialogDescription.
+                trackCount > 0
+                    ? '$trackCount ${trackCount == 1 ? 'track' : 'tracks'} selected'
+                    : 'Create a new playlist',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: TacetColors.mutedForeground,
+                ),
+              ),
+            ),
+            if (editable.isNotEmpty) ...[
+              const Text(
+                'Existing Playlists',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.4,
+                  color: TacetColors.mutedForeground,
+                ),
+              ),
+              const SizedBox(height: 6),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 260),
                 child: ListView.builder(
@@ -224,28 +266,24 @@ class _AddToPlaylistDialogState extends ConsumerState<AddToPlaylistDialog> {
                     );
                   },
                 ),
-              )
-            else if (trackCount > 0)
+              ),
+            ] else if (playlistsAsync.isLoading)
               const Text(
-                'No editable playlists yet — create one below.',
+                'Loading playlists…',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: TacetColors.mutedForeground,
+                ),
+              )
+            else
+              const Text(
+                'No playlists yet — name one above to create it.',
                 style: TextStyle(
                   fontSize: 13,
                   color: TacetColors.mutedForeground,
                 ),
               ),
-            if (trackCount > 0) ...[
-              const SizedBox(height: 14),
-              const Text(
-                'Or create a new playlist',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.4,
-                  color: TacetColors.mutedForeground,
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
+            const SizedBox(height: 14),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

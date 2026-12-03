@@ -147,7 +147,8 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
         children: [
           PageHeader(
             title: 'Playlists',
-            count: !isLoading && all.isNotEmpty ? '${all.length}' : null,
+            // Web: the filtered count, shown whenever not loading.
+            count: isLoading ? null : formatCount(visible.length),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -170,9 +171,13 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
                   label: 'New Playlist',
                   leadingIcon: LucideIcons.plus,
                   compact: true,
+                  // Web: `onDone: (id) => onOpenPlaylist(id)` opens the new
+                  // playlist.
                   onPressed: () => showAddToPlaylistDialog(
                     context,
+                    title: 'New Playlist',
                     tracks: const <PlaylistTrackInput>[],
+                    onDone: (id) => context.push(playlistPath(id)),
                   ),
                 ),
               ],
@@ -217,7 +222,9 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
                           filter: effectiveFilter,
                           onCreate: () => showAddToPlaylistDialog(
                             context,
+                            title: 'New Playlist',
                             tracks: const <PlaylistTrackInput>[],
+                            onDone: (id) => context.push(playlistPath(id)),
                           ),
                         ),
                       )

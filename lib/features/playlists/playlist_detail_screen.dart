@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
+import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
@@ -385,6 +386,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                             const SizedBox(height: 26),
                             _RecommendedSongs(
                               pl: pl,
+                              qobuzConnected: qobuzConnected,
                               scope: _scope,
                               exclude: _refreshExclude,
                               nonce: _refreshNonce,
@@ -478,7 +480,9 @@ class _Hero extends StatelessWidget {
       '${formatCount(s.trackCount)} ${s.trackCount == 1 ? 'track' : 'tracks'}',
     );
     if (durationLabel != null) meta.write(' · $durationLabel');
-    final busy = saving || pl.items.isEmpty;
+    // Web gates Play / Play Next / Add to queue on `playableCount`.
+    final playableCount = pl.items.where((i) => i.available).length;
+    final busy = saving || playableCount == 0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -505,6 +509,20 @@ class _Hero extends StatelessWidget {
                       onCancel: onCancelEdit,
                     )
                   else ...[
+                    Text(
+                      s.isQobuz
+                          ? (s.isReadOnly
+                                ? 'Qobuz Playlist · Read-only'
+                                : 'Qobuz Playlist')
+                          : 'Playlist',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1.2,
+                        color: TacetColors.mutedForeground,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
                     Text(
                       s.name,
                       maxLines: 2,
@@ -556,7 +574,7 @@ class _Hero extends StatelessWidget {
                                   : 'Remove from Qobuz & keep locally?',
                               confirmLabel: confirmSync == _SyncConfirm.enable
                                   ? 'Sync'
-                                  : 'Turn off',
+                                  : 'Yes',
                               confirmSemanticLabel: 'Confirm',
                               cancelSemanticLabel:
                                   confirmSync == _SyncConfirm.enable
@@ -579,7 +597,7 @@ class _Hero extends StatelessWidget {
                         if (confirmDelete)
                           _InlineConfirm(
                             message: 'Delete?',
-                            confirmLabel: 'Delete',
+                            confirmLabel: 'Yes',
                             confirmSemanticLabel: 'Delete playlist',
                             cancelSemanticLabel: 'Cancel delete',
                             destructive: true,
@@ -791,7 +809,7 @@ class _TrackList extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(vertical: 36),
         child: Center(
           child: Text(
-            pl.isReadOnly ? 'This Qobuz playlist is empty.' : 'Empty playlist — add tracks from any album or the Recommended Songs below.',
+            'This playlist is empty',
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 13,
@@ -859,8 +877,13 @@ class _PlaylistTrackRow extends ConsumerWidget {
     return TacetListRow(
       selected: rowState.isCurrent,
       horizontalPadding: 10,
-      onTap: () =>
-          notifier.playSource(PlaylistQueueSource(pl.id), startIndex: index),
+      // Web: unavailable rows are dimmed and do not play.
+      onTap: item.available
+          ? () => notifier.playSource(
+              PlaylistQueueSource(pl.id),
+              startIndex: index,
+            )
+          : null,
       leading: SizedBox(
         width: 40,
         height: 40,
@@ -894,8 +917,32 @@ class _PlaylistTrackRow extends ConsumerWidget {
               color: TacetColors.subtleForeground,
             ),
           ),
+          // Web's TrackRowActions (Play Next / Add to Queue / Song Radio /
+          // Add to Playlist / Go to…) stay available on every row; editable
+          // rows additionally get move/remove.
+          if (item.available) ...[
+            const SizedBox(width: 4),
+            TrackOverflowMenu(
+              track: track,
+              onPlay: () => notifier.playSource(
+                PlaylistQueueSource(pl.id),
+                startIndex: index,
+              ),
+              playLabel: 'Play',
+              onOpenAlbum: (track.albumId ?? '').isNotEmpty
+                  ? () => context.push(
+                      albumDetailPath(track.albumId!, from: pl.name),
+                    )
+                  : null,
+              onOpenArtist: track.artist.isNotEmpty
+                  ? () => context.push(
+                      artistDetailPath(track.artist, from: pl.name),
+                    )
+                  : null,
+            ),
+          ],
           if (!pl.isReadOnly) ...[
-            const SizedBox(width: 6),
+            const SizedBox(width: 2),
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -925,16 +972,6 @@ class _PlaylistTrackRow extends ConsumerWidget {
               enabled: !busy,
               onPressed: () => onRemove(item),
             ),
-          ] else ...[
-            const SizedBox(width: 6),
-            TrackOverflowMenu(
-              track: track,
-              onPlay: () => notifier.playSource(
-                PlaylistQueueSource(pl.id),
-                startIndex: index,
-              ),
-              playLabel: 'Play',
-            ),
           ],
         ],
       ),
@@ -961,6 +998,27 @@ class _PlaylistTrackRow extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (!item.available) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: const Text(
+                    'Unavailable',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w500,
+                      color: TacetColors.mutedForeground,
+                    ),
+                  ),
+                ),
+              ],
               if (item.notSynced) ...[
                 const SizedBox(width: 6),
                 Semantics(
@@ -1009,6 +1067,7 @@ class _PlaylistTrackRow extends ConsumerWidget {
 class _RecommendedSongs extends ConsumerWidget {
   const _RecommendedSongs({
     required this.pl,
+    required this.qobuzConnected,
     required this.scope,
     required this.exclude,
     required this.nonce,
@@ -1022,6 +1081,7 @@ class _RecommendedSongs extends ConsumerWidget {
   });
 
   final PlaylistDetail pl;
+  final bool qobuzConnected;
   final PlaylistSuggestScope? scope;
   final List<String> exclude;
   final int nonce;
@@ -1037,11 +1097,13 @@ class _RecommendedSongs extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Default scope mirrors web: local playlists → local, Qobuz → qobuz,
     // with All one tap away.
-    final effectiveScope =
-        scope ??
-        (pl.summary.isQobuz
-            ? PlaylistSuggestScope.qobuz
-            : PlaylistSuggestScope.local);
+    // Web: `qobuzConnected ? (override ?? default-by-source) : 'local'`.
+    final effectiveScope = qobuzConnected
+        ? (scope ??
+              (pl.summary.isQobuz
+                  ? PlaylistSuggestScope.qobuz
+                  : PlaylistSuggestScope.local))
+        : PlaylistSuggestScope.local;
     // `nonce` is only a rebuild trigger; the exclude list is the real key.
     ref.watch(_nonceProvider(nonce));
     final existing = pl.items.map((i) => i.trackId).toSet();
@@ -1077,7 +1139,8 @@ class _RecommendedSongs extends ConsumerWidget {
                 ),
               ),
             ),
-            _ScopePill(value: effectiveScope, onChanged: onScope),
+            if (qobuzConnected)
+              _ScopePill(value: effectiveScope, onChanged: onScope),
             const SizedBox(width: 6),
             TacetIconButton.ghost(
               icon: LucideIcons.refreshCw,
@@ -1085,7 +1148,16 @@ class _RecommendedSongs extends ConsumerWidget {
               enabled: !busy,
               // Read the batch shown *at tap time* (not a stale build value)
               // so Refresh excludes exactly what the user is looking at.
-              onPressed: onRefresh,
+              onPressed: () {
+                // Web's Refresh is react-query's `refetch()`: it re-requests
+                // even when the exclude list (the family key) would stay the
+                // same — retrying a failed load, or an empty batch with
+                // nothing to exclude. A key change fetches on its own.
+                if (shown.isEmpty && exclude.isEmpty) {
+                  ref.invalidate(playlistSuggestionsProvider(key));
+                }
+                onRefresh();
+              },
             ),
           ],
         ),
@@ -1095,10 +1167,15 @@ class _RecommendedSongs extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(vertical: 18),
             child: Text(
               async.isLoading
-                  ? 'Finding recommendations…'
-                  : (async.hasError
-                        ? 'Recommendations unavailable.'
-                        : 'No more suggestions — Refresh for another batch.'),
+                  ? 'Finding songs that fit…'
+                  : async.hasError
+                  ? "Couldn't load recommendations — click Refresh to try again."
+                  : effectiveScope == PlaylistSuggestScope.local &&
+                        qobuzConnected
+                  ? 'No more local matches — click Refresh or switch to All or Qobuz.'
+                  : effectiveScope == PlaylistSuggestScope.qobuz
+                  ? 'No more Qobuz matches — click Refresh or switch to All or Local.'
+                  : 'No more recommendations in this batch — click Refresh for more.',
               style: const TextStyle(
                 fontSize: 12.5,
                 color: TacetColors.mutedForeground,
@@ -1343,10 +1420,17 @@ class _DuplicateDialog extends ConsumerStatefulWidget {
 }
 
 class _DuplicateDialogState extends ConsumerState<_DuplicateDialog> {
+  // Web: `name.slice(0, max(1, 160 - " (Copy)".length)) + " (Copy)"`.
+  static const _suffix = ' (Copy)';
   late final TextEditingController _controller = TextEditingController(
-    text: '${widget.playlist.name} (Copy)',
+    text:
+        '${widget.playlist.name.substring(0, (widget.playlist.name.length).clamp(0, 160 - _suffix.length))}$_suffix',
   );
-  bool _sync = false;
+  // Web: `qobuzConnected && (source === "qobuz" || defaultSyncToQobuz)`.
+  late bool _sync =
+      widget.qobuzConnected && widget.playlist.summary.source == 'qobuz';
+
+  bool get _canSubmit => _controller.text.trim().isNotEmpty;
 
   @override
   void dispose() {
@@ -1356,16 +1440,29 @@ class _DuplicateDialogState extends ConsumerState<_DuplicateDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final count = widget.playlist.summary.trackCount;
     return TacetDialog(
       title: 'Duplicate Playlist',
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              '${formatCount(count)} ${count == 1 ? 'track' : 'tracks'}',
+              style: const TextStyle(
+                fontSize: 12,
+                color: TacetColors.mutedForeground,
+              ),
+            ),
+          ),
           TacetTextField(
             controller: _controller,
             autofocus: true,
             hintText: 'Playlist name…',
+            onChanged: (_) => setState(() {}),
+            maxLength: 160,
             textInputAction: TextInputAction.done,
           ),
           if (widget.qobuzConnected) ...[
@@ -1408,9 +1505,12 @@ class _DuplicateDialogState extends ConsumerState<_DuplicateDialog> {
         TacetButton.primary(
           label: 'Duplicate',
           compact: true,
-          onPressed: () =>
-              Navigator.of(context)
-                  .pop((name: _controller.text.trim(), sync: _sync)),
+          enabled: _canSubmit,
+          onPressed: _canSubmit
+              ? () =>
+                    Navigator.of(context)
+                        .pop((name: _controller.text.trim(), sync: _sync))
+              : null,
         ),
       ],
     );

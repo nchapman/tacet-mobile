@@ -103,6 +103,9 @@ class _Server {
 
   List<Map<String, dynamic>> suggested = [];
 
+  /// Number of leading `/suggestions` requests to fail (then succeed).
+  int suggestionsFailures = 0;
+
   late final client = TacetClient(
     baseUrl: 'http://127.0.0.1:4320',
     httpClient: MockClient((req) async {
@@ -165,6 +168,10 @@ class _Server {
         return http.Response(jsonEncode(detail), 200);
       }
       if (path.contains('/suggestions') && req.method == 'GET') {
+        if (suggestionsFailures > 0) {
+          suggestionsFailures--;
+          return http.Response('{}', 500);
+        }
         return http.Response(
           jsonEncode({'tracks': suggested, 'total': suggested.length}),
           200,
@@ -318,7 +325,93 @@ void main() {
       expect(find.bySemanticsLabel('Move T-b up'), findsOneWidget);
       expect(find.bySemanticsLabel('Remove T-b from playlist'), findsOneWidget);
       expect(find.text('Recommended Songs'), findsOneWidget);
+      // Web wording: hero eyebrow, scope pill only with Qobuz, and the row
+      // actions (Play Next / Add to Queue / Song Radio) on editable rows too.
+      expect(find.text('Playlist'), findsOneWidget);
+      expect(find.text('All'), findsNothing);
+      expect(find.byType(PopupMenuButton<String>), findsNWidgets(3));
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('delete confirm uses the web "Yes" label', (tester) async {
+      final server = _Server();
+      addTearDown(server.client.close);
+      await _pump(tester, server, home: _detailScreen());
+
+      await tester.tap(find.bySemanticsLabel('Delete playlist'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete?'), findsOneWidget);
+      expect(find.text('Yes'), findsOneWidget);
+      // The trash button is replaced by the confirm while it is showing.
+      expect(find.bySemanticsLabel('Delete playlist'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Cancel delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete?'), findsNothing);
+      expect(find.bySemanticsLabel('Cancel delete'), findsNothing);
+    });
+
+    testWidgets('unavailable rows show the web badge and no row actions', (
+      tester,
+    ) async {
+      final server = _Server(
+        detail: _detailJson()
+          ..['items'] = [
+            _item('i1', 0, 'a'),
+            {..._item('i2', 1, 'b'), 'available': false},
+          ],
+      );
+      addTearDown(server.client.close);
+      await _pump(tester, server, home: _detailScreen());
+
+      expect(find.text('Unavailable'), findsOneWidget);
+      // Only the available row gets a TrackOverflowMenu.
+      expect(find.byType(PopupMenuButton<String>), findsOneWidget);
+      // Tapping the unavailable row does not start playback.
+      await tester.tap(find.text('T-b'));
+      await tester.pumpAndSettle();
+      expect(
+        server.requests.where((r) => r.$1 == 'POST'),
+        isEmpty,
+        reason: 'unavailable rows must not enqueue anything',
+      );
+    });
+
+    testWidgets('duplicate dialog matches the web defaults', (tester) async {
+      final server = _Server(
+        qobuz: true,
+        detail: _detailJson()
+          ..['source'] = 'qobuz'
+          ..['name'] = 'L' * 170,
+      );
+      addTearDown(server.client.close);
+      await _pump(tester, server, home: _detailScreen());
+
+      await tester.tap(find.text('Duplicate'));
+      await tester.pumpAndSettle();
+      expect(find.text('Duplicate Playlist'), findsOneWidget);
+      expect(find.text('3 tracks'), findsOneWidget);
+      // Name is clamped to 160 chars including the " (Copy)" suffix.
+      final field = tester.widget<TacetTextField>(find.byType(TacetTextField));
+      expect(field.controller!.text.length, 160);
+      expect(field.controller!.text, endsWith(' (Copy)'));
+      // Qobuz source + connected: sync defaults on.
+      expect(
+        tester.widget<RemixSwitch>(find.byType(RemixSwitch)).selected,
+        isTrue,
+      );
+      // Blank name disables Duplicate (web: `disabled={!dupName.trim() || saving}`).
+      final submit = find.ancestor(
+        of: find.descendant(
+          of: find.byType(TacetDialog),
+          matching: find.text('Duplicate'),
+        ),
+        matching: find.byType(TacetButton),
+      );
+      expect(tester.widget<TacetButton>(submit).enabled, isTrue);
+      await tester.enterText(find.byType(TacetTextField), '   ');
+      await tester.pumpAndSettle();
+      expect(tester.widget<TacetButton>(submit).enabled, isFalse);
     });
 
     testWidgets('reorder sends a 0-based toPosition', (tester) async {
@@ -371,7 +464,8 @@ void main() {
     testWidgets(
       'Recommended Songs: tapping All selects scope=all (not the default)',
       (tester) async {
-        final server = _Server();
+        // Web renders the scope pill only when Qobuz is connected.
+        final server = _Server(qobuz: true);
         server.suggested = [_track('s1', 'Suggest One')];
         addTearDown(server.client.close);
         await _pump(tester, server, home: _detailScreen());
@@ -402,6 +496,44 @@ void main() {
       expect(find.text('Recommended Songs'), findsNothing);
     });
 
+    testWidgets('Recommended Songs: Refresh retries after a failed load', (
+      tester,
+    ) async {
+      // Every attempt fails, including Riverpod's automatic retries.
+      final server = _Server()..suggestionsFailures = 20;
+      server.suggested = [_track('s1', 'Suggest One')];
+      addTearDown(server.client.close);
+      await _pump(tester, server, home: _detailScreen());
+      // Riverpod 3 retries providers with backoff (200ms doubling to 6.4s,
+      // 10 times) before surfacing the error; run the fake clock past that.
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+
+      // Web copy for the error state, which promises a working Refresh.
+      expect(
+        find.text(
+          "Couldn't load recommendations — click Refresh to try again.",
+        ),
+        findsOneWidget,
+      );
+      final failedAttempts = server.requests
+          .where((r) => r.$2.contains('/suggestions'))
+          .length;
+      expect(failedAttempts, greaterThan(1));
+
+      // The network is back; Refresh issues a fresh request that succeeds.
+      server.suggestionsFailures = 0;
+      await tester.tap(find.bySemanticsLabel('Refresh recommended songs'));
+      await tester.pumpAndSettle();
+      expect(
+        server.requests.where((r) => r.$2.contains('/suggestions')).length,
+        greaterThan(failedAttempts),
+        reason: 'Refresh must re-request after a failed load',
+      );
+      expect(find.text('Suggest One'), findsOneWidget);
+    });
+
     testWidgets(
       'Recommended Songs: scope pill defaults by source and Refresh excludes shown ids',
       (tester) async {
@@ -420,7 +552,7 @@ void main() {
         // Local playlist → default scope is `local` (web mirrors this).
         expect(
           first.$2,
-          '/api/v1/playlists/pl-1/suggestions?limit=20&scope=local',
+          '/api/v1/playlists/pl-1/suggestions?limit=12&scope=local',
         );
         expect(server.suggested.length, 2);
 
@@ -432,7 +564,7 @@ void main() {
         // Refresh excludes the ids just shown (comma-joined, capped at 60).
         expect(
           last.$2,
-          '/api/v1/playlists/pl-1/suggestions?limit=20&scope=local&exclude=s1%2Cs2',
+          '/api/v1/playlists/pl-1/suggestions?limit=12&scope=local&exclude=s1%2Cs2',
         );
       },
     );
@@ -467,7 +599,9 @@ void main() {
       );
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
-      expect(find.text('Add 1 track to playlist'), findsOneWidget);
+      expect(find.text('Add to Playlist'), findsOneWidget);
+      expect(find.text('1 track selected'), findsOneWidget);
+      expect(find.text('Existing Playlists'), findsOneWidget);
       expect(find.text('New playlist name…'), findsOneWidget);
       expect(
         find.bySemanticsLabel('Sync to Qobuz'),

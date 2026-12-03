@@ -231,6 +231,7 @@ class TacetTextField extends StatelessWidget {
     this.enableSuggestions = true,
     this.maxLines = 1,
     this.minLines,
+    this.maxLength,
   });
 
   final TextEditingController? controller;
@@ -250,6 +251,7 @@ class TacetTextField extends StatelessWidget {
   final bool enableSuggestions;
   final int? maxLines;
   final int? minLines;
+  final int? maxLength;
 
   static final _style = TextFieldStyler()
       .color(const Color(0x0DFFFFFF)) // white/[0.05]
@@ -286,6 +288,7 @@ class TacetTextField extends StatelessWidget {
       enableSuggestions: enableSuggestions,
       maxLines: maxLines,
       minLines: minLines,
+      maxLength: maxLength,
       style: _style,
     );
     return enabled ? field : Opacity(opacity: 0.55, child: field);

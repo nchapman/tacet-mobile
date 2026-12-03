@@ -30,7 +30,7 @@ class PlaylistCard extends ConsumerWidget {
         : null;
     final subtitle = StringBuffer(playlist.isQobuz ? 'Qobuz · ' : '')
       ..write(
-        '${playlist.trackCount} ${playlist.trackCount == 1 ? 'track' : 'tracks'}',
+        '${formatCount(playlist.trackCount)} ${playlist.trackCount == 1 ? 'track' : 'tracks'}',
       );
     if (durationLabel != null) subtitle.write(' · $durationLabel');
 
