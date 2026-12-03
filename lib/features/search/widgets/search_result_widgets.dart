@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/models.dart';
+import '../../../core/layout/breakpoints.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/state/tacet_session.dart';
 import '../../../core/theme/tacet_theme.dart';
@@ -34,14 +35,17 @@ class SearchTrackRow extends ConsumerWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            formatDuration(track.durationSec),
-            style: TextStyle(
-              fontFamily: TacetTheme.monoFontFamily,
-              fontSize: 12,
-              color: TacetColors.subtleForeground,
+          // Phones drop the duration for a calmer row, as mobile web does in
+          // `11ad22a` (its track lists hide duration below `sm` too).
+          if (TacetBreakpoints.isSmUp(context))
+            Text(
+              formatDuration(track.durationSec),
+              style: TextStyle(
+                fontFamily: TacetTheme.monoFontFamily,
+                fontSize: 12,
+                color: TacetColors.subtleForeground,
+              ),
             ),
-          ),
           TrackOverflowMenu(
             track: track,
             onPlay: playTrack,

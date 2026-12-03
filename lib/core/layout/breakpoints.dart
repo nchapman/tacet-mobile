@@ -9,6 +9,14 @@ abstract final class TacetBreakpoints {
   /// Wide tablet / desktop threshold where the right queue drawer fits comfortably.
   static const double wide = 1180;
 
+  /// Tailwind `sm` (640px): below this the layout is treated as a phone and
+  /// secondary metadata is dropped to avoid orphaned leading-dot wraps
+  /// (web `11ad22a`).
+  static const double sm = 640;
+
+  static bool isSmUp(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= sm;
+
   /// Max readable content width (`max-w-7xl` = 1280px).
   static const double maxContentWidth = 1280;
 

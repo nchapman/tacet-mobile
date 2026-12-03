@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/models.dart';
+import '../../../core/layout/breakpoints.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/state/tacet_session.dart';
 import '../../../core/theme/tacet_theme.dart';
@@ -44,6 +45,12 @@ class AlbumDetailHeader extends ConsumerWidget {
         ? (album.durationSec! / 60).round()
         : null;
     final description = stripHtml(album.description);
+    // Phones drop the record label from the hero to prevent an orphaned
+    // leading-dot wrap (web `11ad22a`); the credits sheet still shows it.
+    final showLabel =
+        album.label != null &&
+        album.label!.isNotEmpty &&
+        TacetBreakpoints.isSmUp(context);
 
     final metadataColumn = Column(
       crossAxisAlignment: isWideHeader
@@ -118,8 +125,7 @@ class AlbumDetailHeader extends ConsumerWidget {
               ),
           ],
         ),
-        if ((album.label != null && album.label!.isNotEmpty) ||
-            (album.playCount != null && album.playCount! > 0)) ...[
+        if (showLabel || (album.playCount != null && album.playCount! > 0)) ...[
           const SizedBox(height: 4),
           Wrap(
             spacing: 6,
@@ -127,7 +133,7 @@ class AlbumDetailHeader extends ConsumerWidget {
                 ? WrapAlignment.start
                 : WrapAlignment.center,
             children: [
-              if (album.label != null && album.label!.isNotEmpty)
+              if (showLabel)
                 Text(
                   '· ${album.label}',
                   style: const TextStyle(

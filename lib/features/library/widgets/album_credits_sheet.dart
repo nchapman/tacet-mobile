@@ -28,10 +28,15 @@ class AlbumFooterMetadata extends StatelessWidget {
         const SizedBox(height: 20),
         const Divider(height: 1),
         const SizedBox(height: 14),
-        if (album.releaseDate != null && album.releaseDate!.isNotEmpty)
+        // Web: `[releaseDate, label].filter(Boolean).join(" · ")` — the label
+        // shows even when the release date is unknown (it is the only place
+        // the label appears on phones, see `11ad22a`).
+        if ((album.releaseDate != null && album.releaseDate!.isNotEmpty) ||
+            (album.label != null && album.label!.isNotEmpty))
           Text(
             [
-              album.releaseDate!,
+              if (album.releaseDate != null && album.releaseDate!.isNotEmpty)
+                album.releaseDate!,
               if (album.label != null && album.label!.isNotEmpty) album.label!,
             ].join(' · '),
             style: const TextStyle(
