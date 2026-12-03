@@ -127,7 +127,7 @@ UnifiedTracksResponse  { items: UnifiedTrackItem[],    signals?, availableModes?
 - Radio engine is `tacet-rec` + local metadata fallback + Qobuz `/radio/*` (→ `/dynamic/suggest` only when sparse); ListenBrains removed earlier, Sonic source removed now.
 - Per-artist repeat penalty and ensemble-normalized spacing keys for broader early variety.
 
-**Mobile status: [x] done** — `startRadio` accepts `candidateAlbumIds`/`candidateArtistIds` (capped at 24, omitted when empty) plus a `keySuffix` so shelf-scoped stations spin independently (`album:<id>:suggested`). `radioKindLabel` → Song/Album/Artist Radio; default icon-button tooltips and the overflow menu read "Start Song Radio". Toast titles follow web ("So What Radio Started", "Suggested Albums/Artists Radio Started", fallback "Song Radio Started"). Suggested Albums/Artists headers have a `TacetRadioIconButton` seeded from the displayed shelf (`qobuz:<id>` or name for artists). Tests: `tacet_client_test.dart`, `zone_selection_test.dart` (session loading key + forwarding), `tacet_radio_button_test.dart`, `artist_detail_screen_test.dart` (local-only artist regression).
+**Mobile status: [x] done** — `startRadio` accepts `candidateAlbumIds`/`candidateArtistIds` (capped at 24, omitted when empty) plus a `keySuffix` so shelf-scoped stations spin independently (`album:<id>:suggested`). `radioKindLabel` → Song/Album/Artist Radio; default icon-button tooltips read "Start <Kind> Radio from <seed>" and the overflow menu reads "Start Song Radio". Toasts follow web's `App.tsx`: the title is the server's `seedLabel` when present, else `<Kind> Started`; the detail is `<Kind> Radio · N tracks`. Suggested Albums/Artists headers have a `TacetRadioIconButton` seeded from the displayed shelf (`qobuz:<id>` or name for artists); the button returns nothing for an empty seed. Radio actions and Signal Path are hidden in the player bar / now-playing sheet while `trackId == ''` (external playback). Queue surfaces use `LucideIcons.listOrdered` and the Queue tab reads **Suggested**. Tests: `tacet_client_test.dart`, `zone_selection_test.dart` (session loading key + forwarding), `tacet_radio_button_test.dart`, `artist_detail_screen_test.dart` (local-only artist regression).
 
 ---
 
@@ -142,7 +142,7 @@ Server-side robustness; mostly transparent to clients, but with two client-visib
 - LinkPlay: targets the named `tacet` queue; `insert_queue_at` via `AppendTracksInQueueEx` so Play Next works natively; `native_queue_dirty` reloads Tacet's authoritative queue after a failed sync.
 - Fixed off-by-one in native radio tail sync (`remove_queue_range`) that restarted the current track.
 
-**Mobile status: [x] done (client scope)** — investigation showed the web client has no `external-art` code: for LAN-HTTPS renderer art the **server** rewrites `artwork_url` to a relative `/api/v1/zones/{id}/external-art?v=…` path. Mobile's `TacetClient.resolveUrl` already resolves server-relative paths and `resolveArtworkUrl` leaves the proxy path untouched (no width bucket); both now covered by tests. Queue highlighting already treats an empty `currentItemId` as "no current item" (index -1), same as web. The one real divergence was the playback-clock key: web's `||` treats the server's `currentItemId: ""` for external tracks as absent, while Dart's `??` returned `""`, so successive external tracks shared one key. `playbackTrackKey(ZoneSnapshot)` now ports web's precedence exactly: non-empty `currentItemId` → track id → `title\0artist` → `idx:n`. Transport commands are forwarded to the server like web (no client gating). Tests: `playback_clock_test.dart` (+5), `tacet_client_test.dart`.
+**Mobile status: [x] done (client scope)** — investigation showed the web client has no `external-art` code: for LAN-HTTPS renderer art the **server** rewrites `artwork_url` to a relative `/api/v1/zones/{id}/external-art?v=…` path. Mobile's `TacetClient.resolveUrl` already resolves server-relative paths and `resolveArtworkUrl` leaves the proxy path untouched (no width bucket); both now covered by tests. Queue highlighting already treats an empty `currentItemId` as "no current item" (index -1), same as web. The one real divergence was the playback-clock key: web's `||` treats the server's `currentItemId: ""` for external tracks as absent, while Dart's `??` returned `""`, so successive external tracks shared one key. `playbackTrackKey(ZoneSnapshot)` now ports web's `usePlaybackClock` precedence: non-empty `currentItemId` → track id → `title\0artist\0album` → `idx:n`. Transport commands are forwarded to the server like web (no client gating). Tests: `playback_clock_test.dart` (+5), `tacet_client_test.dart`.
 
 ---
 
@@ -171,13 +171,14 @@ Server-side robustness; mostly transparent to clients, but with two client-visib
 | Change | Mobile relevance |
 |---|---|
 | Circular icon-only secondary actions (Play Next → Add to Queue → Radio → Library) with Play as the only pill; consistent order across heroes, cards, track rows (`ac2a87c`) | Mobile keeps `TacetButton` pills in heroes (touch targets) and the overflow-menu order Play → Start Song Radio → Play Next → Append to Queue → Add to Playlist → Library; not ported. |
-| Radix `Tip` tooltips + confirmation toasts for Play Next / Add to Queue / Added–Removed from Library (`3779504`, `c74731e`) | **Open**: mobile's `TrackOverflowMenu`/album hero queue actions are silent (no confirmation toast). `TacetToaster` exists; wiring is small but out of the v0.15.1 scope above. |
+| Radix `Tip` tooltips + confirmation toasts for Play Next / Add to Queue / Added–Removed from Library (`3779504`, `c74731e`) | **Open**: mobile's `TrackOverflowMenu`/album hero queue actions are silent (no "Playing Next" / "Added to Queue" toast). `TacetToaster` exists; wiring is small but out of the v0.15.1 scope above. |
 | Track-row library `+` becomes a removable emerald checkmark when saved; optimistic with spinner (`92dd996`) | **Open**: mobile track rows have no per-track saved indicator; library add is album-level via the hero. |
-| Search: Start Radio on `TopResultCard` + `TrackResultRow`; action order Play → Play Next → Add to Queue → Radio (`60d659a`) | **Done** for track rows: `SearchTrackRow` has an inline `TacetRadioIconButton` ("Start Song Radio from <title>"); `TopResultCard` has no radio yet. Other actions stay in the overflow menu on mobile. |
-| Mobile web polish (`11ad22a`): hide per-track checkmarks on `<sm` when whole album is in library; hide duration on `<sm` in search rows; hide label in hero on `<sm` | **Done** (`cc1d60f`): `TacetBreakpoints.isSmUp` (Tailwind `sm` = 640px) gates the search-row duration and the hero label; the credits footer shows the label independently of the release date. Per-track checkmarks are not rendered by the mobile `AlbumTrackRow`, so that rule needs no port. |
-| Queue icon standardized to `ListOrdered`; `ListMusic` reserved for playlists (`d4c1d49`) | Check `LucideIcons` usage in `QueueRelatedTab`/drawer |
-| Device picker: protocol badge + IP removed; model name in secondary line (`dd261bd`) | Check `ZonePickerSheet` rows |
-| Album art in desktop player bar navigates to album (`76a017f`) | Check `MobileMiniPlayer` tap behavior |
+| Search: Start Radio on `TopResultCard` + `TrackResultRow`; action order Play → Play Next → Add to Queue → Radio (`60d659a`) | **Done** for track rows: `SearchTrackRow` has an inline `TacetRadioIconButton` ("Start Song Radio from <title>"); **open** for `TopResultCard` (no radio / Play Next yet). Other actions stay in the overflow menu on mobile. |
+| Mobile web polish (`11ad22a`): hide per-track checkmarks on `<sm` when whole album is in library; hide duration on `<sm` in search rows; hide label in hero on `<sm` | **Done** (`cc1d60f`, `fc76f56`): `TacetBreakpoints.isSmUp` (Tailwind `sm` = 640px) gates the search-row duration, the hero label and — matching the pre-existing `hidden sm:` gates in web's `AlbumTracklist` (`a9609d5`) — the durations on album, artist-popular and Songs rows (`isTablet` for Songs, as on web). Per-track checkmarks are not rendered by the mobile `AlbumTrackRow`, so that rule needs no port. |
+| Mobile navigation: 6-item bottom nav with Playlists at position 4 (`Sidebar.tsx`) | **Done** (`fc76f56`): `MobileBottomNav` adds Playlists in web's order; `responsive_shell_test` asserts it. |
+| Queue icon standardized to `ListOrdered`; `ListMusic` reserved for playlists (`d4c1d49`) | **Done** (`43bb1cc`): queue surfaces use `LucideIcons.listOrdered`. |
+| Device picker: protocol badge + IP removed; model name in secondary line (`dd261bd`) | **Done**: `ZonePickerSheet` rows show `model` else the renderer kind ("OpenHome" / `UPNP`), never the protocol badge or host. |
+| Album art in desktop player bar navigates to album (`76a017f`) | **Done (mobile idiom)**: the mini player opens the now-playing sheet, whose artwork navigates to the album when `albumId` is set. |
 | Tauri titlebar drag/maximize, drag cursor (`75b4ad3`, `fcdd0fa`, `3440448`, `08d2f74`) | N/A |
 | Test coverage pushes (`5a1f430`, `0b10cef`, `1f96011`) | N/A |
 
@@ -190,4 +191,16 @@ Server-side robustness; mostly transparent to clients, but with two client-visib
 3. ~~**Radio wording + Suggested radio**~~ — **done**. — §3
 4. ~~**External playback**~~ — **done** (client scope; see §4).
 5. ~~**Playlists**~~ — **done** (`14715cc`, `cbc661c`; see §1).
-6. ~~**Mobile-web layout polish**~~ — **done** (`cc1d60f`; see §7).
+6. ~~**Mobile-web layout polish**~~ — **done** (`cc1d60f`, `fc76f56`; see §7).
+
+---
+
+## 9. Cross-check against `1bc54fc`
+
+A second pass compared every surface above with the web source at `1bc54fc` and fixed the verified deltas in themed commits: `43bb1cc` (radio toasts/labels, radio hidden during external playback, queue icon + "Suggested", clock key includes album), `fc76f56` (`sm` duration gates, Playlists in the bottom nav), `8355fbf` (playlists, see §1.3), `28bb05d` (similar-mode selection, see §2.5). Claims that did not hold against the source were left alone.
+
+Still open, by choice (small, non-blocking, or where web itself has no branch):
+
+- `TopResultCard` radio / Play Next; queue confirmation toasts ("Playing Next" / "Added to Queue"); per-track saved checkmark; album-hero "Add to Playlist"; `hasPlayable` transport gating (web `TransportControls.tsx`) — see §7.
+- The Playlists header count shows `0` next to the load error and the Add-to-Playlist dialog says "No playlists yet" after a failed fetch — both exactly as web does at `1bc54fc`.
+- Songs uses web's `md` breakpoint where the mobile shell uses `isTablet` (768px); treated as equivalent.

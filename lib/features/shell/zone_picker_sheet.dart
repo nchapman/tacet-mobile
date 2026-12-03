@@ -245,7 +245,13 @@ class _ZonePickerSheetState extends ConsumerState<ZonePickerSheet> {
                           ),
                         ),
                         Text(
-                          zone.renderer.model ?? zone.renderer.host,
+                          // Web (dd261bd): model name, else the renderer
+                          // kind — never the protocol badge or IP.
+                          zone.renderer.model ??
+                              (zone.renderer.kind == 'openhome'
+                                  ? 'OpenHome'
+                                  : (zone.renderer.kind ?? 'upnp')
+                                        .toUpperCase()),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
