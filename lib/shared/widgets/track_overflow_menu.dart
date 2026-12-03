@@ -71,7 +71,7 @@ class TrackOverflowMenu extends ConsumerWidget {
       },
       itemBuilder: (_) => [
         PopupMenuItem(value: 'play', child: Text(playLabel)),
-        const PopupMenuItem(value: 'radio', child: Text('Start Track Radio')),
+        const PopupMenuItem(value: 'radio', child: Text('Start Song Radio')),
         const PopupMenuItem(value: 'next', child: Text('Play Next')),
         const PopupMenuItem(value: 'end', child: Text('Append to Queue')),
         if (onAddToLibrary != null)

@@ -480,17 +480,31 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     required String id,
     int? limit,
     RadioScope? scope,
+    List<String>? candidateAlbumIds,
+    List<String>? candidateArtistIds,
+    String? keySuffix,
   }) async {
     final client = ref.read(tacetClientProvider);
     if (client == null) return null;
     final zoneId = await _resolvePlayableZoneId();
     if (!ref.mounted || zoneId == null) return null;
-    final seedKey = '${kind.name}:$id';
+    // The suffix lets a shelf-scoped station (e.g. Album Radio from Suggested
+    // Albums) spin independently of the plain Album Radio button.
+    // The suffix lets a shelf-scoped station (e.g. Album Radio from Suggested
+    // Albums) spin independently of the plain Album Radio button.
+    final seedKey = radioSeedKey(kind, id, keySuffix: keySuffix);
     state = state.copyWith(startingRadioKey: seedKey);
     try {
       final res = await client
           .zone(zoneId)
-          .startRadio(kind: kind, id: id, limit: limit, scope: scope);
+          .startRadio(
+            kind: kind,
+            id: id,
+            limit: limit,
+            scope: scope,
+            candidateAlbumIds: candidateAlbumIds,
+            candidateArtistIds: candidateArtistIds,
+          );
       _replaceZone(res.zone);
       return res.station;
     } finally {

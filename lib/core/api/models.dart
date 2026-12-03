@@ -1490,6 +1490,24 @@ enum RadioSeedKind {
       _ => RadioSeedKind.track,
     };
   }
+
+  /// User-facing name matching `radioKindLabel` in
+  /// `web/src/components/RadioButton.tsx` ("Song Radio" for tracks).
+  String get label {
+    return switch (this) {
+      RadioSeedKind.album => 'Album Radio',
+      RadioSeedKind.artist => 'Artist Radio',
+      RadioSeedKind.track => 'Song Radio',
+    };
+  }
+}
+
+/// Loading key for a radio trigger. [keySuffix] distinguishes a shelf-scoped
+/// station (e.g. Album Radio seeded from Suggested Albums) from the plain
+/// button for the same seed; an empty suffix is treated as none.
+String radioSeedKey(RadioSeedKind kind, String id, {String? keySuffix}) {
+  final suffix = (keySuffix == null || keySuffix.isEmpty) ? '' : ':$keySuffix';
+  return '${kind.name}:$id$suffix';
 }
 
 enum RadioScope { all, local }

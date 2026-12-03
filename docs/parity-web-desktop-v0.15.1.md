@@ -117,7 +117,7 @@ UnifiedTracksResponse  { items: UnifiedTrackItem[],    signals?, availableModes?
 - Radio engine is `tacet-rec` + local metadata fallback + Qobuz `/radio/*` (→ `/dynamic/suggest` only when sparse); ListenBrains removed earlier, Sonic source removed now.
 - Per-artist repeat penalty and ensemble-normalized spacing keys for broader early variety.
 
-**Mobile status: [~]** mobile has `startRadio({kind, id, limit, scope})` and still says **"Start Track Radio"** (`now_playing_sheet.dart:318`, `player_bar.dart:316`, `track_overflow_menu.dart:74`). Missing: `candidateAlbumIds`/`candidateArtistIds`, "Song" wording, Suggested Albums/Artists radio buttons, and "Suggested" labels if not already used.
+**Mobile status: [x] done** — `startRadio` accepts `candidateAlbumIds`/`candidateArtistIds` (capped at 24, omitted when empty) plus a `keySuffix` so shelf-scoped stations spin independently (`album:<id>:suggested`). `radioKindLabel` → Song/Album/Artist Radio; default icon-button tooltips and the overflow menu read "Start Song Radio". Toast titles follow web ("So What Radio Started", "Suggested Albums/Artists Radio Started", fallback "Song Radio Started"). Suggested Albums/Artists headers have a `TacetRadioIconButton` seeded from the displayed shelf (`qobuz:<id>` or name for artists). Tests: `tacet_client_test.dart`, `zone_selection_test.dart` (session loading key + forwarding), `tacet_radio_button_test.dart`, `artist_detail_screen_test.dart` (local-only artist regression).
 
 ---
 
@@ -177,7 +177,7 @@ Server-side robustness; mostly transparent to clients, but with two client-visib
 
 1. ~~**Remove Sonic** from mobile~~ — **done**.
 2. ~~**Recommendations Settings parity**~~ — **done**.
-3. **Radio wording + Suggested radio**: "Song Radio" labels, `candidateAlbumIds`/`candidateArtistIds` on `startRadio`, radio buttons on Suggested Albums/Artists shelves. — §3 *(in progress; "Suggested Albums/Artists" section titles already renamed)*
+3. ~~**Radio wording + Suggested radio**~~ — **done**. — §3
 4. **External playback**: `currentItemId == ""` handling, external-art proxy for LAN HTTPS artwork. — §4
 5. **Playlists**: models + client (§1.1–1.2), `playlists.updated` SSE, `PlaylistsScreen`, `PlaylistView` (reorder, sync toggle, duplicate, notSynced badges), Add-to-Playlist action, Recommended Songs drawer with scope + refresh. Largest item; suggest a dedicated phase. — §1
 6. **Mobile-web layout polish** from `11ad22a` where the Flutter phone layout differs. — §7

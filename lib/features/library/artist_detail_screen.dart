@@ -265,6 +265,41 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                               : widget.artistName;
                           final bio = stripHtml(qobuz?.artist.biography);
 
+                          // Resolve the Suggested Artists once, up front, so the
+                          // section header can seed "Artist Radio from Suggested
+                          // Artists" from the same list the grid renders.
+                          final modeAsync =
+                              _similarMode == SimilarMode.personalized
+                              ? null
+                              : ref.watch(
+                                  _similarArtistsProvider((
+                                    name: widget.artistName,
+                                    qobuzId: widget.qobuzArtistId,
+                                    mode: _similarMode,
+                                  )),
+                                );
+                          final qobuzSimilar =
+                              qobuz?.similarArtists ?? const <QobuzArtist>[];
+                          final suggestedArtists =
+                              _similarMode != SimilarMode.personalized
+                              ? (modeAsync?.value ??
+                                    const <UnifiedArtistItem>[])
+                              : data.similarArtists.isNotEmpty
+                              ? data.similarArtists
+                              : qobuzSimilar
+                                    .map(
+                                      (a) => UnifiedArtistItem(
+                                        name: a.name,
+                                        qobuzId: a.id,
+                                        artworkUrl: a.artworkUrl,
+                                        inLibrary: false,
+                                        albumCount: a.albumsCount ?? 0,
+                                        trackCount: 0,
+                                        score: 0,
+                                      ),
+                                    )
+                                    .toList(growable: false);
+
                           final totalLibraryTracks = data.libraryAlbums.fold(
                             0,
                             (sum, a) => sum + a.trackCount,
@@ -486,30 +521,49 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                         const SizedBox(height: 28),
                                         SectionHeader(
                                           title: 'Suggested Artists',
-                                          trailing: ref.watch(debugModeProvider)
-                                              ? SimilarModeSelect(
+                                          trailing: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              if (suggestedArtists.isNotEmpty)
+                                                TacetRadioIconButton(
+                                                  kind: RadioSeedKind.artist,
+                                                  // Server accepts a numeric Qobuz
+                                                  // ID, `qobuz:<id>`, or a name.
+                                                  seedId:
+                                                      widget.qobuzArtistId !=
+                                                          null
+                                                      ? 'qobuz:${widget.qobuzArtistId}'
+                                                      : displayName,
+                                                  tooltip: 'Start Artist Radio from Suggested Artists',
+                                                  options: RadioStartOptions(
+                                                    candidateArtistIds:
+                                                        suggestedArtists
+                                                            .map(
+                                                              (a) =>
+                                                                  a.qobuzId !=
+                                                                      null
+                                                                  ? 'qobuz:${a.qobuzId}'
+                                                                  : a.name,
+                                                            )
+                                                            .toList(
+                                                              growable: false,
+                                                            ),
+                                                    keySuffix: 'suggested',
+                                                  ),
+                                                ),
+                                              if (ref.watch(debugModeProvider))
+                                                SimilarModeSelect(
                                                   value: _similarMode,
                                                   onChanged: (m) => setState(
                                                     () => _similarMode = m,
                                                   ),
-                                                )
-                                              : null,
+                                                ),
+                                            ],
+                                          ),
                                         ),
                                         const SizedBox(height: 12),
                                         Builder(
                                           builder: (context) {
-                                            final modeAsync =
-                                                _similarMode ==
-                                                    SimilarMode.personalized
-                                                ? null
-                                                : ref.watch(
-                                                    _similarArtistsProvider((
-                                                      name: widget.artistName,
-                                                      qobuzId:
-                                                          widget.qobuzArtistId,
-                                                      mode: _similarMode,
-                                                    )),
-                                                  );
                                             if (modeAsync?.isLoading == true) {
                                               return const Padding(
                                                 padding: EdgeInsets.symmetric(
@@ -527,33 +581,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                                 ),
                                               );
                                             }
-                                            final items =
-                                                _similarMode !=
-                                                    SimilarMode.personalized
-                                                ? (modeAsync?.value ??
-                                                      const <
-                                                        UnifiedArtistItem
-                                                      >[])
-                                                : data.similarArtists.isNotEmpty
-                                                ? data.similarArtists
-                                                : qobuz!.similarArtists
-                                                      .map(
-                                                        (
-                                                          a,
-                                                        ) => UnifiedArtistItem(
-                                                          name: a.name,
-                                                          qobuzId: a.id,
-                                                          artworkUrl:
-                                                              a.artworkUrl,
-                                                          inLibrary: false,
-                                                          albumCount:
-                                                              a.albumsCount ??
-                                                              0,
-                                                          trackCount: 0,
-                                                          score: 0,
-                                                        ),
-                                                      )
-                                                      .toList(growable: false);
+                                            final items = suggestedArtists;
                                             if (items.isEmpty) {
                                               return const Padding(
                                                 padding: EdgeInsets.symmetric(

@@ -8,6 +8,43 @@ import '../../core/theme/tacet_theme.dart';
 import 'tacet_button.dart';
 import 'tacet_toast.dart';
 
+/// User-facing name for a radio seed kind, matching `radioKindLabel` in
+/// `web/src/components/RadioButton.tsx`.
+String radioKindLabel(RadioSeedKind kind) => kind.label;
+
+/// Optional shelf candidates for a station, mirroring `RadioStartOptions`.
+class RadioStartOptions {
+  const RadioStartOptions({
+    this.candidateAlbumIds,
+    this.candidateArtistIds,
+    this.keySuffix,
+  });
+
+  final List<String>? candidateAlbumIds;
+  final List<String>? candidateArtistIds;
+  final String? keySuffix;
+}
+
+/// Toast title for a started station, matching `handleStartRadio` in
+/// `web/src/App.tsx`: shelf-scoped stations name their shelf, otherwise the
+/// seed kind; a seed label wins when present.
+String radioStartedTitle({
+  required RadioStationSummary station,
+  required RadioStartOptions? options,
+  String? fallbackLabel,
+}) {
+  final label = station.seedLabel.trim().isNotEmpty
+      ? station.seedLabel.trim()
+      : (fallbackLabel ?? '').trim();
+  if (label.isNotEmpty) return '$label Radio Started';
+  final kindLabel = (options?.candidateAlbumIds?.isNotEmpty ?? false)
+      ? 'Suggested Albums Radio'
+      : (options?.candidateArtistIds?.isNotEmpty ?? false)
+      ? 'Suggested Artists Radio'
+      : radioKindLabel(station.seedKind);
+  return '$kindLabel Started';
+}
+
 /// Starts a Tacet Radio station and displays a frosted toast notification
 /// matching `web/src/components/RadioButton.tsx`.
 Future<void> triggerRadioStation(
@@ -15,13 +52,20 @@ Future<void> triggerRadioStation(
   required RadioSeedKind kind,
   required String id,
   String? fallbackLabel,
+  RadioStartOptions? options,
 }) async {
   // Capture notifiers before awaiting so navigating away mid-request never
   // uses a disposed WidgetRef.
   final session = ref.read(tacetSessionProvider.notifier);
   final toast = ref.read(tacetToastProvider.notifier);
   try {
-    final station = await session.startRadio(kind: kind, id: id);
+    final station = await session.startRadio(
+      kind: kind,
+      id: id,
+      candidateAlbumIds: options?.candidateAlbumIds,
+      candidateArtistIds: options?.candidateArtistIds,
+      keySuffix: options?.keySuffix,
+    );
     if (station == null) {
       toast.show(
         'No active speaker selected',
@@ -30,12 +74,14 @@ Future<void> triggerRadioStation(
       );
       return;
     }
-    final label = station.seedLabel.isNotEmpty
-        ? station.seedLabel
-        : (fallbackLabel ?? '');
+    final count = station.trackCount;
     toast.show(
-      label.isNotEmpty ? 'Radio Started — $label' : 'Radio Started',
-      detail: '${station.trackCount} tracks queued',
+      radioStartedTitle(
+        station: station,
+        options: options,
+        fallbackLabel: fallbackLabel,
+      ),
+      detail: '$count ${count == 1 ? 'track' : 'tracks'} queued',
       tone: TacetToastTone.radio,
     );
   } catch (err) {
@@ -55,16 +101,18 @@ class TacetRadioButton extends ConsumerWidget {
     required this.seedId,
     this.fallbackLabel,
     this.label = 'Radio',
+    this.options,
   });
 
   final RadioSeedKind kind;
   final String seedId;
   final String? fallbackLabel;
   final String label;
+  final RadioStartOptions? options;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final seedKey = '${kind.name}:$seedId';
+    final seedKey = radioSeedKey(kind, seedId, keySuffix: options?.keySuffix);
     final isBusy = ref.watch(
       tacetSessionProvider.select((s) => s.startingRadioKey == seedKey),
     );
@@ -84,13 +132,14 @@ class TacetRadioButton extends ConsumerWidget {
               kind: kind,
               id: seedId,
               fallbackLabel: fallbackLabel,
+              options: options,
             ),
     );
   }
 }
 
 /// Compact icon-only Radio trigger used in PlayerBar, NowPlayingSheet, and
-/// track rows.
+/// track rows. [tooltip] defaults to "Start Song, Album, or Artist Radio".
 class TacetRadioIconButton extends ConsumerWidget {
   const TacetRadioIconButton({
     super.key,
@@ -98,18 +147,20 @@ class TacetRadioIconButton extends ConsumerWidget {
     required this.seedId,
     this.fallbackLabel,
     this.size = 18,
-    this.tooltip = 'Start Radio',
+    this.tooltip,
+    this.options,
   });
 
   final RadioSeedKind kind;
   final String seedId;
   final String? fallbackLabel;
   final double size;
-  final String tooltip;
+  final String? tooltip;
+  final RadioStartOptions? options;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final seedKey = '${kind.name}:$seedId';
+    final seedKey = radioSeedKey(kind, seedId, keySuffix: options?.keySuffix);
     final isBusy = ref.watch(
       tacetSessionProvider.select((s) => s.startingRadioKey == seedKey),
     );
@@ -118,7 +169,7 @@ class TacetRadioIconButton extends ConsumerWidget {
     );
 
     return Tooltip(
-      message: tooltip,
+      message: tooltip ?? 'Start ${radioKindLabel(kind)}',
       child: IconButton(
         onPressed: anyBusy
             ? null
@@ -127,6 +178,7 @@ class TacetRadioIconButton extends ConsumerWidget {
                 kind: kind,
                 id: seedId,
                 fallbackLabel: fallbackLabel,
+                options: options,
               ),
         icon: isBusy
             ? SizedBox(

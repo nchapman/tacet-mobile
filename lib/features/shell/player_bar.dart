@@ -313,7 +313,7 @@ class DesktopPlayerBar extends ConsumerWidget {
                         seedId: snap.trackId!,
                         fallbackLabel: snap.title,
                         size: 16,
-                        tooltip: 'Start Track Radio',
+                        tooltip: 'Start Song Radio',
                       ),
                     TacetIconButton.ghost(
                       icon: LucideIcons.listMusic,

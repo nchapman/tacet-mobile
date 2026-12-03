@@ -315,7 +315,7 @@ class NowPlayingSheet extends ConsumerWidget {
                               seedId: snap.trackId!,
                               fallbackLabel: snap.title,
                               size: 18,
-                              tooltip: 'Start Track Radio',
+                              tooltip: 'Start Song Radio',
                             ),
                           ],
                         ),

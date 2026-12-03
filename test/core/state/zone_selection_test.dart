@@ -175,8 +175,105 @@ void main() {
       );
       expect(container.read(tacetSessionProvider).lastError, isNull);
     });
+
+    test('startRadio forwards shelf candidates and tracks the suffixed loading key', () async {
+      SharedPreferences.setMockInitialValues({
+        kServerUrlPrefKey: 'http://192.168.1.10:4320',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      Map<String, dynamic>? radioBody;
+      String? startingKeyDuringRequest;
+
+      final mockHttp = MockClient((req) async {
+        if (req.method == 'POST' && req.url.path.endsWith('/radio')) {
+          radioBody = jsonDecode(req.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({
+              'zone': _zoneJson(),
+              'station': {
+                'seedKind': 'album',
+                'seedLabel': 'Kind of Blue',
+                'trackCount': 25,
+                'sourceCounts': {'shelf': 25},
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 200);
+      });
+
+      final client = TacetClient(
+        baseUrl: 'http://192.168.1.10:4320',
+        httpClient: mockHttp,
+      );
+      addTearDown(client.close);
+
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          tacetClientProvider.overrideWithValue(client),
+          localPlayerProvider.overrideWith(_StubLocalPlayerNotifier.new),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final session = container.read(tacetSessionProvider.notifier);
+      // Observe the loading key while the request is in flight.
+      container.listen(tacetSessionProvider, (_, next) {
+        if (next.startingRadioKey != null) {
+          startingKeyDuringRequest = next.startingRadioKey;
+        }
+      });
+
+      final station = await session.startRadio(
+        kind: RadioSeedKind.album,
+        id: 'local:abc',
+        candidateAlbumIds: const ['local:a1', 'local:a2'],
+        keySuffix: 'suggested',
+      );
+
+      expect(station?.seedLabel, 'Kind of Blue');
+      expect(radioBody?['candidateAlbumIds'], ['local:a1', 'local:a2']);
+      expect(radioBody?.containsKey('candidateArtistIds'), isFalse);
+      expect(startingKeyDuringRequest, 'album:local:abc:suggested');
+      expect(container.read(tacetSessionProvider).startingRadioKey, isNull);
+      expect(
+        container.read(tacetSessionProvider).selectedZoneId,
+        'player-this-phone',
+      );
+    });
   });
 }
+
+/// Minimal playing-zone payload used to satisfy StartRadioResponse parsing.
+Map<String, dynamic> _zoneJson() => {
+  'zoneId': 'player-this-phone',
+  'renderer': {
+    'id': 'player-this-phone',
+    'name': 'This Android',
+    'location': '',
+    'host': 'local',
+    'kind': 'player',
+    'hasVolume': true,
+    'supportsSetNext': true,
+    'supportsSeek': true,
+    'supportsEvents': true,
+  },
+  'revision': 3,
+  'state': 'playing',
+  'positionSec': 0,
+  'positionUpdatedAt': '2026-01-01T00:00:00Z',
+  'durationSec': 180,
+  'volume': 100,
+  'muted': false,
+  'queue': <Object>[],
+  'currentIndex': 0,
+  'gaplessArmed': false,
+  'eventsActive': true,
+  'repeat': 'off',
+  'shuffle': false,
+};
 
 class _StubLocalPlayerNotifier extends LocalPlayerNotifier {
   @override

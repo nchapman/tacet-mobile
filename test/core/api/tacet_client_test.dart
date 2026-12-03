@@ -196,6 +196,58 @@ void main() {
       expect(res.station.sourceCounts['local'], 22);
     });
 
+    test('startRadio sends shelf candidates (capped at 24) and omits them when empty', () async {
+      final bodies = <Map<String, dynamic>>[];
+      final mock = MockClient((req) async {
+        bodies.add(jsonDecode(req.body) as Map<String, dynamic>);
+        return http.Response(
+          jsonEncode({
+            'zone': {'zoneId': 'z1'},
+            'station': {
+              'seedKind': 'album',
+              'seedLabel': 'Kind of Blue',
+              'trackCount': 25,
+              'sourceCounts': {'local': 25},
+            },
+          }),
+          200,
+        );
+      });
+      final client = TacetClient(
+        baseUrl: 'http://127.0.0.1:4320',
+        httpClient: mock,
+      );
+
+      await client
+          .zone('z1')
+          .startRadio(
+            kind: RadioSeedKind.album,
+            id: 'local:abc',
+            candidateAlbumIds: List.generate(30, (i) => 'local:a$i'),
+          );
+      await client
+          .zone('z1')
+          .startRadio(
+            kind: RadioSeedKind.artist,
+            id: 'Miles Davis',
+            candidateArtistIds: const ['qobuz:123', 'John Coltrane'],
+          );
+      await client
+          .zone('z1')
+          .startRadio(kind: RadioSeedKind.track, id: 'local:t1');
+
+      expect(bodies[0]['candidateAlbumIds'], hasLength(24));
+      expect(
+        (bodies[0]['candidateAlbumIds'] as List<dynamic>).first,
+        'local:a0',
+      );
+      expect(bodies[0].containsKey('candidateArtistIds'), isFalse);
+      expect(bodies[1]['candidateArtistIds'], ['qobuz:123', 'John Coltrane']);
+      expect(bodies[1].containsKey('candidateAlbumIds'), isFalse);
+      expect(bodies[2].containsKey('candidateAlbumIds'), isFalse);
+      expect(bodies[2].containsKey('candidateArtistIds'), isFalse);
+    });
+
     test(
       'parses unified similarity, enrichment, and recommend status',
       () async {

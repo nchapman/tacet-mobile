@@ -23,29 +23,35 @@ import 'widgets/album_detail_header.dart';
 import 'widgets/album_track_row.dart';
 
 final _similarAlbumsProvider = StreamProvider.autoDispose
-    .family<List<Album>, ({String albumId, SimilarMode mode})>((ref, query) {
+    .family<UnifiedAlbumsResponse, ({String albumId, SimilarMode mode})>((
+      ref,
+      query,
+    ) {
       final client = ref.watch(tacetClientProvider);
-      if (client == null) return Stream.value(const []);
-      return swrLiveStream<List<Album>>((onRevalidated) async {
+      if (client == null) {
+        return Stream.value(const UnifiedAlbumsResponse(items: []));
+      }
+      return swrLiveStream<UnifiedAlbumsResponse>((onRevalidated) async {
         try {
-          final res = await client.getUnifiedSimilarAlbums(
+          return await client.getUnifiedSimilarAlbums(
             query.albumId,
             mode: query.mode,
             limit: 10,
-            onRevalidated: (fresh) => onRevalidated(fresh.items),
+            onRevalidated: onRevalidated,
           );
-          return res.items;
         } catch (_) {
           if (query.mode == SimilarMode.personalized) {
-            return client
+            final items = await client
                 .getSimilarAlbums(
                   query.albumId,
                   limit: 10,
-                  onRevalidated: onRevalidated,
+                  onRevalidated: (fresh) =>
+                      onRevalidated(UnifiedAlbumsResponse(items: fresh)),
                 )
                 .catchError((_) => const <Album>[]);
+            return UnifiedAlbumsResponse(items: items);
           }
-          return const [];
+          return const UnifiedAlbumsResponse(items: []);
         }
       });
     });
@@ -357,11 +363,14 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                           )),
                         );
                         final displayedSimilar =
-                            (similarAsync.value ?? const <Album>[])
+                            (similarAsync.value?.items ?? const <Album>[])
                                 .where((s) => s.id != album.id)
                                 .take(6)
                                 .toList(growable: false);
                         final loadingSimilar = similarAsync.isLoading;
+                        final availableSimilarModes =
+                            similarAsync.value?.availableModes ??
+                            const <SimilarMode>[];
                         final showSimilarSection =
                             displayedSimilar.isNotEmpty ||
                             _similarMode != SimilarMode.personalized;
@@ -452,14 +461,32 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                               padding: EdgeInsets.fromLTRB(hPad, 32, hPad, 14),
                               sliver: SliverToBoxAdapter(
                                 child: SectionHeader(
-                                  title: 'Similar Albums',
-                                  trailing: ref.watch(debugModeProvider)
-                                      ? SimilarModeSelect(
+                                  title: 'Suggested Albums',
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (displayedSimilar.isNotEmpty)
+                                        TacetRadioIconButton(
+                                          kind: RadioSeedKind.album,
+                                          seedId: album.id,
+                                          tooltip: 'Start Album Radio from Suggested Albums',
+                                          options: RadioStartOptions(
+                                            candidateAlbumIds: displayedSimilar
+                                                .map((a) => a.id)
+                                                .toList(growable: false),
+                                            keySuffix: 'suggested',
+                                          ),
+                                        ),
+                                      if (ref.watch(debugModeProvider) &&
+                                          availableSimilarModes.length > 1)
+                                        SimilarModeSelect(
                                           value: _similarMode,
+                                          availableModes: availableSimilarModes,
                                           onChanged: (m) =>
                                               setState(() => _similarMode = m),
-                                        )
-                                      : null,
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),

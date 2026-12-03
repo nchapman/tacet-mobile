@@ -212,11 +212,16 @@ class ZoneClient {
     return ZoneSnapshot.fromJson(json);
   }
 
+  /// Starts a Radio station. [candidateAlbumIds] / [candidateArtistIds]
+  /// (mutually exclusive, max 24 each) restrict candidates to a Suggested
+  /// shelf; the server reranks them against the seed + taste profile.
   Future<StartRadioResponse> startRadio({
     required RadioSeedKind kind,
     required String id,
     int? limit,
     RadioScope? scope,
+    List<String>? candidateAlbumIds,
+    List<String>? candidateArtistIds,
   }) async {
     final json = await _client.requestJson(
       _zonePath('/radio'),
@@ -226,6 +231,14 @@ class ZoneClient {
         'id': id,
         'limit': ?limit,
         if (scope != null) 'scope': scope.name,
+        if (candidateAlbumIds != null && candidateAlbumIds.isNotEmpty)
+          'candidateAlbumIds': candidateAlbumIds
+              .take(24)
+              .toList(growable: false),
+        if (candidateArtistIds != null && candidateArtistIds.isNotEmpty)
+          'candidateArtistIds': candidateArtistIds
+              .take(24)
+              .toList(growable: false),
       },
     );
     return StartRadioResponse.fromJson(json);
