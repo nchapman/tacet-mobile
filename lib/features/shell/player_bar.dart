@@ -99,7 +99,7 @@ class DesktopPlayerBar extends ConsumerWidget {
                             const SizedBox(height: 2),
                             Row(
                               children: [
-                                if (snap.trackId != null)
+                                if (snap.trackId?.isNotEmpty ?? false)
                                   Consumer(
                                     builder: (context, ref, _) {
                                       // Subscribe to track/zone audio fields so
@@ -307,7 +307,7 @@ class DesktopPlayerBar extends ConsumerWidget {
                     _DesktopVolumeControl(
                       showInlineSlider: showInlineVolumeSlider,
                     ),
-                    if (snap.trackId != null)
+                    if (snap.trackId?.isNotEmpty ?? false)
                       TacetRadioIconButton(
                         kind: RadioSeedKind.track,
                         seedId: snap.trackId!,
@@ -316,7 +316,7 @@ class DesktopPlayerBar extends ConsumerWidget {
                         tooltip: 'Start Song Radio',
                       ),
                     TacetIconButton.ghost(
-                      icon: LucideIcons.listMusic,
+                      icon: LucideIcons.listOrdered,
                       semanticLabel: 'Queue',
                       size: 32,
                       iconSize: 18,

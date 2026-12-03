@@ -48,12 +48,60 @@ void main() {
     });
   });
 
+  testWidgets('TacetRadioButton defaults to the web hero label', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [tacetSessionProvider.overrideWith(_IdleSession.new)],
+        child: TacetMixScope(
+          child: const MaterialApp(
+            home: Scaffold(
+              body: TacetRadioButton(
+                kind: RadioSeedKind.album,
+                seedId: 'local:a1',
+                fallbackLabel: 'Kind of Blue',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Start Album Radio from Kind of Blue'), findsOneWidget);
+  });
+
+  testWidgets('TacetRadioIconButton renders nothing for an empty seed', (
+    tester,
+  ) async {
+    // External tracks carry `id: ""`; web's RadioIconButton returns null.
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [tacetSessionProvider.overrideWith(_IdleSession.new)],
+        child: TacetMixScope(
+          child: const MaterialApp(
+            home: Scaffold(
+              body: TacetRadioIconButton(
+                kind: RadioSeedKind.track,
+                seedId: '',
+                tooltip: 'Start Song Radio from X',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.bySemanticsLabel('Start Song Radio from X'), findsNothing);
+    expect(find.byIcon(LucideIcons.radio), findsNothing);
+  });
+
   group('radioStartedTitle', () {
     test('prefers the seed label', () {
       expect(
         radioStartedTitle(station: _station, options: null),
         'So What Radio Started',
       );
+      // Web only uses the server's seedLabel; an empty one falls back to
+      // the kind ("<Kind> Started"), never to a client-side label.
       expect(
         radioStartedTitle(
           station: const RadioStationSummary(
@@ -62,9 +110,8 @@ void main() {
             trackCount: 1,
           ),
           options: null,
-          fallbackLabel: 'Blue in Green',
         ),
-        'Blue in Green Radio Started',
+        'Song Radio Started',
       );
     });
 

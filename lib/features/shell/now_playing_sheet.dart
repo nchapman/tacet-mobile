@@ -154,7 +154,7 @@ class NowPlayingSheet extends ConsumerWidget {
                             ),
                           ),
                           TacetIconButton.ghost(
-                            icon: LucideIcons.listMusic,
+                            icon: LucideIcons.listOrdered,
                             semanticLabel: 'Queue',
                             size: 40,
                             iconSize: 20,
@@ -220,7 +220,7 @@ class NowPlayingSheet extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      if (snap.trackId != null)
+                      if (snap.trackId?.isNotEmpty ?? false)
                         Wrap(
                           spacing: 4,
                           crossAxisAlignment: WrapCrossAlignment.center,
@@ -304,7 +304,7 @@ class NowPlayingSheet extends ConsumerWidget {
                             color: TacetColors.mutedForeground,
                           ),
                         ),
-                      if (snap.trackId != null) ...[
+                      if (snap.trackId?.isNotEmpty ?? false) ...[
                         const SizedBox(height: 10),
                         Row(
                           children: [

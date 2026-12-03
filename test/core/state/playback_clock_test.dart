@@ -136,19 +136,17 @@ void main() {
       expect(playbackTrackKey(zone(currentItemId: 'item-1')), 'item-1');
     });
 
-    test(
-      'treats an empty currentItemId as external and keys on title+artist',
-      () {
-        expect(
-          playbackTrackKey(zone(currentItemId: '', currentTrack: external)),
-          'Blue in Green\u0000Miles Davis',
-        );
-        expect(
-          playbackTrackKey(zone(currentTrack: external)),
-          'Blue in Green\u0000Miles Davis',
-        );
-      },
-    );
+    test('treats an empty currentItemId as external and keys on title0artist0album', () {
+      // Web: `${title}\0${artist}\0${album}`.
+      expect(
+        playbackTrackKey(zone(currentItemId: '', currentTrack: external)),
+        'Blue in Green\u0000Miles Davis\u0000Kind of Blue',
+      );
+      expect(
+        playbackTrackKey(zone(currentTrack: external)),
+        'Blue in Green\u0000Miles Davis\u0000Kind of Blue',
+      );
+    });
 
     test('prefers the track id when the external track carries one', () {
       expect(
@@ -190,7 +188,7 @@ void main() {
       );
       expect(
         playbackTrackKey(zone(currentItemId: '', currentTrack: blank)),
-        '\u0000',
+        '\u0000\u0000',
       );
     });
   });

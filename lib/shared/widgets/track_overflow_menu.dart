@@ -46,12 +46,7 @@ class TrackOverflowMenu extends ConsumerWidget {
           case 'play':
             onPlay();
           case 'radio':
-            triggerRadioStation(
-              ref,
-              kind: RadioSeedKind.track,
-              id: track.id,
-              fallbackLabel: track.title,
-            );
+            triggerRadioStation(ref, kind: RadioSeedKind.track, id: track.id);
           case 'next':
             notifier.addSource(
               TracksQueueSource([track.id]),

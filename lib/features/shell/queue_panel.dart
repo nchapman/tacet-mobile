@@ -81,7 +81,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
           child: Row(
             children: [
               const Icon(
-                LucideIcons.listMusic,
+                LucideIcons.listOrdered,
                 size: 16,
                 color: TacetColors.mutedForeground,
               ),
@@ -126,7 +126,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
               ),
               const SizedBox(width: 18),
               _QueueTabButton(
-                label: 'Similar',
+                label: 'Suggested',
                 selected: _tab == _QueueTab.similar,
                 onTap: () => setState(() => _tab = _QueueTab.similar),
               ),

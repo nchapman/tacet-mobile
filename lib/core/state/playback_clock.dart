@@ -21,7 +21,11 @@ String playbackTrackKey(ZoneSnapshot z) {
   final trackId = z.currentTrack?.id;
   if (trackId != null && trackId.isNotEmpty) return trackId;
   final track = z.currentTrack;
-  if (track != null) return '${track.title}\u0000${track.artist}';
+  // Web keys on title\0artist\0album so two external tracks sharing
+  // title+artist but on different albums still reset the clock.
+  if (track != null) {
+    return '${track.title}\u0000${track.artist}\u0000${track.album}';
+  }
   return 'idx:${z.currentIndex}';
 }
 
