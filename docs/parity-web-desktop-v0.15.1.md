@@ -55,7 +55,16 @@ Semantics worth preserving on mobile:
 - Playback of a playlist uses the existing album/queue playback path (`start_index` etc.).
 - Automatic playlist naming was **removed**.
 
-**Mobile status: [ ]** no playlist feature at all (`grep -ri playlist lib` only hits Signal Path copy).
+**Mobile status: [x] done** (`14715cc` models/client/SSE, `cbc661c` UI).
+
+- `lib/core/api/models.dart`: `PlaylistSummary`/`PlaylistItem`/`PlaylistDetail` (flat wire, `copyWith`), `PlaylistsResponse`, `PlaylistAddTracksResponse`, `PlaylistSuggestionsResponse`, `PlaylistsUpdatedEvent`, `PlaylistTrackInput.fromTrack` (`durationSec` rounded to the server's `i32`), `PlaylistQueueSource`, `Track.isrc`.
+- `lib/core/api/tacet_client.dart`: all 11 endpoints (ids percent-encoded, `syncToQobuz`/`tracks` omitted when unset, `exclude` comma-joined, `toPosition` 0-based as the server expects; GETs served stale-while-revalidate). `TacetSessionState.playlistsRevision` bumps on `playlists.updated` and evicts the `/api/v1/playlists` cache prefix.
+- `PlaylistsScreen`: grid (`PlaylistArtwork` 2×2 mosaic / single cover / glass placeholder), All/Local/Qobuz pill when Qobuz playlists exist, Sync-Qobuz when connected, New Playlist, per-filter empty states. Route `/playlists` is a shell branch; sidebar entry after Songs.
+- `PlaylistDetailScreen` (`/playlists/:id`): hero with Play / Play Next / Add to queue / Duplicate (modal with optional "Sync to Qobuz"), inline `Sync this playlist to Qobuz?` / `Remove from Qobuz & keep locally?` confirm, `Synced from Qobuz (read-only)` pill, rename/description form, inline `Delete?` confirm, move up/down + remove with optimistic update and rollback, `CloudOff` on `notSynced` rows and `Cloud` on Qobuz tracks.
+- `AddToPlaylistDialog` behind "Add to Playlist" in `TrackOverflowMenu`; toasts reproduce web's wording and precedence (`Saved to Playlist`, `Playlist Created`, `Already in Playlist`, `Added to Playlist` with "n already there, m local only").
+- Recommended Songs: All/Local/Qobuz pill (default Local for local playlists, Qobuz for Qobuz playlists), Refresh excludes the shown ids (capped at 60, resets when exhausted), add-suggested with `allowDuplicates: false`.
+- Differences: Flutter has no drag-reorder; the web's instant up/down buttons are the mobile affordance. The Recommended Songs section is inline (no drawer) to match the other mobile detail screens. Mutation responses are written into the SWR cache via `SwrCache.put` (web's `setQueryData`).
+- Tests: `test/core/api/playlists_client_test.dart`, `test/core/state/playlists_session_test.dart`, `test/features/playlists/playlist_mutations_test.dart`, `test/features/playlists/playlist_screens_test.dart`.
 
 ---
 
@@ -179,5 +188,5 @@ Server-side robustness; mostly transparent to clients, but with two client-visib
 2. ~~**Recommendations Settings parity**~~ — **done**.
 3. ~~**Radio wording + Suggested radio**~~ — **done**. — §3
 4. ~~**External playback**~~ — **done** (client scope; see §4).
-5. **Playlists**: models + client (§1.1–1.2), `playlists.updated` SSE, `PlaylistsScreen`, `PlaylistView` (reorder, sync toggle, duplicate, notSynced badges), Add-to-Playlist action, Recommended Songs drawer with scope + refresh. Largest item; suggest a dedicated phase. — §1
+5. ~~**Playlists**~~ — **done** (`14715cc`, `cbc661c`; see §1).
 6. **Mobile-web layout polish** from `11ad22a` where the Flutter phone layout differs. — §7
