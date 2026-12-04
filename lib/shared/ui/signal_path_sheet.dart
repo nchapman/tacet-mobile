@@ -5,6 +5,7 @@ import '../../core/api/models.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
 import 'tacet_badge.dart';
+import 'tacet_primitives.dart';
 import 'tacet_sheet.dart';
 
 bool _isLosslessTrack(Track track) {
@@ -95,25 +96,51 @@ class SignalPathTrigger extends StatelessWidget {
         ) ??
         '';
 
-    return Semantics(
-      button: true,
-      label: 'Signal path',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => showSignalPathSheet(
-          context,
-          track: track,
-          zone: zone,
-          streamMode: streamMode,
-        ),
-        child: compact
-            ? SizedBox(
-                width: 28,
-                height: 28,
-                child: Center(
-                  child: Container(
-                    width: 8,
-                    height: 8,
+    return TacetPressable(
+      semanticsLabel: 'Signal path',
+      borderRadius: BorderRadius.circular(999),
+      onTap: () => showSignalPathSheet(
+        context,
+        track: track,
+        zone: zone,
+        streamMode: streamMode,
+      ),
+      child: compact
+          ? SizedBox(
+              width: 28,
+              height: 28,
+              child: Center(
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: dotColor,
+                    boxShadow: [
+                      BoxShadow(
+                        color: dotColor.withValues(alpha: 0.65),
+                        blurRadius: 6,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          : Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: TacetColors.primary.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: TacetColors.primary.withValues(alpha: 0.12),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: dotColor,
@@ -125,51 +152,19 @@ class SignalPathTrigger extends StatelessWidget {
                       ],
                     ),
                   ),
-                ),
-              )
-            : Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: TacetColors.primary.withValues(alpha: 0.06),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: TacetColors.primary.withValues(alpha: 0.12),
+                  const SizedBox(width: 7),
+                  Text(
+                    label.isNotEmpty ? label : 'Signal Path',
+                    style: const TextStyle(
+                      fontFamily: TacetTheme.monoFontFamily,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: TacetColors.foreground,
+                    ),
                   ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: dotColor,
-                        boxShadow: [
-                          BoxShadow(
-                            color: dotColor.withValues(alpha: 0.65),
-                            blurRadius: 6,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 7),
-                    Text(
-                      label.isNotEmpty ? label : 'Signal Path',
-                      style: const TextStyle(
-                        fontFamily: TacetTheme.monoFontFamily,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: TacetColors.foreground,
-                      ),
-                    ),
-                  ],
-                ),
+                ],
               ),
-      ),
+            ),
     );
   }
 }

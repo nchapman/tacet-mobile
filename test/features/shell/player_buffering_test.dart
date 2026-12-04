@@ -1,9 +1,14 @@
+import 'dart:ui' show SemanticsRole, Tristate;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
@@ -11,6 +16,7 @@ import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/features/shell/now_playing_sheet.dart';
 import 'package:tacet_mobile/features/shell/player_bar.dart';
 import 'package:tacet_mobile/features/shell/queue_panel.dart';
+import 'package:tacet_mobile/features/shell/queue_related_tab.dart';
 import 'package:tacet_mobile/features/shell/widgets/playback_scrubber.dart';
 import 'package:tacet_mobile/shared/ui/ui.dart';
 import 'package:tacet_mobile/shared/widgets/album_art.dart';
@@ -80,6 +86,29 @@ ZoneSnapshot _zone(PlaybackState state) {
       ext: 'flac',
       durationSec: 562,
     ),
+    gaplessArmed: false,
+    eventsActive: true,
+  );
+}
+
+ZoneSnapshot _populatedQueue() {
+  final track = _zone(PlaybackState.playing).currentTrack!;
+  return ZoneSnapshot(
+    zoneId: 'z1',
+    renderer: _zone(PlaybackState.playing).renderer,
+    revision: 1,
+    state: PlaybackState.playing,
+    positionSec: 10,
+    positionUpdatedAt: '',
+    durationSec: 240,
+    volume: 50,
+    muted: false,
+    currentItemId: 'item-1',
+    currentIndex: 0,
+    currentTrack: track,
+    queue: [
+      for (var i = 1; i <= 3; i++) QueueItem(itemId: 'item-$i', track: track),
+    ],
     gaplessArmed: false,
     eventsActive: true,
   );
@@ -238,30 +267,128 @@ void main() {
   );
 
   testWidgets(
+    'QueuePanel exposes one full-size panel and keyboard-navigable tabs',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tacetClientProvider.overrideWithValue(null),
+            tacetSessionProvider.overrideWith(
+              () => _TestSessionNotifier(const TacetSessionState()),
+            ),
+          ],
+          child: const TacetMixScope(child: ShellTestApp(body: QueuePanel())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      void expectSelection(String label, String content) {
+        final tab = find.semantics.byPredicate(
+          (n) => n.role == SemanticsRole.tab,
+        );
+        expect(tab, findsNWidgets(2));
+        expect(
+          tab
+              .evaluate()
+              .where((n) => n.flagsCollection.isSelected == Tristate.isTrue)
+              .single
+              .label,
+          label,
+        );
+        expect(
+          find.semantics.byPredicate((n) => n.role == SemanticsRole.tabBar),
+          findsOneWidget,
+        );
+        expect(
+          find.semantics.byPredicate((n) => n.role == SemanticsRole.tabPanel),
+          findsOneWidget,
+        );
+        expect(find.text(content), findsOneWidget);
+        final panel = tester.getRect(find.byType(RemixTabView));
+        expect(panel.left, tester.getRect(find.byType(QueuePanel)).left);
+        expect(panel.right, tester.getRect(find.byType(QueuePanel)).right);
+        expect(panel.top, tester.getBottomLeft(find.byType(TacetDivider)).dy);
+        expect(panel.bottom, tester.getBottomLeft(find.byType(QueuePanel)).dy);
+      }
+
+      for (final tab in find.byType(RemixTab).evaluate()) {
+        expect(tab.size!.width, greaterThanOrEqualTo(48));
+        expect(tab.size!.height, greaterThanOrEqualTo(48));
+      }
+      expectSelection('Up Next', 'Queue is empty');
+      expect(find.byType(QueueRelatedTab, skipOffstage: false), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expectSelection('Suggested', 'Nothing playing');
+      expect(find.text('Queue is empty'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expectSelection('Up Next', 'Queue is empty');
+      expect(find.byType(QueueRelatedTab, skipOffstage: false), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'QueuePanel artist opens the artist detail without jumping the row',
+    (tester) async {
+      final zone = _populatedQueue();
+      final session = _TestSessionNotifier(
+        TacetSessionState(selectedZoneId: zone.zoneId, zones: [zone]),
+      );
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      var closes = 0;
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => QueuePanel(onClose: () => closes++),
+          ),
+          GoRoute(
+            path: '/artists/:name',
+            builder: (_, state) =>
+                Text('Artist: ${state.pathParameters['name']}'),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tacetClientProvider.overrideWithValue(null),
+            tacetSessionProvider.overrideWith(() => session),
+            sharedPreferencesProvider.overrideWithValue(prefs),
+          ],
+          child: TacetMixScope(
+            child: WidgetsApp.router(
+              color: const Color(0xff000000),
+              routerConfig: router,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Suggested'));
+      await tester.pumpAndSettle();
+      expect(find.text('Clear'), findsNothing);
+      await tester.tap(find.text('Up Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('Clear'), findsOneWidget);
+      await tester.tap(find.text(zone.currentTrack!.artist).first);
+      await tester.pumpAndSettle();
+      expect(closes, 1);
+      expect(session.jumps, isEmpty);
+      expect(find.text('Artist: Miles Davis'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'QueuePanel supports tap and reorder',
     (tester) async {
-      final track = _zone(PlaybackState.playing).currentTrack!;
-      final queueZone = ZoneSnapshot(
-        zoneId: 'z1',
-        renderer: _zone(PlaybackState.playing).renderer,
-        revision: 1,
-        state: PlaybackState.playing,
-        positionSec: 10,
-        positionUpdatedAt: '',
-        durationSec: 240,
-        volume: 50,
-        muted: false,
-        currentItemId: 'item-1',
-        currentIndex: 0,
-        currentTrack: track,
-        queue: [
-          for (var i = 1; i <= 3; i++)
-            QueueItem(itemId: 'item-$i', track: track),
-        ],
-        gaplessArmed: false,
-        eventsActive: true,
-      );
-
+      final queueZone = _populatedQueue();
+      final track = queueZone.currentTrack!;
       final session = _TestSessionNotifier(
         TacetSessionState(
           connected: true,

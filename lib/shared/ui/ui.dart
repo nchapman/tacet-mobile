@@ -12,6 +12,7 @@ export 'tacet_card.dart';
 export 'tacet_chip.dart';
 export 'tacet_controls.dart';
 export 'tacet_dialog.dart';
+export 'tacet_link.dart';
 export 'tacet_list_row.dart';
 export 'tacet_menu.dart';
 export 'tacet_primitives.dart';

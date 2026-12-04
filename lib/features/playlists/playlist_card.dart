@@ -34,13 +34,13 @@ class PlaylistCard extends ConsumerWidget {
       );
     if (durationLabel != null) subtitle.write(' · $durationLabel');
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: GestureDetector(
-            onTap: onOpen,
-            behavior: HitTestBehavior.opaque,
+    return TacetPressable(
+      onTap: onOpen,
+      borderRadius: BorderRadius.circular(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -60,38 +60,29 @@ class PlaylistCard extends ConsumerWidget {
               ],
             ),
           ),
-        ),
-        const SizedBox(height: 10),
-        GestureDetector(
-          onTap: onOpen,
-          behavior: HitTestBehavior.opaque,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                playlist.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: TacetColors.foreground,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle.toString(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: TacetColors.mutedForeground,
-                ),
-              ),
-            ],
+          const SizedBox(height: 10),
+          Text(
+            playlist.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: TacetColors.foreground,
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: 2),
+          Text(
+            subtitle.toString(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12,
+              color: TacetColors.mutedForeground,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

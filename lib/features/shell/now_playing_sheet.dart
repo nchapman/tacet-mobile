@@ -122,8 +122,7 @@ class NowPlayingSheet extends ConsumerWidget {
                           onPressed: () => Navigator.of(context).pop(),
                         ),
                         Expanded(
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
+                          child: TacetPressable(
                             onTap: () => showZonePickerSheet(context),
                             child: Column(
                               children: [
@@ -217,30 +216,27 @@ class NowPlayingSheet extends ConsumerWidget {
                         spacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () {
-                              final router = GoRouter.of(context);
-                              Navigator.of(context).pop();
-                              router.push(
-                                artistDetailPath(
-                                  snap.artist!,
-                                  from: 'Now Playing',
-                                ),
-                              );
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              child: Text(
-                                snap.artist!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                  color: TacetColors.mutedForeground,
-                                ),
-                              ),
+                          TacetLink(
+                            label: snap.artist!,
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            onPressed: snap.artist!.isEmpty
+                                ? null
+                                : () {
+                                    final router = GoRouter.of(context);
+                                    Navigator.of(context).pop();
+                                    router.push(
+                                      artistDetailPath(
+                                        snap.artist!,
+                                        from: 'Now Playing',
+                                      ),
+                                    );
+                                  },
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              color: TacetColors.mutedForeground,
                             ),
                           ),
                           if (snap.album != null && snap.album!.isNotEmpty) ...[
@@ -251,9 +247,10 @@ class NowPlayingSheet extends ConsumerWidget {
                                 color: TacetColors.subtleForeground,
                               ),
                             ),
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: snap.albumId != null
+                            TacetLink(
+                              label: snap.album!,
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              onPressed: snap.albumId?.isNotEmpty == true
                                   ? () {
                                       final router = GoRouter.of(context);
                                       Navigator.of(context).pop();
@@ -265,19 +262,11 @@ class NowPlayingSheet extends ConsumerWidget {
                                       );
                                     }
                                   : null,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 6,
-                                ),
-                                child: Text(
-                                  snap.album!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    color: TacetColors.mutedForeground,
-                                  ),
-                                ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                color: TacetColors.mutedForeground,
                               ),
                             ),
                           ],

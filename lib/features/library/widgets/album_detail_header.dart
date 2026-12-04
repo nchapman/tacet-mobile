@@ -107,18 +107,17 @@ class AlbumDetailHeader extends ConsumerWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           alignment: isWideHeader ? WrapAlignment.start : WrapAlignment.center,
           children: [
-            TacetPressable(
-              onTap: () => context.push(
-                artistDetailPath(album.artist, from: album.title),
-              ),
-              borderRadius: BorderRadius.circular(4),
-              child: Text(
-                metaParts.isEmpty ? album.artist : '${album.artist} ·',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: TacetColors.foreground,
-                ),
+            TacetLink(
+              label: metaParts.isEmpty ? album.artist : '${album.artist} ·',
+              onPressed: album.artist.isEmpty
+                  ? null
+                  : () => context.push(
+                      artistDetailPath(album.artist, from: album.title),
+                    ),
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: TacetColors.foreground,
               ),
             ),
             for (var i = 0; i < metaParts.length; i++)

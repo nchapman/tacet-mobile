@@ -1163,7 +1163,17 @@ class _RecommendedSongs extends ConsumerWidget {
               ),
             ),
             if (qobuzConnected)
-              _ScopePill(value: effectiveScope, onChanged: onScope),
+              TacetSegmentedControl<PlaylistSuggestScope>(
+                semanticLabel: 'Recommended songs scope',
+                compact: true,
+                options: const [
+                  (PlaylistSuggestScope.all, 'All'),
+                  (PlaylistSuggestScope.local, 'Local'),
+                  (PlaylistSuggestScope.qobuz, 'Qobuz'),
+                ],
+                value: effectiveScope,
+                onChanged: onScope,
+              ),
             const SizedBox(width: 6),
             TacetIconButton.ghost(
               icon: LucideIcons.refreshCw,
@@ -1215,53 +1225,6 @@ class _RecommendedSongs extends ConsumerWidget {
               onAdd: () => onAdd(tr),
             ),
       ],
-    );
-  }
-}
-
-class _ScopePill extends StatelessWidget {
-  const _ScopePill({required this.value, required this.onChanged});
-
-  final PlaylistSuggestScope value;
-  final ValueChanged<PlaylistSuggestScope> onChanged;
-
-  static const _labels = <(PlaylistSuggestScope, String)>[
-    (PlaylistSuggestScope.all, 'All'),
-    (PlaylistSuggestScope.local, 'Local'),
-    (PlaylistSuggestScope.qobuz, 'Qobuz'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: TacetColors.primary.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (s, label) in _labels)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onChanged(s),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: s == value
-                        ? TacetColors.foreground
-                        : TacetColors.mutedForeground,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
     );
   }
 }

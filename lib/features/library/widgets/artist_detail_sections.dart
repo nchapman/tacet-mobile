@@ -78,16 +78,14 @@ class ArtistPopularTrackRow extends StatelessWidget {
           ),
           if (track.album.isNotEmpty) ...[
             const SizedBox(height: 2),
-            GestureDetector(
-              onTap: onOpenAlbum,
-              child: Text(
-                track.album,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  color: TacetColors.mutedForeground,
-                ),
+            TacetLink(
+              label: track.album,
+              onPressed: onOpenAlbum,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: TacetColors.mutedForeground,
               ),
             ),
           ],

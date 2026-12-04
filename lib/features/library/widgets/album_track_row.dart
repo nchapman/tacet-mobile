@@ -122,18 +122,18 @@ class AlbumTrackRow extends ConsumerWidget {
           ),
           if (track.artist != album.artist) ...[
             const SizedBox(height: 2),
-            GestureDetector(
-              onTap: () => context.push(
-                artistDetailPath(track.artist, from: album.title),
-              ),
-              child: Text(
-                track.artist,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  color: TacetColors.mutedForeground,
-                ),
+            TacetLink(
+              label: track.artist,
+              onPressed: track.artist.isEmpty
+                  ? null
+                  : () => context.push(
+                      artistDetailPath(track.artist, from: album.title),
+                    ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: TacetColors.mutedForeground,
               ),
             ),
           ],

@@ -17,70 +17,6 @@ import '../shell/shell_page_header.dart';
 import 'playlist_card.dart';
 import 'playlist_providers.dart';
 
-/// All / Local / Qobuz filter pill (shown only when Qobuz playlists exist),
-/// matching the segmented control in `web/src/components/PlaylistsView.tsx`.
-class PlaylistSourcePill extends StatelessWidget {
-  const PlaylistSourcePill({
-    super.key,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final PlaylistSourceFilter value;
-  final ValueChanged<PlaylistSourceFilter> onChanged;
-
-  static const _labels = <(PlaylistSourceFilter, String)>[
-    (PlaylistSourceFilter.all, 'All'),
-    (PlaylistSourceFilter.local, 'Local'),
-    (PlaylistSourceFilter.qobuz, 'Qobuz'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: TacetColors.primary.withValues(alpha: 0.03),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: TacetColors.border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (filter, label) in _labels)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onChanged(filter),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: filter == value
-                      ? TacetColors.primary.withValues(alpha: 0.14)
-                      : const Color(0x00000000),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                    color: filter == value
-                        ? TacetColors.foreground
-                        : TacetColors.mutedForeground,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class PlaylistsScreen extends ConsumerStatefulWidget {
   const PlaylistsScreen({super.key});
 
@@ -154,7 +90,13 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
             bottom: hasQobuz
                 ? Row(
                     children: [
-                      PlaylistSourcePill(
+                      TacetSegmentedControl<PlaylistSourceFilter>(
+                        semanticLabel: 'Playlist source',
+                        options: const [
+                          (PlaylistSourceFilter.all, 'All'),
+                          (PlaylistSourceFilter.local, 'Local'),
+                          (PlaylistSourceFilter.qobuz, 'Qobuz'),
+                        ],
                         value: effectiveFilter,
                         onChanged: (f) => setState(() => _filter = f),
                       ),

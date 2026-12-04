@@ -314,6 +314,12 @@ class SongTrackRow extends ConsumerWidget {
       bitDepth: track.bitDepth,
       sampleRate: track.sampleRate,
     );
+    final openAlbum = (track.albumId ?? '').isNotEmpty
+        ? () => context.push(albumDetailPath(track.albumId!, from: 'Songs'))
+        : null;
+    final openArtist = track.artist.isNotEmpty
+        ? () => context.push(artistDetailPath(track.artist, from: 'Songs'))
+        : null;
     return TacetListRow(
       selected: isCurrent,
       horizontalPadding: 6,
@@ -354,16 +360,8 @@ class SongTrackRow extends ConsumerWidget {
           TrackOverflowMenu(
             track: track,
             onPlay: () => notifier.playSource(TracksQueueSource([track.id])),
-            onOpenAlbum: (track.albumId ?? '').isNotEmpty
-                ? () => context.push(
-                    albumDetailPath(track.albumId!, from: 'Songs'),
-                  )
-                : null,
-            onOpenArtist: track.artist.isNotEmpty
-                ? () => context.push(
-                    artistDetailPath(track.artist, from: 'Songs'),
-                  )
-                : null,
+            onOpenAlbum: openAlbum,
+            onOpenArtist: openArtist,
           ),
         ],
       ),
@@ -397,18 +395,14 @@ class SongTrackRow extends ConsumerWidget {
           Row(
             children: [
               Flexible(
-                child: GestureDetector(
-                  onTap: () => context.push(
-                    artistDetailPath(track.artist, from: 'Songs'),
-                  ),
-                  child: Text(
-                    track.artist,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: TacetColors.mutedForeground,
-                    ),
+                child: TacetLink(
+                  label: track.artist,
+                  onPressed: openArtist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: TacetColors.mutedForeground,
                   ),
                 ),
               ),
@@ -421,20 +415,14 @@ class SongTrackRow extends ConsumerWidget {
                   ),
                 ),
                 Flexible(
-                  child: GestureDetector(
-                    onTap: track.albumId != null
-                        ? () => context.push(
-                            albumDetailPath(track.albumId!, from: 'Songs'),
-                          )
-                        : null,
-                    child: Text(
-                      track.album,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: TacetColors.subtleForeground,
-                      ),
+                  child: TacetLink(
+                    label: track.album,
+                    onPressed: openAlbum,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: TacetColors.subtleForeground,
                     ),
                   ),
                 ),

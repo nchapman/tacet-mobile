@@ -502,7 +502,10 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen>
                                               ]),
                                             ),
                                             onOpenAlbum:
-                                                popularTracks[i].albumId != null
+                                                popularTracks[i]
+                                                        .albumId
+                                                        ?.isNotEmpty ==
+                                                    true
                                                 ? () => context.push(
                                                     albumDetailPath(
                                                       popularTracks[i].albumId!,

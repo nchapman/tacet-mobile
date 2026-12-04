@@ -9,6 +9,7 @@ import '../../core/cache/prefetcher.dart';
 import '../../core/router/app_router.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
+import '../../core/theme/tacet_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
@@ -26,6 +27,35 @@ class QueuePanel extends ConsumerStatefulWidget {
 }
 
 class _QueuePanelState extends ConsumerState<QueuePanel> {
+  static final _tabBarStyle = TabBarStyler()
+      .padding(.horizontal(16))
+      .direction(Axis.horizontal);
+  static final _tabStyle = TabStyler()
+      .mainAxisSize(MainAxisSize.min)
+      .mainAxisAlignment(MainAxisAlignment.center)
+      .minWidth(48)
+      .minHeight(48)
+      .padding(.vertical(10))
+      .border(
+        BorderMix.bottom(
+          BorderSideMix(color: const Color(0x00000000), width: 2),
+        ),
+      )
+      .labelFontSize(13)
+      .labelFontWeight(FontWeight.w500)
+      .labelColor(TacetTokens.mutedForeground())
+      .onFocused(.color(TacetTokens.accent()))
+      .onSelected(
+        TabStyler()
+            .border(
+              BorderMix.bottom(
+                BorderSideMix(color: TacetTokens.primary(), width: 2),
+              ),
+            )
+            .labelColor(TacetTokens.foreground())
+            .labelFontWeight(FontWeight.w600),
+      );
+
   _QueueTab _tab = _QueueTab.upNext;
   String? _prefetchedTrackId;
 
@@ -45,6 +75,12 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
       }
     });
   }
+
+  // Mount only the active content: hidden suggestions must not watch providers,
+  // and the visible panel gets the entire viewport (including the drag clip).
+  Widget _activeView({required Widget child}) => ClipRect(
+    child: RemixTabView(key: ValueKey(_tab), tabId: _tab.name, child: child),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -81,7 +117,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
       _ => false,
     };
 
-    return Column(
+    final panel = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
@@ -122,28 +158,28 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
             ],
           ),
         ),
-        // Up Next | Similar tab bar matching web's QueueDrawer.tsx
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+        RemixTabBar(
+          style: _tabBarStyle,
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              _QueueTabButton(
+              RemixTab(
+                tabId: _QueueTab.upNext.name,
                 label: 'Up Next',
-                selected: _tab == _QueueTab.upNext,
-                onTap: () => setState(() => _tab = _QueueTab.upNext),
+                style: _tabStyle,
               ),
               const SizedBox(width: 18),
-              _QueueTabButton(
+              RemixTab(
+                tabId: _QueueTab.similar.name,
                 label: 'Suggested',
-                selected: _tab == _QueueTab.similar,
-                onTap: () => setState(() => _tab = _QueueTab.similar),
+                style: _tabStyle,
               ),
             ],
           ),
         ),
         const TacetDivider(),
         Expanded(
-          child: ClipRect(
+          child: _activeView(
             child: _tab == _QueueTab.similar
                 ? QueueRelatedTab(currentTrackId: currentTrackId)
                 : items.isEmpty
@@ -325,8 +361,9 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
                                       ],
                                     ),
                                     const SizedBox(height: 2),
-                                    GestureDetector(
-                                      onTap: item.track.artist.isEmpty
+                                    TacetLink(
+                                      label: item.track.artist,
+                                      onPressed: item.track.artist.isEmpty
                                           ? null
                                           : () {
                                               widget.onClose?.call();
@@ -336,17 +373,14 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
                                                 ),
                                               );
                                             },
-                                      child: Text(
-                                        item.track.artist,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: isPlayed
-                                              ? TacetColors.mutedForeground
-                                                    .withValues(alpha: 0.55)
-                                              : TacetColors.mutedForeground,
-                                        ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: isPlayed
+                                            ? TacetColors.mutedForeground
+                                                  .withValues(alpha: 0.55)
+                                            : TacetColors.mutedForeground,
                                       ),
                                     ),
                                   ],
@@ -372,48 +406,10 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
         ),
       ],
     );
-  }
-}
-
-class _QueueTabButton extends StatelessWidget {
-  const _QueueTabButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      selected: selected,
-      child: TacetPressable(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.only(top: 10, bottom: 10),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: selected ? TacetColors.primary : const Color(0x00000000),
-                width: 2,
-              ),
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              color: selected
-                  ? TacetColors.foreground
-                  : TacetColors.mutedForeground,
-            ),
-          ),
-        ),
-      ),
+    return RemixTabs(
+      selectedTabId: _tab.name,
+      onChanged: (id) => setState(() => _tab = _QueueTab.values.byName(id)),
+      child: panel,
     );
   }
 }

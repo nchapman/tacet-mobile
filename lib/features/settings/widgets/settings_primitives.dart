@@ -26,39 +26,50 @@ class SettingsToggleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => onChanged(!value),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: TacetColors.foreground,
+    return PressableBox(
+      onPress: () => onChanged(!value),
+      semanticsRole: .none,
+      style: BoxStyler().onFocused(.color(TacetColors.accent)),
+      child: Semantics(
+        label: '$title\n$subtitle',
+        toggled: value,
+        excludeSemantics: true,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: TacetColors.foreground,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    height: 1.35,
-                    color: TacetColors.mutedForeground,
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      height: 1.35,
+                      color: TacetColors.mutedForeground,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 14),
-          TacetSwitch(value: value, onChanged: onChanged, semanticLabel: title),
-        ],
+            const SizedBox(width: 14),
+            // Only the row handles input; the switch shows its current value.
+            ExcludeFocus(
+              child: IgnorePointer(
+                child: TacetSwitch(value: value, onChanged: onChanged),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -389,6 +389,7 @@ void main() {
         const TacetSessionState(connected: true),
       );
       var trackPlayed = false;
+      var albumOpened = false;
       var releasePlayed = false;
       var releaseQueued = false;
 
@@ -408,6 +409,7 @@ void main() {
                     ArtistPopularTrackRow(
                       track: track1,
                       onPlay: () => trackPlayed = true,
+                      onOpenAlbum: () => albumOpened = true,
                     ),
                     StackedLibraryAlbumRow(
                       album: album,
@@ -424,6 +426,14 @@ void main() {
       );
       await tester.pump();
 
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ArtistPopularTrackRow),
+          matching: find.text('Kind of Blue'),
+        ),
+      );
+      expect(albumOpened, isTrue);
+      expect(trackPlayed, isFalse);
       await tester.tap(find.text('So What'));
       await tester.tap(find.bySemanticsLabel('Play'));
       await tester.tap(find.bySemanticsLabel('Add to Queue'));

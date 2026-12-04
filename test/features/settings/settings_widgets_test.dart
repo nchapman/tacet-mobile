@@ -1,3 +1,6 @@
+import 'dart:ui' show SemanticsAction, Tristate;
+
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,33 +28,55 @@ class _FailingSyncNotifier extends _IdleSessionNotifier {
 }
 
 void main() {
-  testWidgets('SettingsToggleRow toggles when tapping either row or switch', (
+  testWidgets('SettingsToggleRow is one row-wide accessible toggle', (
     tester,
   ) async {
-    var enabled = false;
-
+    const title = 'Group album versions';
+    const subtitle = 'Combine local and Qobuz editions';
+    final changes = <bool>[];
     await tester.pumpWidget(
       ConnectionSettingsTestApp(
         home: TacetPage(
-          body: StatefulBuilder(
-            builder: (context, setState) => SettingsToggleRow(
-              title: 'Group album versions',
-              subtitle: 'Combine local and Qobuz editions',
-              value: enabled,
-              onChanged: (v) => setState(() => enabled = v),
+          body: Center(
+            child: StatefulBuilder(
+              builder: (context, setState) => SettingsToggleRow(
+                title: title,
+                subtitle: subtitle,
+                value: changes.lastOrNull ?? false,
+                onChanged: (v) => setState(() => changes.add(v)),
+              ),
             ),
           ),
         ),
       ),
     );
 
-    await tester.tap(find.text('Group album versions'));
-    await tester.pump();
-    expect(enabled, isTrue);
+    final row = find.byType(SettingsToggleRow);
+    final control = find.semantics.byAction(SemanticsAction.tap);
+    expect(control, findsOne);
+    final node = control.evaluate().single;
+    expect(node.label, '$title\n$subtitle');
+    expect(node.rect.size, tester.getSize(row));
+    expect(node.flagsCollection.isToggled, Tristate.isFalse);
 
-    await tester.tap(find.byType(TacetSwitch));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
-    expect(enabled, isFalse);
+    final focus = FocusManager.instance.primaryFocus!;
+    expect(focus.enclosingScope!.traversalDescendants, [focus]);
+    expect(node.flagsCollection.isFocused, Tristate.isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(node.flagsCollection.isToggled, Tristate.isTrue);
+    tester.semantics.tap(control);
+    await tester.pump();
+    await tester.tap(find.text(title));
+    await tester.pump();
+    final indicator = tester.getRect(find.byType(TacetSwitch));
+    await tester.tapAt(indicator.centerLeft - const Offset(7, 0));
+    await tester.pump();
+    await tester.tapAt(indicator.center);
+    await tester.pump();
+    expect(changes, [true, false, true, false, true]);
   });
 
   testWidgets('ConnectRendererDialog disables Connect until URL is entered', (

@@ -56,6 +56,11 @@ void main() {
     await tester.pump();
 
     expect(find.text('Scanning local network…'), findsOneWidget);
+    bool canRescan() => tester
+        .getSemantics(find.bySemanticsLabel('Rescan'))
+        .getSemanticsData()
+        .hasAction(SemanticsAction.tap);
+    expect(canRescan(), isFalse);
 
     const server = DiscoveredServer(
       url: 'http://192.168.68.100:4320',
@@ -82,6 +87,7 @@ void main() {
     );
     await tester.pump();
     expect(find.text('1 server found'), findsOneWidget);
+    expect(canRescan(), isTrue);
 
     await tester.tap(find.text('Music NAS'));
     await tester.pump();

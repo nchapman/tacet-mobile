@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,7 @@ import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
 import 'package:tacet_mobile/core/theme/tacet_theme.dart';
 import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
+import 'package:tacet_mobile/features/playlists/playlist_card.dart';
 import 'package:tacet_mobile/features/playlists/playlist_detail_screen.dart';
 import 'package:tacet_mobile/features/playlists/playlist_providers.dart';
 import 'package:tacet_mobile/features/playlists/playlists_screen.dart';
@@ -229,6 +231,47 @@ Future<void> _pump(
 Widget _detailScreen() => const PlaylistDetailScreen(playlistId: 'pl-1');
 
 void main() {
+  testWidgets(
+    'playlist card opens once and plays independently by tap or keyboard',
+    (tester) async {
+      final server = _Server();
+      addTearDown(server.client.close);
+      var opens = 0;
+      var plays = 0;
+      await _pump(
+        tester,
+        server,
+        home: Center(
+          child: SizedBox(
+            width: 180,
+            height: 220,
+            child: PlaylistCard(
+              playlist: PlaylistSummary.fromJson(_summaryJson('p1')),
+              onOpen: () => opens++,
+              onPlay: () => plays++,
+            ),
+          ),
+        ),
+      );
+
+      for (final key in [LogicalKeyboardKey.tab, LogicalKeyboardKey.enter]) {
+        await tester.sendKeyEvent(key);
+        await tester.pump();
+      }
+      expect((opens, plays), (1, 0));
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect((opens, plays), (1, 1));
+
+      await tester.tap(find.byIcon(LucideIcons.listMusic));
+      await tester.tap(find.text('Evening Jazz'));
+      await tester.tap(find.bySemanticsLabel('Play Evening Jazz'));
+      expect((opens, plays), (3, 2));
+    },
+  );
+
   group('PlaylistsScreen', () {
     testWidgets('renders the grid with name, source and duration subtitles', (
       tester,
@@ -295,6 +338,11 @@ void main() {
       );
       addTearDown(server.client.close);
       await _pump(tester, server, home: const PlaylistsScreen());
+      expect(find.bySemanticsLabel('Playlist source'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.text('All')),
+        isSemantics(isSelected: true),
+      );
       await tester.tap(find.text('Qobuz'));
       await tester.pumpAndSettle();
       expect(find.text('Jazz'), findsOneWidget);
@@ -602,6 +650,14 @@ void main() {
         addTearDown(server.client.close);
         await _pump(tester, server, home: _detailScreen());
 
+        expect(
+          find.bySemanticsLabel('Recommended songs scope'),
+          findsOneWidget,
+        );
+        expect(
+          tester.getSemantics(find.text('Local')),
+          isSemantics(isSelected: true),
+        );
         await tester.tap(find.text('All'));
         await tester.pumpAndSettle();
         final last = server.requests.lastWhere(

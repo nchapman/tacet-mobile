@@ -37,6 +37,12 @@ class ServerPickerScreen extends ConsumerStatefulWidget {
 }
 
 class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
+  static final _rescanStyle = ButtonStyler()
+      .padding(.symmetric(horizontal: 8, vertical: 4))
+      .spacing(5)
+      .iconSize(12)
+      .labelFontSize(12);
+
   late final TextEditingController _controller;
 
   List<DiscoveredServer> _servers = const [];
@@ -272,10 +278,11 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
                 ),
               ),
             ),
-            _RescanButton(
-              scanning: _scanning,
-              disabled: _scanning || connecting,
-              onPressed: _startScan,
+            TacetButton.ghost(
+              label: 'Rescan',
+              leadingIcon: LucideIcons.refreshCw,
+              onPressed: _scanning || connecting ? null : _startScan,
+              style: _rescanStyle,
             ),
           ],
         ),
@@ -738,51 +745,6 @@ class _DiscoveredServerTile extends StatelessWidget {
                   size: 16,
                   color: TacetColors.primary.withValues(alpha: 0.42),
                 ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RescanButton extends StatelessWidget {
-  const _RescanButton({
-    required this.scanning,
-    required this.disabled,
-    required this.onPressed,
-  });
-
-  final bool scanning;
-  final bool disabled;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return TacetPressable(
-      onTap: disabled ? null : onPressed,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Opacity(
-          opacity: disabled ? 0.45 : 1.0,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                LucideIcons.refreshCw,
-                size: 12,
-                color: TacetColors.primary.withValues(alpha: 0.65),
-              ),
-              const SizedBox(width: 5),
-              Text(
-                'Rescan',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: TacetColors.primary.withValues(alpha: 0.65),
-                ),
-              ),
             ],
           ),
         ),
