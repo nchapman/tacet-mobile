@@ -164,7 +164,7 @@
       "renderer": {
         "hasVolume": true,
         "host": "192.0.2.20",
-        "id": "cast:6a5b7c39263dbd0df3cac7e1b4b266a2",
+        "id": "cast:00000000000000000000000000000000",
         "kind": "cast",
         "location": "cast://192.0.2.20:8009",
         "manufacturer": "Google",
@@ -189,7 +189,7 @@
       "shuffle": false,
       "state": "stopped",
       "volume": 100,
-      "zoneId": "cast:6a5b7c39263dbd0df3cac7e1b4b266a2"
+      "zoneId": "cast:00000000000000000000000000000000"
     },
     {
       "audioQuality": "original",

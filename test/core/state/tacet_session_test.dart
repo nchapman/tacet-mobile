@@ -257,6 +257,58 @@ void main() {
     expect(container.read(tacetSessionProvider).lastError, isNull);
   });
 
+  test('a mistyped command response surfaces as lastError', () async {
+    final server = _FakeServer();
+    addTearDown(server.close);
+    final container = await _session(server);
+    addTearDown(container.dispose);
+    await _deliver(
+      server,
+      _frame('snapshot', {
+        'zones': [_zoneJson()],
+      }),
+    );
+    await container.read(tacetSessionProvider.notifier).selectZone('zone-1');
+    // A server bug, not a client one: the payload no longer parses.
+    server.nextZone = {..._zoneJson(), 'revision': '3'};
+
+    final confirmed = await container
+        .read(tacetSessionProvider.notifier)
+        .transport(TransportAction.play);
+
+    expect(confirmed, isFalse);
+    final state = container.read(tacetSessionProvider);
+    expect(state.lastError, isNotEmpty);
+    expect(state.activeZone!.revision, 1, reason: 'state is left untouched');
+  });
+
+  test(
+    'a failure before the command is reported rather than escaping',
+    () async {
+      final server = _FakeServer();
+      addTearDown(server.close);
+      final container = await _session(server);
+      addTearDown(container.dispose);
+      await _deliver(
+        server,
+        _frame('snapshot', {
+          'zones': [_zoneJson()],
+        }),
+      );
+      // No zone is selected, so resolving one (here: the local player on a
+      // fake server) fails before any HTTP command is sent.
+      server.requests.clear();
+
+      final confirmed = await container
+          .read(tacetSessionProvider.notifier)
+          .playSource(const AlbumQueueSource('album-1'));
+
+      expect(confirmed, isFalse);
+      expect(container.read(tacetSessionProvider).lastError, isNotEmpty);
+      expect(server.requests.where((r) => r.contains('/play')), isEmpty);
+    },
+  );
+
   test('commands without an active zone send nothing', () async {
     final server = _FakeServer();
     addTearDown(server.close);

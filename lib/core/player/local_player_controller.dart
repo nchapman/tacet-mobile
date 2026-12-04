@@ -198,17 +198,20 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
   /// afresh rather than stranding the player — the plugin wipes a corrupt
   /// entry on error, so the next launch succeeds.
   Future<String?> _loadToken() async {
+    // Captured before the first await: the provider may be disposed while
+    // storage is in flight, and `ref` must not be touched after that.
+    final prefs = _prefs;
     try {
       final stored = await _secureStore.read(kMobilePlayerTokenKey);
       if (stored != null && stored.isNotEmpty) return stored;
-      final legacy = _prefs.getString(kMobilePlayerTokenPrefKey);
+      final legacy = prefs.getString(kMobilePlayerTokenPrefKey);
       if (legacy == null || legacy.isEmpty) return null;
       await _secureStore.write(kMobilePlayerTokenKey, legacy);
-      await _prefs.remove(kMobilePlayerTokenPrefKey);
+      await prefs.remove(kMobilePlayerTokenPrefKey);
       return legacy;
     } catch (e) {
       _warnStorage('reading the player token', e);
-      return _prefs.getString(kMobilePlayerTokenPrefKey);
+      return prefs.getString(kMobilePlayerTokenPrefKey);
     }
   }
 
@@ -426,6 +429,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
 
     var playerId = _loadOrCreatePlayerId();
     final existingToken = _token ?? await _loadToken();
+    if (!ref.mounted || gen != _generation) return;
 
     PlayerRegistration registration;
     try {

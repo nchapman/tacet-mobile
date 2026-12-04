@@ -345,13 +345,14 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
   /// Button callbacks fire these without awaiting, so a failure must not
   /// escape as an unhandled error: it becomes [TacetSessionState.lastError]
   /// for the shell's toast, and the result lets awaiting callers tell whether
-  /// the server confirmed. Only [Exception]s take that path — a programming
-  /// error still surfaces as one.
+  /// the server confirmed. That includes a mistyped server payload (a
+  /// `TypeError` from `fromJson`), which the user should see rather than a
+  /// silent zone error.
   Future<bool> _command(Future<ZoneSnapshot> Function() run) async {
     try {
       _replaceZone(await run());
       return true;
-    } on Exception catch (e) {
+    } catch (e) {
       if (ref.mounted) {
         state = state.copyWith(lastError: describeSessionError(e));
       }
@@ -394,17 +395,17 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
   Future<bool> playSource(QueueSource source, {int startIndex = 0}) async {
     final client = ref.read(tacetClientProvider);
     if (client == null) return false;
-    final zoneId = await _resolvePlayableZoneId();
-    if (!ref.mounted) return false;
-    if (zoneId == null) {
-      state = state.copyWith(
-        lastError: 'No output zone selected. Choose a zone before playing.',
-      );
-      return false;
-    }
-    return _command(
-      () => client.zone(zoneId).play(source, startIndex: startIndex),
-    );
+    // Zone selection runs inside the command so a failure there (e.g. the
+    // preferences write) is reported the same way as a refused command.
+    return _command(() async {
+      final zoneId = await _resolvePlayableZoneId();
+      if (zoneId == null) {
+        throw const NoZoneSelectedException(
+          'No output zone selected. Choose a zone before playing.',
+        );
+      }
+      return client.zone(zoneId).play(source, startIndex: startIndex);
+    });
   }
 
   /// Returns whether the server confirmed the command.
@@ -415,19 +416,17 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
   }) async {
     final client = ref.read(tacetClientProvider);
     if (client == null) return false;
-    final zoneId = await _resolvePlayableZoneId();
-    if (!ref.mounted) return false;
-    if (zoneId == null) {
-      state = state.copyWith(
-        lastError: 'No output zone selected. Choose a zone before queueing.',
-      );
-      return false;
-    }
-    return _command(
-      () => client
+    return _command(() async {
+      final zoneId = await _resolvePlayableZoneId();
+      if (zoneId == null) {
+        throw const NoZoneSelectedException(
+          'No output zone selected. Choose a zone before queueing.',
+        );
+      }
+      return client
           .zone(zoneId)
-          .addItems(source, position: position, autoplay: autoplay),
-    );
+          .addItems(source, position: position, autoplay: autoplay);
+    });
   }
 
   /// Returns whether the server confirmed the command.
@@ -757,4 +756,15 @@ String describeSessionError(Object error) {
     RegExp(r'^[A-Za-z]*(Exception|Error):\s*'),
     '',
   );
+}
+
+/// No output zone is selected and none could be ensured; reported through
+/// [TacetSessionState.lastError] like any other refused command.
+final class NoZoneSelectedException implements Exception {
+  const NoZoneSelectedException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'NoZoneSelectedException: $message';
 }
