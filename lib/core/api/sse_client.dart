@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 /// A single Server-Sent Event frame.
@@ -13,27 +14,41 @@ class SseFrame {
 }
 
 /// Pure SSE line parser that converts a stream of lines into [SseFrame]s.
-Stream<SseFrame> parseSseLines(Stream<String> lines) async* {
+///
+/// Deliberately not an `async*` generator: cancelling a generator parked in
+/// `await for` stays pending until the next line arrives, which keeps the
+/// underlying HTTP response subscribed for as long as the stream is idle.
+/// Cancelling this stream detaches from [lines] synchronously, so closing a
+/// connection can never leave a listener on a socket the client tears down.
+Stream<SseFrame> parseSseLines(Stream<String> lines) {
+  late final StreamController<SseFrame> controller;
+  StreamSubscription<String>? subscription;
   var eventName = 'message';
   final dataLines = <String>[];
   String? id;
 
-  await for (final rawLine in lines) {
+  SseFrame? flush() {
+    final frame = dataLines.isEmpty
+        ? null
+        : SseFrame(event: eventName, data: dataLines.join('\n'), id: id);
+    eventName = 'message';
+    dataLines.clear();
+    id = null;
+    return frame;
+  }
+
+  void onLine(String rawLine) {
     final line = rawLine.endsWith('\r')
         ? rawLine.substring(0, rawLine.length - 1)
         : rawLine;
 
     if (line.isEmpty) {
-      if (dataLines.isNotEmpty) {
-        yield SseFrame(event: eventName, data: dataLines.join('\n'), id: id);
-      }
-      eventName = 'message';
-      dataLines.clear();
-      id = null;
-      continue;
+      final frame = flush();
+      if (frame != null) controller.add(frame);
+      return;
     }
 
-    if (line.startsWith(':')) continue;
+    if (line.startsWith(':')) return;
 
     final colon = line.indexOf(':');
     final field = colon == -1 ? line : line.substring(0, colon);
@@ -50,9 +65,32 @@ Stream<SseFrame> parseSseLines(Stream<String> lines) async* {
     }
   }
 
-  if (dataLines.isNotEmpty) {
-    yield SseFrame(event: eventName, data: dataLines.join('\n'), id: id);
-  }
+  controller = StreamController<SseFrame>(
+    onListen: () {
+      subscription = lines.listen(
+        onLine,
+        onError: (Object error, StackTrace stackTrace) {
+          // Like a generator whose body threw: the error ends the stream.
+          controller.addError(error, stackTrace);
+          controller.close();
+        },
+        onDone: () {
+          // An unterminated trailing block is still a frame.
+          if (dataLines.isNotEmpty) {
+            controller.add(
+              SseFrame(event: eventName, data: dataLines.join('\n'), id: id),
+            );
+          }
+          controller.close();
+        },
+        cancelOnError: true,
+      );
+    },
+    onPause: () => subscription?.pause(),
+    onResume: () => subscription?.resume(),
+    onCancel: () => subscription?.cancel(),
+  );
+  return controller.stream;
 }
 
 /// Manages a resilient SSE HTTP connection with exponential backoff reconnection.
@@ -81,11 +119,16 @@ class SseConnection {
 
   final http.Client _httpClient;
   final bool _ownsClient;
+
+  /// Diagnostics tap for the integration harness (chunk/timer timeline).
+  @visibleForTesting
+  static void Function(String line)? debugLog;
   bool _closed = false;
   int _generation = 0;
   String? _lastEventId;
   StreamSubscription<SseFrame>? _sub;
   Completer<void>? _activeCompleter;
+  Future<void>? _connecting;
   Timer? _retryTimer;
   Timer? _inactivityTimer;
 
@@ -100,7 +143,7 @@ class SseConnection {
   void start() {
     if (_closed) return;
     final gen = ++_generation;
-    unawaited(_connect(attempt: 0, generation: gen));
+    _connecting = _connect(attempt: 0, generation: gen);
   }
 
   /// Drops any current or pending connection and immediately reconnects.
@@ -115,7 +158,18 @@ class SseConnection {
     final sub = _sub;
     _sub = null;
     if (sub != null) unawaited(sub.cancel());
-    unawaited(_connect(attempt: 0, generation: gen));
+    _connecting = _connect(attempt: 0, generation: gen);
+  }
+
+  /// Discards a response that arrived after its connection was superseded.
+  /// Errors here are expected (the socket may already be closing) and must
+  /// not escape as unhandled async errors.
+  static void _drain(http.StreamedResponse response) {
+    unawaited(
+      response.stream
+          .listen((_) {}, onError: (Object _) {}, cancelOnError: true)
+          .cancel(),
+    );
   }
 
   Future<void> _connect({required int attempt, required int generation}) async {
@@ -150,13 +204,17 @@ class SseConnection {
         ...headers,
       });
 
+      debugLog?.call('$generation send ${uri.path} attempt=$attempt');
       final response = await _httpClient.send(request);
+      debugLog?.call(
+        '$generation response ${response.statusCode} stale=${_closed || generation != _generation}',
+      );
       if (_closed || generation != _generation) {
-        unawaited(response.stream.listen((_) {}).cancel());
+        _drain(response);
         return;
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        unawaited(response.stream.listen((_) {}).cancel());
+        _drain(response);
         throw http.ClientException(
           'SSE connection failed with HTTP ${response.statusCode}',
           uri,
@@ -173,6 +231,7 @@ class SseConnection {
         if (timeout == null) return;
         localInactivityTimer?.cancel();
         final timer = Timer(timeout, () {
+          debugLog?.call('$generation inactivity timer fired');
           if (_closed || generation != _generation) return;
           if (!completer.isCompleted) {
             completer.completeError(
@@ -191,6 +250,14 @@ class SseConnection {
       final lines = response.stream
           .map((chunk) {
             receivedAnyData = true;
+            // Diagnostics only; chunk boundaries can split multi-byte
+            // characters, so decode tolerantly and never fail the stream.
+            final log = debugLog;
+            if (log != null) {
+              log(
+                '$generation chunk ${utf8.decode(chunk, allowMalformed: true).replaceAll('\n', '\\n')}',
+              );
+            }
             resetInactivityTimer();
             return chunk;
           })
@@ -259,7 +326,7 @@ class SseConnection {
     _retryTimer?.cancel();
     _retryTimer = Timer(Duration(seconds: delaySec), () {
       if (!_closed && generation == _generation) {
-        unawaited(_connect(attempt: attempt, generation: generation));
+        _connecting = _connect(attempt: attempt, generation: generation);
       }
     });
   }
@@ -274,6 +341,14 @@ class SseConnection {
     _completeActive();
     await _sub?.cancel();
     _sub = null;
+    // Let an in-flight connect unwind (it returns as soon as `send` settles
+    // because the generation moved) before tearing down its socket, so no
+    // listener is left attached to a connection the client is destroying.
+    // A hung `send` must not block close() indefinitely.
+    final connecting = _connecting;
+    if (connecting != null) {
+      await connecting.timeout(const Duration(seconds: 2), onTimeout: () {});
+    }
     if (_ownsClient) {
       _httpClient.close();
     }
