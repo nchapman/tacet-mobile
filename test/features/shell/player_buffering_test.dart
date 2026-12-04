@@ -9,6 +9,9 @@ import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/features/shell/now_playing_sheet.dart';
 import 'package:tacet_mobile/features/shell/player_bar.dart';
 import 'package:tacet_mobile/features/shell/queue_panel.dart';
+import 'package:tacet_mobile/features/shell/widgets/playback_scrubber.dart';
+import 'package:tacet_mobile/shared/ui/ui.dart';
+import 'package:tacet_mobile/shared/widgets/album_art.dart';
 
 class _TestSessionNotifier extends TacetSessionNotifier {
   _TestSessionNotifier(this._initial);
@@ -79,6 +82,17 @@ void main() {
     );
     await tester.pump();
 
+    final surface = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(MobileMiniPlayer),
+            matching: find.byType(InkWell),
+          )
+          .first,
+    );
+    final screen = tester.getRect(find.byType(Scaffold));
+    expect(surface.left, screen.left);
+    expect(surface.right, screen.right);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.byIcon(LucideIcons.play), findsNothing);
     expect(find.byIcon(LucideIcons.pause), findsNothing);
@@ -194,6 +208,18 @@ void main() {
       expect(find.byIcon(LucideIcons.pause), findsOneWidget);
       expect(find.byIcon(LucideIcons.volume2), findsOneWidget);
       expect(find.byIcon(LucideIcons.speaker), findsOneWidget);
+      final artwork = tester.getRect(find.byType(AlbumArt));
+      final title = tester.getRect(find.text('So What'));
+      final scrubber = tester.getRect(find.byType(PlaybackScrubber));
+      final output = tester.getRect(find.byType(TacetButton));
+      for (final row in [title, scrubber, output]) {
+        expect(row.left, closeTo(artwork.left, 0.01));
+        expect(row.right, closeTo(artwork.right, 0.01));
+      }
+      final shuffle = tester.getRect(find.bySemanticsLabel('Shuffle'));
+      final repeat = tester.getRect(find.bySemanticsLabel('Repeat mode'));
+      expect(shuffle.left, closeTo(artwork.left, 0.01));
+      expect(repeat.right, closeTo(artwork.right, 0.01));
       // Header must sit below the 59px status bar / Dynamic Island even
       // inside showModalBottomSheet(useSafeArea: false).
       final headerRect = tester.getRect(find.text('PLAYING ON'));
@@ -201,6 +227,16 @@ void main() {
       // Bottom zone button must sit above the 34px home indicator.
       final zoneRect = tester.getRect(find.byIcon(LucideIcons.speaker));
       expect(zoneRect.bottom, lessThanOrEqualTo(844 - 34));
+
+      tester.view.physicalSize = const Size(560, 360);
+      tester.view.viewPadding = const FakeViewPadding(left: 44);
+      tester.view.padding = const FakeViewPadding(left: 44);
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(find.byType(AlbumArt)).dx, (560 + 44) / 2);
+      await tester.ensureVisible(find.byType(TacetButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(TacetButton).hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 

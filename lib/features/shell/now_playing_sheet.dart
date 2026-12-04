@@ -19,7 +19,6 @@ import 'zone_picker_sheet.dart';
 export 'zone_picker_sheet.dart';
 
 Future<void> showNowPlayingSheet(BuildContext context) {
-  final outerMediaQuery = MediaQuery.of(context);
   return showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
@@ -27,8 +26,10 @@ Future<void> showNowPlayingSheet(BuildContext context) {
     useSafeArea: false,
     enableDrag: true,
     backgroundColor: TacetColors.background,
-    builder: (_) => MediaQuery(
-      data: outerMediaQuery,
+    // The modal route removes top padding. Restore the live view metrics so
+    // the backdrop can bleed behind system UI while controls avoid cutouts.
+    builder: (context) => MediaQuery.fromView(
+      view: View.of(context),
       child: const ChromeTextScaling(child: NowPlayingSheet()),
     ),
   );
@@ -69,19 +70,7 @@ class NowPlayingSheet extends ConsumerWidget {
     final isPlaying = snap.isPlaying;
     final isBuffering = snap.isBuffering;
 
-    // showModalBottomSheet(useSafeArea: false) calls
-    // MediaQuery.removePadding(removeTop: true), which zeros both padding.top
-    // and viewPadding.top. Combine MediaQuery.viewPaddingOf with the hardware
-    // FlutterView.viewPadding so the header always clears the status bar /
-    // Dynamic Island and bottom controls clear the home indicator.
-    final view = View.of(context);
-    final dpr = view.devicePixelRatio > 0 ? view.devicePixelRatio : 1.0;
-    final mqViewPadding = MediaQuery.viewPaddingOf(context);
-    final topInset = math.max(mqViewPadding.top, view.viewPadding.top / dpr);
-    final bottomInset = math.max(
-      mqViewPadding.bottom,
-      view.viewPadding.bottom / dpr,
-    );
+    final insets = MediaQuery.viewPaddingOf(context);
 
     return SizedBox.expand(
       child: Stack(
@@ -92,362 +81,359 @@ class NowPlayingSheet extends ConsumerWidget {
             intensity: AmbientIntensity.full,
           ),
           Padding(
-            padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
+            padding: EdgeInsets.fromLTRB(
+              insets.left + 24,
+              insets.top + 6,
+              insets.right + 24,
+              insets.bottom + 14,
+            ),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final artSize = math.min(
-                  constraints.maxWidth - 48,
-                  (constraints.maxHeight * 0.30).clamp(152.0, 248.0),
+                // Reserve room for the header and controls before sizing the
+                // square cover. Keep all three on the same horizontal edges;
+                // on short screens, scroll rather than squeezing the buttons.
+                final contentWidth = math.min(
+                  constraints.maxWidth,
+                  (constraints.maxHeight - 460).clamp(264.0, 400.0),
                 );
-                final isCompactHeight = constraints.maxHeight < 580;
-
-                final content = Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 6, 24, 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 36,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: const Color(0x40FFFFFF),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
+                final header = Column(
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: const Color(0x40FFFFFF),
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          TacetIconButton.ghost(
-                            icon: LucideIcons.chevronDown,
-                            semanticLabel: 'Close Now Playing',
-                            size: 40,
-                            iconSize: 22,
-                            onPressed: () => Navigator.of(context).pop(),
-                          ),
-                          Expanded(
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => showZonePickerSheet(context),
-                              child: Column(
-                                children: [
-                                  const Text(
-                                    'PLAYING ON',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      letterSpacing: 1.1,
-                                      fontWeight: FontWeight.w600,
-                                      color: TacetColors.subtleForeground,
-                                    ),
-                                  ),
-                                  Text(
-                                    snap.rendererName ?? 'No Zone Selected',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                      color: TacetColors.foreground,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          TacetIconButton.ghost(
-                            icon: LucideIcons.listOrdered,
-                            semanticLabel: 'Queue',
-                            size: 40,
-                            iconSize: 20,
-                            onPressed: () {
-                              showModalBottomSheet<void>(
-                                context: context,
-                                isScrollControlled: true,
-                                backgroundColor: TacetColors.popover,
-                                builder: (ctx) => SizedBox(
-                                  height: MediaQuery.sizeOf(ctx).height * 0.72,
-                                  child: QueuePanel(
-                                    onClose: () => Navigator.of(ctx).pop(),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        TacetIconButton.ghost(
+                          icon: LucideIcons.chevronDown,
+                          semanticLabel: 'Close Now Playing',
+                          size: 40,
+                          iconSize: 22,
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                        Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => showZonePickerSheet(context),
+                            child: Column(
+                              children: [
+                                const Text(
+                                  'PLAYING ON',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    letterSpacing: 1.1,
+                                    fontWeight: FontWeight.w600,
+                                    color: TacetColors.subtleForeground,
                                   ),
                                 ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                      if (isCompactHeight)
-                        const SizedBox(height: 14)
-                      else
-                        const Spacer(flex: 2),
-                      Center(
-                        child: SizedBox(
-                          width: artSize,
-                          height: artSize,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(
-                                TacetRadius.xl,
-                              ),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x73000000),
-                                  blurRadius: 32,
-                                  offset: Offset(0, 14),
+                                Text(
+                                  snap.rendererName ?? 'No Zone Selected',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    color: TacetColors.foreground,
+                                  ),
                                 ),
                               ],
                             ),
-                            child: AlbumArt(
-                              artworkUrl: snap.artworkUrl,
-                              size: artSize,
-                              borderRadius: TacetRadius.xl,
-                              highRes: true,
-                            ),
                           ),
                         ),
-                      ),
-                      if (isCompactHeight)
-                        const SizedBox(height: 16)
-                      else
-                        const Spacer(flex: 2),
-                      Text(
-                        snap.title ?? 'Nothing Playing',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.3,
-                          color: TacetColors.foreground,
+                        TacetIconButton.ghost(
+                          icon: LucideIcons.listOrdered,
+                          semanticLabel: 'Queue',
+                          size: 40,
+                          iconSize: 20,
+                          onPressed: () {
+                            showModalBottomSheet<void>(
+                              context: context,
+                              isScrollControlled: true,
+                              backgroundColor: TacetColors.popover,
+                              builder: (ctx) => SizedBox(
+                                height: MediaQuery.sizeOf(ctx).height * 0.72,
+                                child: QueuePanel(
+                                  onClose: () => Navigator.of(ctx).pop(),
+                                ),
+                              ),
+                            );
+                          },
                         ),
+                      ],
+                    ),
+                  ],
+                );
+                final artwork = Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: SizedBox.square(
+                    dimension: contentWidth,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(TacetRadius.xl),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x73000000),
+                            blurRadius: 32,
+                            offset: Offset(0, 14),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      if (snap.trackId?.isNotEmpty ?? false)
-                        Wrap(
-                          spacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
+                      child: AlbumArt(
+                        artworkUrl: snap.artworkUrl,
+                        size: contentWidth,
+                        borderRadius: TacetRadius.xl,
+                        highRes: true,
+                      ),
+                    ),
+                  ),
+                );
+                final controls = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      snap.title ?? 'Nothing Playing',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.3,
+                        color: TacetColors.foreground,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    if (snap.trackId?.isNotEmpty ?? false)
+                      Wrap(
+                        spacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              final router = GoRouter.of(context);
+                              Navigator.of(context).pop();
+                              router.push(
+                                artistDetailPath(
+                                  snap.artist!,
+                                  from: 'Now Playing',
+                                ),
+                              );
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: Text(
+                                snap.artist!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                  color: TacetColors.mutedForeground,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (snap.album != null && snap.album!.isNotEmpty) ...[
+                            const Text(
+                              '·',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: TacetColors.subtleForeground,
+                              ),
+                            ),
                             GestureDetector(
                               behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                final router = GoRouter.of(context);
-                                Navigator.of(context).pop();
-                                router.push(
-                                  artistDetailPath(
-                                    snap.artist!,
-                                    from: 'Now Playing',
-                                  ),
-                                );
-                              },
+                              onTap: snap.albumId != null
+                                  ? () {
+                                      final router = GoRouter.of(context);
+                                      Navigator.of(context).pop();
+                                      router.push(
+                                        albumDetailPath(
+                                          snap.albumId!,
+                                          from: 'Now Playing',
+                                        ),
+                                      );
+                                    }
+                                  : null,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 6,
                                 ),
                                 child: Text(
-                                  snap.artist!,
+                                  snap.album!,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontSize: 14,
-                                    fontWeight: FontWeight.w500,
                                     color: TacetColors.mutedForeground,
                                   ),
                                 ),
                               ),
                             ),
-                            if (snap.album != null &&
-                                snap.album!.isNotEmpty) ...[
-                              const Text(
-                                '·',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: TacetColors.subtleForeground,
-                                ),
-                              ),
-                              GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: snap.albumId != null
-                                    ? () {
-                                        final router = GoRouter.of(context);
-                                        Navigator.of(context).pop();
-                                        router.push(
-                                          albumDetailPath(
-                                            snap.albumId!,
-                                            from: 'Now Playing',
-                                          ),
-                                        );
-                                      }
-                                    : null,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 6,
-                                  ),
-                                  child: Text(
-                                    snap.album!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      color: TacetColors.mutedForeground,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
                           ],
-                        )
-                      else
-                        const Text(
-                          'Select an album or track to start listening',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: TacetColors.mutedForeground,
-                          ),
+                        ],
+                      )
+                    else
+                      const Text(
+                        'Select an album or track to start listening',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: TacetColors.mutedForeground,
                         ),
-                      if (snap.trackId?.isNotEmpty ?? false) ...[
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            const _NowPlayingSignalPath(),
-                            const Spacer(),
-                            TacetRadioIconButton(
-                              kind: RadioSeedKind.track,
-                              seedId: snap.trackId!,
-                              fallbackLabel: snap.title,
-                              size: 18,
-                              tooltip: 'Start Song Radio',
-                            ),
-                          ],
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      PlaybackScrubber(
-                        duration: duration,
-                        onSeek: notifier.seek,
                       ),
+                    if (snap.trackId?.isNotEmpty ?? false) ...[
                       const SizedBox(height: 10),
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         children: [
-                          TacetIconButton.ghost(
-                            icon: LucideIcons.shuffle,
-                            semanticLabel: 'Shuffle',
-                            size: 42,
-                            iconSize: 20,
-                            iconColor: snap.shuffle
-                                ? TacetColors.primary
-                                : TacetColors.mutedForeground,
-                            onPressed: !snap.hasZone
-                                ? null
-                                : () => notifier.setShuffle(!snap.shuffle),
-                          ),
-                          TacetIconButton.ghost(
-                            icon: LucideIcons.skipBack,
-                            semanticLabel: 'Previous track',
-                            size: 44,
-                            iconSize: 26,
-                            onPressed: !snap.hasZone
-                                ? null
-                                : () =>
-                                      notifier.transport(TransportAction.prev),
-                          ),
-                          if (isBuffering)
-                            SizedBox(
-                              width: 58,
-                              height: 58,
-                              child: FilledButton(
-                                onPressed: !snap.hasZone
-                                    ? null
-                                    : () => notifier.transport(
-                                        TransportAction.pause,
-                                      ),
-                                style: FilledButton.styleFrom(
-                                  shape: const CircleBorder(),
-                                  backgroundColor: TacetColors.primary,
-                                  foregroundColor: Colors.black,
-                                  padding: EdgeInsets.zero,
-                                ),
-                                child: const SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.5,
-                                    color: Colors.black,
-                                  ),
-                                ),
-                              ),
-                            )
-                          else
-                            TacetIconButton.primary(
-                              icon: isPlaying
-                                  ? LucideIcons.pause
-                                  : LucideIcons.play,
-                              semanticLabel: isPlaying ? 'Pause' : 'Play',
-                              size: 58,
-                              iconSize: 25,
-                              onPressed: !snap.hasZone
-                                  ? null
-                                  : () => notifier.transport(
-                                      isPlaying
-                                          ? TransportAction.pause
-                                          : TransportAction.play,
-                                    ),
-                            ),
-                          TacetIconButton.ghost(
-                            icon: LucideIcons.skipForward,
-                            semanticLabel: 'Next track',
-                            size: 44,
-                            iconSize: 26,
-                            onPressed: !snap.hasZone
-                                ? null
-                                : () =>
-                                      notifier.transport(TransportAction.next),
-                          ),
-                          TacetIconButton.ghost(
-                            icon: snap.repeat == PlaybackRepeatMode.one
-                                ? LucideIcons.repeat1
-                                : LucideIcons.repeat,
-                            semanticLabel: 'Repeat mode',
-                            size: 42,
-                            iconSize: 20,
-                            iconColor: snap.repeat != PlaybackRepeatMode.off
-                                ? TacetColors.primary
-                                : TacetColors.mutedForeground,
-                            onPressed: !snap.hasZone
-                                ? null
-                                : () {
-                                    final next = switch (snap.repeat) {
-                                      PlaybackRepeatMode.off =>
-                                        PlaybackRepeatMode.all,
-                                      PlaybackRepeatMode.all =>
-                                        PlaybackRepeatMode.one,
-                                      PlaybackRepeatMode.one =>
-                                        PlaybackRepeatMode.off,
-                                    };
-                                    notifier.setRepeat(next);
-                                  },
+                          const _NowPlayingSignalPath(),
+                          const Spacer(),
+                          TacetRadioIconButton(
+                            kind: RadioSeedKind.track,
+                            seedId: snap.trackId!,
+                            fallbackLabel: snap.title,
+                            size: 18,
+                            tooltip: 'Start Song Radio',
                           ),
                         ],
                       ),
-                      const _NowPlayingVolumeRow(),
-                      const SizedBox(height: 10),
-                      TacetButton.outline(
-                        label: snap.rendererName ?? 'Select Output Zone',
-                        leadingIcon: LucideIcons.speaker,
-                        pill: true,
-                        onPressed: () => showZonePickerSheet(context),
-                      ),
-                      if (!isCompactHeight) const Spacer(),
                     ],
-                  ),
+                    const SizedBox(height: 12),
+                    PlaybackScrubber(duration: duration, onSeek: notifier.seek),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        TacetIconButton.ghost(
+                          icon: LucideIcons.shuffle,
+                          semanticLabel: 'Shuffle',
+                          size: 42,
+                          iconSize: 20,
+                          iconColor: snap.shuffle
+                              ? TacetColors.primary
+                              : TacetColors.mutedForeground,
+                          onPressed: !snap.hasZone
+                              ? null
+                              : () => notifier.setShuffle(!snap.shuffle),
+                        ),
+                        TacetIconButton.ghost(
+                          icon: LucideIcons.skipBack,
+                          semanticLabel: 'Previous track',
+                          size: 44,
+                          iconSize: 26,
+                          onPressed: !snap.hasZone
+                              ? null
+                              : () => notifier.transport(TransportAction.prev),
+                        ),
+                        if (isBuffering)
+                          SizedBox(
+                            width: 58,
+                            height: 58,
+                            child: FilledButton(
+                              onPressed: !snap.hasZone
+                                  ? null
+                                  : () => notifier.transport(
+                                      TransportAction.pause,
+                                    ),
+                              style: FilledButton.styleFrom(
+                                shape: const CircleBorder(),
+                                backgroundColor: TacetColors.primary,
+                                foregroundColor: Colors.black,
+                                padding: EdgeInsets.zero,
+                              ),
+                              child: const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: Colors.black,
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          TacetIconButton.primary(
+                            icon: isPlaying
+                                ? LucideIcons.pause
+                                : LucideIcons.play,
+                            semanticLabel: isPlaying ? 'Pause' : 'Play',
+                            size: 58,
+                            iconSize: 25,
+                            onPressed: !snap.hasZone
+                                ? null
+                                : () => notifier.transport(
+                                    isPlaying
+                                        ? TransportAction.pause
+                                        : TransportAction.play,
+                                  ),
+                          ),
+                        TacetIconButton.ghost(
+                          icon: LucideIcons.skipForward,
+                          semanticLabel: 'Next track',
+                          size: 44,
+                          iconSize: 26,
+                          onPressed: !snap.hasZone
+                              ? null
+                              : () => notifier.transport(TransportAction.next),
+                        ),
+                        TacetIconButton.ghost(
+                          icon: snap.repeat == PlaybackRepeatMode.one
+                              ? LucideIcons.repeat1
+                              : LucideIcons.repeat,
+                          semanticLabel: 'Repeat mode',
+                          size: 42,
+                          iconSize: 20,
+                          iconColor: snap.repeat != PlaybackRepeatMode.off
+                              ? TacetColors.primary
+                              : TacetColors.mutedForeground,
+                          onPressed: !snap.hasZone
+                              ? null
+                              : () {
+                                  final next = switch (snap.repeat) {
+                                    PlaybackRepeatMode.off =>
+                                      PlaybackRepeatMode.all,
+                                    PlaybackRepeatMode.all =>
+                                      PlaybackRepeatMode.one,
+                                    PlaybackRepeatMode.one =>
+                                      PlaybackRepeatMode.off,
+                                  };
+                                  notifier.setRepeat(next);
+                                },
+                        ),
+                      ],
+                    ),
+                    const _NowPlayingVolumeRow(),
+                    const SizedBox(height: 10),
+                    TacetButton.outline(
+                      label: snap.rendererName ?? 'Select Output Zone',
+                      leadingIcon: LucideIcons.speaker,
+                      pill: true,
+                      onPressed: () => showZonePickerSheet(context),
+                    ),
+                  ],
                 );
 
-                if (isCompactHeight) {
-                  return SingleChildScrollView(child: content);
-                }
-                return content;
+                return SingleChildScrollView(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints.tightFor(width: contentWidth)
+                          .copyWith(minHeight: constraints.maxHeight),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [header, artwork, controls],
+                      ),
+                    ),
+                  ),
+                );
               },
             ),
           ),

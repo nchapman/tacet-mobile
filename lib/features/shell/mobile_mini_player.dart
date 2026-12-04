@@ -10,8 +10,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
 import 'now_playing_sheet.dart';
 
-/// Floating rounded mobile mini-player rendered flush above [MobileBottomNav]
-/// with a subtle top progress bar.
+/// Full-width playback bar docked above the mobile navigation.
 class MobileMiniPlayer extends ConsumerWidget {
   const MobileMiniPlayer({super.key});
 
@@ -41,122 +40,113 @@ class MobileMiniPlayer extends ConsumerWidget {
         ? '${snap.artist} · ${snap.rendererName}'
         : snap.artist;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Material(
-          color: const Color(0xEB141418),
-          child: InkWell(
-            onTap: () => showNowPlayingSheet(context),
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _MiniPlayerProgressBar(duration: snap.duration),
-                  SizedBox(
-                    height: 60,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Row(
-                        children: [
-                          AlbumArt(
-                            artworkUrl: snap.artworkUrl,
-                            size: 42,
-                            borderRadius: TacetRadius.sm,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  snap.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: TacetColors.foreground,
-                                  ),
-                                ),
-                                const SizedBox(height: 1),
-                                Text(
-                                  subtitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: TacetColors.mutedForeground,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          TacetIconButton.ghost(
-                            icon: LucideIcons.speaker,
-                            semanticLabel: 'Zones',
-                            size: 44,
-                            iconSize: 18,
-                            iconColor: snap.hasZone
-                                ? TacetColors.emerald
-                                : TacetColors.mutedForeground,
-                            onPressed: () => showZonePickerSheet(context),
-                          ),
-                          const SizedBox(width: 2),
-                          if (snap.isBuffering)
-                            SizedBox(
-                              width: 44,
-                              height: 44,
-                              child: IconButton(
-                                tooltip: 'Buffering — tap to pause',
-                                onPressed: !snap.hasZone
-                                    ? null
-                                    : () => notifier.transport(
-                                        TransportAction.pause,
-                                      ),
-                                icon: const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: TacetColors.foreground,
-                                  ),
-                                ),
-                              ),
-                            )
-                          else
-                            TacetIconButton.ghost(
-                              icon: snap.isPlaying
-                                  ? LucideIcons.pause
-                                  : LucideIcons.play,
-                              semanticLabel: snap.isPlaying ? 'Pause' : 'Play',
-                              size: 44,
-                              iconSize: 20,
-                              iconColor: snap.hasZone
-                                  ? TacetColors.foreground
-                                  : TacetColors.mutedForeground,
-                              onPressed: !snap.hasZone
-                                  ? null
-                                  : () => notifier.transport(
-                                      snap.isPlaying
-                                          ? TransportAction.pause
-                                          : TransportAction.play,
-                                    ),
-                            ),
-                        ],
+    return Material(
+      color: const Color(0xEB141418),
+      child: InkWell(
+        onTap: () => showNowPlayingSheet(context),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _MiniPlayerProgressBar(duration: snap.duration),
+            SafeArea(
+              top: false,
+              bottom: false,
+              child: SizedBox(
+                height: 60,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    children: [
+                      AlbumArt(
+                        artworkUrl: snap.artworkUrl,
+                        size: 42,
+                        borderRadius: TacetRadius.sm,
                       ),
-                    ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              snap.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: TacetColors.foreground,
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: TacetColors.mutedForeground,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TacetIconButton.ghost(
+                        icon: LucideIcons.speaker,
+                        semanticLabel: 'Zones',
+                        size: 44,
+                        iconSize: 18,
+                        iconColor: snap.hasZone
+                            ? TacetColors.emerald
+                            : TacetColors.mutedForeground,
+                        onPressed: () => showZonePickerSheet(context),
+                      ),
+                      const SizedBox(width: 2),
+                      if (snap.isBuffering)
+                        SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: IconButton(
+                            tooltip: 'Buffering — tap to pause',
+                            onPressed: !snap.hasZone
+                                ? null
+                                : () =>
+                                      notifier.transport(TransportAction.pause),
+                            icon: const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: TacetColors.foreground,
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        TacetIconButton.ghost(
+                          icon: snap.isPlaying
+                              ? LucideIcons.pause
+                              : LucideIcons.play,
+                          semanticLabel: snap.isPlaying ? 'Pause' : 'Play',
+                          size: 44,
+                          iconSize: 20,
+                          iconColor: snap.hasZone
+                              ? TacetColors.foreground
+                              : TacetColors.mutedForeground,
+                          onPressed: !snap.hasZone
+                              ? null
+                              : () => notifier.transport(
+                                  snap.isPlaying
+                                      ? TransportAction.pause
+                                      : TransportAction.play,
+                                ),
+                        ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
