@@ -333,85 +333,102 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                     },
                     child: ScrollSettleListener(
                       onSettled: (_) {},
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
-                        children: [
-                          _Hero(
-                            pl: pl,
-                            qobuzConnected: qobuzConnected,
-                            editing: _editing,
-                            saving: _saving,
-                            confirmSync: _confirmSync,
-                            confirmDelete: _confirmDelete,
-                            nameController: _nameController,
-                            descController: _descController,
-                            onPlay: () => ref
-                                .read(tacetSessionProvider.notifier)
-                                .playSource(PlaylistQueueSource(pl.id)),
-                            onPlayNext: () => ref
-                                .read(tacetSessionProvider.notifier)
-                                .addSource(
-                                  PlaylistQueueSource(pl.id),
-                                  position: QueuePosition.next,
+                      child: CustomScrollView(
+                        // Pull-to-refresh must work on a short playlist too.
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        slivers: [
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+                            sliver: SliverMainAxisGroup(
+                              slivers: [
+                                SliverToBoxAdapter(
+                                  child: _Hero(
+                                    pl: pl,
+                                    qobuzConnected: qobuzConnected,
+                                    editing: _editing,
+                                    saving: _saving,
+                                    confirmSync: _confirmSync,
+                                    confirmDelete: _confirmDelete,
+                                    nameController: _nameController,
+                                    descController: _descController,
+                                    onPlay: () => ref
+                                        .read(tacetSessionProvider.notifier)
+                                        .playSource(PlaylistQueueSource(pl.id)),
+                                    onPlayNext: () => ref
+                                        .read(tacetSessionProvider.notifier)
+                                        .addSource(
+                                          PlaylistQueueSource(pl.id),
+                                          position: QueuePosition.next,
+                                        ),
+                                    onAddToQueue: () => ref
+                                        .read(tacetSessionProvider.notifier)
+                                        .addSource(PlaylistQueueSource(pl.id)),
+                                    onDuplicate: () => _openDuplicate(pl),
+                                    onRequestSync: (enable) => setState(
+                                      () => _confirmSync = enable
+                                          ? _SyncConfirm.enable
+                                          : _SyncConfirm.disable,
+                                    ),
+                                    onCancelSync: () =>
+                                        setState(() => _confirmSync = null),
+                                    onConfirmSync: () => _toggleQobuzSync(
+                                      pl,
+                                      _confirmSync == _SyncConfirm.enable,
+                                    ),
+                                    onEdit: () => _beginEdit(pl),
+                                    onSave: () => _saveMeta(pl),
+                                    onCancelEdit: () =>
+                                        setState(() => _editing = false),
+                                    onRequestDelete: () =>
+                                        setState(() => _confirmDelete = true),
+                                    onCancelDelete: () =>
+                                        setState(() => _confirmDelete = false),
+                                    onConfirmDelete: () => _delete(pl),
+                                  ),
                                 ),
-                            onAddToQueue: () => ref
-                                .read(tacetSessionProvider.notifier)
-                                .addSource(PlaylistQueueSource(pl.id)),
-                            onDuplicate: () => _openDuplicate(pl),
-                            onRequestSync: (enable) => setState(
-                              () => _confirmSync = enable
-                                  ? _SyncConfirm.enable
-                                  : _SyncConfirm.disable,
+                                const SliverToBoxAdapter(
+                                  child: SizedBox(height: 22),
+                                ),
+                                ..._trackSlivers(
+                                  pl: pl,
+                                  busyItemId: _busyItemId,
+                                  onMove: (item, to) => _move(pl, item, to),
+                                  onRemove: (item) => _remove(pl, item),
+                                ),
+                                if (!pl.isReadOnly && pl.items.isNotEmpty) ...[
+                                  const SliverToBoxAdapter(
+                                    child: SizedBox(height: 26),
+                                  ),
+                                  SliverToBoxAdapter(
+                                    child: _RecommendedSongs(
+                                      pl: pl,
+                                      qobuzConnected: qobuzConnected,
+                                      scope: _scope,
+                                      exclude: _refreshExclude,
+                                      nonce: _refreshNonce,
+                                      dismissed: _dismissedSuggestions,
+                                      addingTrackId: _addingTrackId,
+                                      busy: _busyItemId != null || _saving,
+                                      onScope: (s) => setState(() {
+                                        _scope = s;
+                                        // Scope change resets the batch (web's
+                                        // useEffect on effectiveSuggestScope).
+                                        _dismissedSuggestions = {};
+                                        _refreshExclude = const [];
+                                        _refreshNonce = 0;
+                                      }),
+                                      onShownChanged: (tracks) =>
+                                          _lastShownSuggestions = tracks,
+                                      onRefresh: () => _refreshSuggestions(
+                                        _lastShownSuggestions,
+                                      ),
+                                      onAdd: (t) => _addSuggested(pl, t),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                            onCancelSync: () =>
-                                setState(() => _confirmSync = null),
-                            onConfirmSync: () => _toggleQobuzSync(
-                              pl,
-                              _confirmSync == _SyncConfirm.enable,
-                            ),
-                            onEdit: () => _beginEdit(pl),
-                            onSave: () => _saveMeta(pl),
-                            onCancelEdit: () =>
-                                setState(() => _editing = false),
-                            onRequestDelete: () =>
-                                setState(() => _confirmDelete = true),
-                            onCancelDelete: () =>
-                                setState(() => _confirmDelete = false),
-                            onConfirmDelete: () => _delete(pl),
                           ),
-                          const SizedBox(height: 22),
-                          _TrackList(
-                            pl: pl,
-                            busyItemId: _busyItemId,
-                            onMove: (item, to) => _move(pl, item, to),
-                            onRemove: (item) => _remove(pl, item),
-                          ),
-                          if (!pl.isReadOnly && pl.items.isNotEmpty) ...[
-                            const SizedBox(height: 26),
-                            _RecommendedSongs(
-                              pl: pl,
-                              qobuzConnected: qobuzConnected,
-                              scope: _scope,
-                              exclude: _refreshExclude,
-                              nonce: _refreshNonce,
-                              dismissed: _dismissedSuggestions,
-                              addingTrackId: _addingTrackId,
-                              busy: _busyItemId != null || _saving,
-                              onScope: (s) => setState(() {
-                                _scope = s;
-                                // Scope change resets the batch (web's
-                                // useEffect on effectiveSuggestScope).
-                                _dismissedSuggestions = {};
-                                _refreshExclude = const [];
-                                _refreshNonce = 0;
-                              }),
-                              onShownChanged: (tracks) =>
-                                  _lastShownSuggestions = tracks,
-                              onRefresh: () =>
-                                  _refreshSuggestions(_lastShownSuggestions),
-                              onAdd: (t) => _addSuggested(pl, t),
-                            ),
-                          ],
                         ],
                       ),
                     ),
@@ -788,53 +805,53 @@ class _InlineConfirm extends StatelessWidget {
 // Track list
 // -----------------------------------------------------------------------------
 
-class _TrackList extends ConsumerWidget {
-  const _TrackList({
-    required this.pl,
-    required this.busyItemId,
-    required this.onMove,
-    required this.onRemove,
-  });
-
-  final PlaylistDetail pl;
-  final String? busyItemId;
-  final void Function(PlaylistItem item, int toPosition) onMove;
-  final void Function(PlaylistItem item) onRemove;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (pl.items.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 36),
-        child: Center(
-          child: Text(
-            'This playlist is empty',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 13,
-              color: TacetColors.mutedForeground,
+/// The playlist's tracks as lazily built slivers: a 1,000-track playlist
+/// should not lay out every row up front. Keys follow item ids so a reorder
+/// keeps each row's state (see `findChildIndexCallback`).
+List<Widget> _trackSlivers({
+  required PlaylistDetail pl,
+  required String? busyItemId,
+  required void Function(PlaylistItem item, int toPosition) onMove,
+  required void Function(PlaylistItem item) onRemove,
+}) {
+  if (pl.items.isEmpty) {
+    return const [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 36),
+          child: Center(
+            child: Text(
+              'This playlist is empty',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                color: TacetColors.mutedForeground,
+              ),
             ),
           ),
         ),
-      );
-    }
-    return Column(
-      children: [
-        for (var i = 0; i < pl.items.length; i++)
-          _PlaylistTrackRow(
-            key: ValueKey(pl.items[i].id),
-            pl: pl,
-            item: pl.items[i],
-            index: i,
-            count: pl.items.length,
-            busy: busyItemId != null,
-            isBusyItem: busyItemId == pl.items[i].id,
-            onMove: onMove,
-            onRemove: onRemove,
-          ),
-      ],
-    );
+      ),
+    ];
   }
+  return [
+    SliverList.builder(
+      findChildIndexCallback: (key) => pl.items.indexWhere(
+        (item) => item.id == (key as ValueKey<String>).value,
+      ),
+      itemCount: pl.items.length,
+      itemBuilder: (context, i) => _PlaylistTrackRow(
+        key: ValueKey(pl.items[i].id),
+        pl: pl,
+        item: pl.items[i],
+        index: i,
+        count: pl.items.length,
+        busy: busyItemId != null,
+        isBusyItem: busyItemId == pl.items[i].id,
+        onMove: onMove,
+        onRemove: onRemove,
+      ),
+    ),
+  ];
 }
 
 class _PlaylistTrackRow extends ConsumerWidget {
