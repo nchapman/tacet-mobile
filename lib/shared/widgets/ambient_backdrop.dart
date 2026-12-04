@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -20,6 +21,10 @@ class AmbientArtworkOverrideNotifier extends Notifier<String?> {
 
   @override
   String? build() => null;
+
+  /// Whether the provider is still alive (false once its [ProviderScope] is
+  /// torn down), so deferred writes can be skipped.
+  bool get isMounted => ref.mounted;
 
   void setArtwork(String? url) => state = url;
   void clear() {
@@ -81,6 +86,75 @@ String resolveArtworkUrl(
 
 /// Plexamp-style UltraBlur ambient backdrop.
 ///
+/// Keeps the shell-wide ambient backdrop — sidebar included — in step with a
+/// detail page's hero artwork, as web's album route does via `onAmbientArt`:
+/// while the page is showing, [TacetShell]'s backdrop uses its palette.
+///
+/// The page keeps its own opaque backdrop so iOS push/pop slides don't show the
+/// previous screen through it; the shell copy exists for the sidebar. Pages
+/// hidden in an inactive navigation branch stay mounted, so the claim follows
+/// the branch's [TickerMode] (web clears the override on leaving the album
+/// route and re-sets it on returning). Riverpod rejects provider writes and
+/// `ref` use during widget lifecycles, so writes are deferred to after the
+/// current frame and use a notifier captured in build.
+mixin AmbientArtworkClaim<W extends ConsumerStatefulWidget>
+    on ConsumerState<W> {
+  AmbientArtworkOverrideNotifier? _ambientNotifier;
+  ValueListenable<TickerModeData>? _tickerMode;
+  String? _ambientArtwork;
+  bool _ambientArtworkClaimed = false;
+
+  /// Publishes [artwork] (null falls back to the active track, as on web).
+  void syncAmbientArtwork(String? artwork) {
+    if (_ambientArtworkClaimed && _ambientArtwork == artwork) return;
+    _ambientArtworkClaimed = true;
+    _ambientArtwork = artwork;
+    _ambientNotifier = ref.read(ambientArtworkOverrideProvider.notifier);
+    _publish();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final tickerMode = TickerMode.getValuesNotifier(context);
+    if (identical(tickerMode, _tickerMode)) return;
+    _tickerMode?.removeListener(_publish);
+    _tickerMode = tickerMode..addListener(_publish);
+  }
+
+  /// Applies the claim for the current visibility: a page in a hidden branch
+  /// releases its artwork so the visible section's palette shows instead.
+  void _publish() {
+    final notifier = _ambientNotifier;
+    if (notifier == null) return;
+    final visible = _tickerMode?.value.enabled ?? true;
+    _afterFrame(() {
+      if (!notifier.isMounted) return;
+      if (visible && _ambientArtworkClaimed) {
+        notifier.setForToken(this, _ambientArtwork);
+      } else {
+        notifier.clearForToken(this);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _tickerMode?.removeListener(_publish);
+    final notifier = _ambientNotifier;
+    if (notifier != null) {
+      _afterFrame(() {
+        if (notifier.isMounted) notifier.clearForToken(this);
+      });
+    }
+    super.dispose();
+  }
+
+  static void _afterFrame(void Function() write) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => write());
+  }
+}
+
 /// Extracts 4 perceptually normalized dominant colors from [artworkUrl] and
 /// smoothly crossfades a 4-point radial mesh gradient behind the UI with an
 /// obsidian scrim that keeps text contrast crisp.

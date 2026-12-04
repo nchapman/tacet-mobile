@@ -9,6 +9,7 @@ import '../../core/router/app_router.dart';
 import '../../core/state/server_connection.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
+import '../../core/utils/formatters.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_card.dart';
 import '../../shared/widgets/filter_pills.dart';
@@ -243,7 +244,7 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
         children: [
           PageHeader(
             title: 'Albums',
-            count: _total > 0 ? '$_total' : null,
+            count: _total > 0 ? formatCount(_total) : null,
             bottom: Row(
               children: [
                 if (hasRemote) ...[

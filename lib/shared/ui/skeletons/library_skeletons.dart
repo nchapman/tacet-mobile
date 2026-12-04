@@ -11,12 +11,16 @@ class AlbumCardSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The cover may only use the height the grid cell leaves after the two
+    // text bars, so a narrow cell never overflows: the square just shrinks.
     return const Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AspectRatio(
-          aspectRatio: 1,
-          child: TacetSkeletonBox(borderRadius: TacetRadius.lg),
+        Flexible(
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: TacetSkeletonBox(borderRadius: TacetRadius.lg),
+          ),
         ),
         SizedBox(height: 8),
         FractionallySizedBox(

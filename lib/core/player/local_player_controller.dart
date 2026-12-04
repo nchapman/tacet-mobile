@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -83,12 +84,23 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
     }
   }
 
+  /// iPads report [TargetPlatform.iOS] too; the view's shortest side tells
+  /// them apart (every iPad, mini included, is 600pt+ wide in portrait;
+  /// the largest iPhone is 430pt).
+  static bool get _isIosTablet {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return false;
+    final view = views.first;
+    final size = view.physicalSize / view.devicePixelRatio;
+    return size.shortestSide >= 600;
+  }
+
   SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
 
   String _defaultDeviceName() {
     switch (defaultTargetPlatform) {
       case TargetPlatform.iOS:
-        return 'This iPhone';
+        return _isIosTablet ? 'This iPad' : 'This iPhone';
       case TargetPlatform.android:
         return 'This Android';
       default:
