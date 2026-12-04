@@ -178,7 +178,8 @@ class AlbumDetailScreen extends ConsumerStatefulWidget {
   ConsumerState<AlbumDetailScreen> createState() => _AlbumDetailScreenState();
 }
 
-class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
+class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen>
+    with AmbientArtworkClaim {
   bool _togglingLibrary = false;
   bool _savingPrimary = false;
 
@@ -268,6 +269,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
       orElse: () => null,
     );
     final heroArtwork = loadedAlbum?.artworkUrl;
+    syncAmbientArtwork(heroArtwork);
     final topQualityBadge = loadedAlbum == null
         ? null
         : formatAudioQualityBadge(
@@ -446,6 +448,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                               child: AlbumDetailHeader(
                                 album: album,
                                 trackIds: trackIds,
+                                tracks: tracks,
                                 isWideHeader: isWideHeader,
                                 isRemote: isRemote,
                                 togglingLibrary: _togglingLibrary,

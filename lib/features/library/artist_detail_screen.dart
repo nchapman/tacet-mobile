@@ -157,7 +157,8 @@ class ArtistDetailScreen extends ConsumerStatefulWidget {
   ConsumerState<ArtistDetailScreen> createState() => _ArtistDetailScreenState();
 }
 
-class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
+class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen>
+    with AmbientArtworkClaim {
   /// Developer-mode override (web's `userSelection`); null → default mode.
   /// Only honored while Developer Mode is on (web's `hasUserOverride`).
   SimilarMode? _similarModeOverride;
@@ -192,6 +193,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
               : null),
       orElse: () => null,
     );
+    syncAmbientArtwork(heroArtwork);
 
     return Scaffold(
       backgroundColor: TacetColors.background,
@@ -415,6 +417,20 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                               crossAxisAlignment:
                                                   CrossAxisAlignment.start,
                                               children: [
+                                                // Web's ArtistHero labels
+                                                // the hero with a small
+                                                // uppercase eyebrow.
+                                                const Text(
+                                                  'Artist',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w600,
+                                                    letterSpacing: 1.2,
+                                                    color: TacetColors
+                                                        .mutedForeground,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
                                                 Text(
                                                   displayName,
                                                   style: const TextStyle(
@@ -426,23 +442,36 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                                                   ),
                                                 ),
                                                 const SizedBox(height: 4),
-                                                Text(
-                                                  heroSubtitle,
-                                                  style: const TextStyle(
-                                                    fontSize: 13,
-                                                    color: TacetColors
-                                                        .mutedForeground,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 10),
-                                                TacetRadioButton(
-                                                  kind: RadioSeedKind.artist,
-                                                  seedId:
-                                                      qobuz != null &&
-                                                          qobuz.artist.id > 0
-                                                      ? 'qobuz:${qobuz.artist.id}'
-                                                      : displayName,
-                                                  fallbackLabel: displayName,
+                                                // Web: the artist hero's
+                                                // only action is a radio
+                                                // circle at the end of the
+                                                // row, beside the subtitle.
+                                                Row(
+                                                  children: [
+                                                    Expanded(
+                                                      child: Text(
+                                                        heroSubtitle,
+                                                        style: const TextStyle(
+                                                          fontSize: 13,
+                                                          color: TacetColors
+                                                              .mutedForeground,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 12),
+                                                    TacetRadioButton.circle(
+                                                      kind:
+                                                          RadioSeedKind.artist,
+                                                      seedId:
+                                                          qobuz != null &&
+                                                              qobuz.artist.id >
+                                                                  0
+                                                          ? 'qobuz:${qobuz.artist.id}'
+                                                          : displayName,
+                                                      fallbackLabel:
+                                                          displayName,
+                                                    ),
+                                                  ],
                                                 ),
                                               ],
                                             ),

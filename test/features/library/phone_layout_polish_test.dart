@@ -68,6 +68,7 @@ Widget _header() => SingleChildScrollView(
   child: AlbumDetailHeader(
     album: _album,
     trackIds: const {'local:t1', 'local:t2'},
+    tracks: const [],
     isWideHeader: false,
     isRemote: false,
     togglingLibrary: false,
@@ -174,7 +175,7 @@ void main() {
       await _setViewport(tester, 360);
       await _pump(tester, _header());
       expect(find.text('Kind of Blue'), findsOneWidget);
-      expect(find.text('· Columbia'), findsNothing);
+      expect(find.textContaining('Columbia'), findsNothing);
     });
 
     testWidgets('credits sheet still shows the label without a release date', (
@@ -194,7 +195,7 @@ void main() {
     testWidgets('album hero shows the record label from sm up', (tester) async {
       await _setViewport(tester, 700);
       await _pump(tester, _header());
-      expect(find.text('· Columbia'), findsOneWidget);
+      expect(find.textContaining('Columbia'), findsOneWidget);
     });
   });
 }

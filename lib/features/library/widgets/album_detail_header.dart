@@ -10,6 +10,7 @@ import '../../../core/state/tacet_session.dart';
 import '../../../core/theme/tacet_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/ui/ui.dart';
+import '../../../shared/widgets/add_to_playlist_dialog.dart';
 import '../../../shared/widgets/album_art.dart';
 
 /// Hero cover art, metadata, playback/library actions, editorial note, and
@@ -19,6 +20,7 @@ class AlbumDetailHeader extends ConsumerWidget {
     super.key,
     required this.album,
     required this.trackIds,
+    required this.tracks,
     required this.isWideHeader,
     required this.isRemote,
     required this.togglingLibrary,
@@ -30,6 +32,9 @@ class AlbumDetailHeader extends ConsumerWidget {
 
   final Album album;
   final Set<String> trackIds;
+
+  /// The album's tracks, for the hero's "Add to Playlist" action (web).
+  final List<Track> tracks;
   final bool isWideHeader;
   final bool isRemote;
   final bool togglingLibrary;
@@ -52,23 +57,36 @@ class AlbumDetailHeader extends ConsumerWidget {
         album.label!.isNotEmpty &&
         TacetBreakpoints.isSmUp(context);
 
+    // (text, font size): release facts first, then the subtler label/plays.
+    final metaParts = <(String, double)>[
+      if (album.year != null) ('${album.year}', 13.5),
+      (
+        '${album.trackCount} ${album.trackCount == 1 ? 'track' : 'tracks'}',
+        13.5,
+      ),
+      if (totalMins != null && totalMins > 0) ('$totalMins min', 13.5),
+      if (showLabel) (album.label!, 12.5),
+      if (album.playCount != null && album.playCount! > 0)
+        ('${album.playCount} ${album.playCount == 1 ? 'play' : 'plays'}', 12.5),
+    ];
     final metadataColumn = Column(
       crossAxisAlignment: isWideHeader
           ? CrossAxisAlignment.start
           : CrossAxisAlignment.center,
       children: [
-        if (album.genre != null && album.genre!.trim().isNotEmpty) ...[
-          Text(
-            album.genre!.toUpperCase(),
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 1.4,
-              color: TacetColors.mutedForeground,
-            ),
+        // Web: `{album.genre || "Album"}` as the uppercase eyebrow.
+        Text(
+          (album.genre?.trim().isNotEmpty ?? false)
+              ? album.genre!.toUpperCase()
+              : 'Album',
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 1.4,
+            color: TacetColors.mutedForeground,
           ),
-          const SizedBox(height: 6),
-        ],
+        ),
+        const SizedBox(height: 6),
         Text(
           album.title,
           textAlign: isWideHeader ? TextAlign.left : TextAlign.center,
@@ -80,6 +98,9 @@ class AlbumDetailHeader extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 8),
+        // "Adele · 2008 · 12 tracks · 44 min · XL Recordings · 2 plays" (web
+        // joins the same parts with " · "). Each separator trails its item,
+        // so a wrapped line never starts with a bare "·".
         Wrap(
           spacing: 6,
           runSpacing: 4,
@@ -92,7 +113,7 @@ class AlbumDetailHeader extends ConsumerWidget {
               ),
               borderRadius: BorderRadius.circular(4),
               child: Text(
-                album.artist,
+                metaParts.isEmpty ? album.artist : '${album.artist} ·',
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
@@ -100,58 +121,18 @@ class AlbumDetailHeader extends ConsumerWidget {
                 ),
               ),
             ),
-            if (album.year != null)
+            for (var i = 0; i < metaParts.length; i++)
               Text(
-                '· ${album.year}',
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  color: TacetColors.mutedForeground,
-                ),
-              ),
-            Text(
-              '· ${album.trackCount} ${album.trackCount == 1 ? 'track' : 'tracks'}',
-              style: const TextStyle(
-                fontSize: 13.5,
-                color: TacetColors.mutedForeground,
-              ),
-            ),
-            if (totalMins != null && totalMins > 0)
-              Text(
-                '· $totalMins min',
-                style: const TextStyle(
-                  fontSize: 13.5,
+                i < metaParts.length - 1
+                    ? '${metaParts[i].$1} ·'
+                    : metaParts[i].$1,
+                style: TextStyle(
+                  fontSize: metaParts[i].$2,
                   color: TacetColors.mutedForeground,
                 ),
               ),
           ],
         ),
-        if (showLabel || (album.playCount != null && album.playCount! > 0)) ...[
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 6,
-            alignment: isWideHeader
-                ? WrapAlignment.start
-                : WrapAlignment.center,
-            children: [
-              if (showLabel)
-                Text(
-                  '· ${album.label}',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: TacetColors.mutedForeground,
-                  ),
-                ),
-              if (album.playCount != null && album.playCount! > 0)
-                Text(
-                  '· ${album.playCount} ${album.playCount == 1 ? 'play' : 'plays'}',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: TacetColors.mutedForeground,
-                  ),
-                ),
-            ],
-          ),
-        ],
         const SizedBox(height: 20),
         Wrap(
           spacing: 10,
@@ -192,29 +173,64 @@ class AlbumDetailHeader extends ConsumerWidget {
                 );
               },
             ),
-            TacetButton.secondary(
-              label: 'Play Next',
-              leadingIcon: LucideIcons.listStart,
-              pill: true,
+            // Web (`ac2a87c`): Play is the only labelled pill; Play Next →
+            // Add to Queue → Radio → Add to Playlist → Library are circles.
+            TacetIconButton.subtle(
+              icon: LucideIcons.skipForward,
+              semanticLabel: 'Play ${album.title} next',
               onPressed: () => notifier.addSource(
                 AlbumQueueSource(album.id),
                 position: QueuePosition.next,
               ),
             ),
-            TacetButton.secondary(
-              label: 'Queue',
-              leadingIcon: LucideIcons.listPlus,
-              pill: true,
+            TacetIconButton.subtle(
+              icon: LucideIcons.listPlus,
+              semanticLabel: 'Add ${album.title} to queue',
               onPressed: () => notifier.addSource(
                 AlbumQueueSource(album.id),
                 position: QueuePosition.end,
               ),
             ),
-            TacetRadioButton(
+            TacetRadioButton.circle(
               kind: RadioSeedKind.album,
               seedId: album.id,
               fallbackLabel: album.title,
             ),
+            if (tracks.isNotEmpty)
+              TacetIconButton.subtle(
+                icon: LucideIcons.listMusic,
+                semanticLabel: 'Add ${album.title} to playlist',
+                onPressed: () => showAddToPlaylistDialog(
+                  context,
+                  tracks: [
+                    for (final t in tracks) PlaylistTrackInput.fromTrack(t),
+                  ],
+                  defaultName: album.title,
+                ),
+              ),
+            if (isRemote && album.externalId != null)
+              TacetIconButton.subtle(
+                icon: album.inLibrary == true
+                    ? LucideIcons.check
+                    : LucideIcons.plus,
+                semanticLabel: togglingLibrary
+                    ? 'Syncing library status'
+                    : album.inLibrary == true
+                    ? 'Remove from Library'
+                    : 'Add to Library',
+                iconColor: album.inLibrary == true ? TacetColors.emerald : null,
+                loading: togglingLibrary,
+                style: album.inLibrary == true
+                    ? IconButtonStyler()
+                          .color(TacetColors.emerald.withValues(alpha: 0.12))
+                          .border(
+                            .color(
+                              TacetColors.emerald.withValues(alpha: 0.35),
+                            ).width(1),
+                          )
+                    : null,
+                onPressed: onToggleRemoteLibrary,
+              ),
           ],
         ),
         if (album.awards != null && album.awards!.isNotEmpty) ...[
@@ -260,17 +276,6 @@ class AlbumDetailHeader extends ConsumerWidget {
                   ),
                 ),
             ],
-          ),
-        ],
-        if (isRemote && album.externalId != null) ...[
-          const SizedBox(height: 12),
-          _GlassPillButton(
-            icon: album.inLibrary == true
-                ? LucideIcons.check
-                : LucideIcons.plus,
-            label: album.inLibrary == true ? 'In Library' : 'Add to Library',
-            tintColor: album.inLibrary == true ? TacetColors.emerald : null,
-            onTap: togglingLibrary ? null : onToggleRemoteLibrary,
           ),
         ],
       ],
@@ -381,38 +386,6 @@ class _HeroArtwork extends StatelessWidget {
         borderRadius: TacetRadius.xl,
         highRes: false,
       ),
-    );
-  }
-}
-
-class _GlassPillButton extends StatelessWidget {
-  const _GlassPillButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.tintColor,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-  final Color? tintColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final tint = tintColor;
-    return TacetButton.secondary(
-      label: label,
-      leadingIcon: icon,
-      pill: true,
-      onPressed: onTap,
-      style: tint == null
-          ? null
-          : ButtonStyler()
-                .color(tint.withValues(alpha: 0.12))
-                .border(.color(tint.withValues(alpha: 0.35)).width(1))
-                .labelColor(tint)
-                .iconColor(tint),
     );
   }
 }

@@ -555,69 +555,6 @@ class _Hero extends StatelessWidget {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        if (s.isReadOnly && s.isQobuz)
-                          const _Pill(
-                            icon: LucideIcons.cloud,
-                            label: 'Synced from Qobuz (read-only)',
-                            semanticLabel: 'Synced from Qobuz (read-only)',
-                          ),
-                        if (!s.isReadOnly && qobuzConnected)
-                          if (confirmSync != null)
-                            _InlineConfirm(
-                              message: confirmSync == _SyncConfirm.enable
-                                  ? 'Sync this playlist to Qobuz?'
-                                  : 'Remove from Qobuz & keep locally?',
-                              confirmLabel: confirmSync == _SyncConfirm.enable
-                                  ? 'Sync'
-                                  : 'Yes',
-                              confirmSemanticLabel: 'Confirm',
-                              cancelSemanticLabel:
-                                  confirmSync == _SyncConfirm.enable
-                                  ? 'Cancel syncing to Qobuz'
-                                  : 'Cancel turning off Qobuz sync',
-                              onConfirm: onConfirmSync,
-                              onCancel: onCancelSync,
-                            )
-                          else
-                            _Pill(
-                              icon: s.isQobuz
-                                  ? LucideIcons.cloud
-                                  : LucideIcons.cloudUpload,
-                              label: s.isQobuz
-                                  ? 'Synced to Qobuz'
-                                  : 'Sync to Qobuz',
-                              semanticLabel: 'Sync to Qobuz',
-                              onTap: () => onRequestSync(!s.isQobuz),
-                            ),
-                        if (confirmDelete)
-                          _InlineConfirm(
-                            message: 'Delete?',
-                            confirmLabel: 'Yes',
-                            confirmSemanticLabel: 'Delete playlist',
-                            cancelSemanticLabel: 'Cancel delete',
-                            destructive: true,
-                            onConfirm: onConfirmDelete,
-                            onCancel: onCancelDelete,
-                          )
-                        else if (!s.isReadOnly)
-                          TacetIconButton.ghost(
-                            icon: LucideIcons.pencil,
-                            semanticLabel: 'Edit playlist',
-                            onPressed: onEdit,
-                          ),
-                        if (!s.isReadOnly && !confirmDelete)
-                          TacetIconButton.ghost(
-                            icon: LucideIcons.trash2,
-                            semanticLabel: 'Delete playlist',
-                            onPressed: onRequestDelete,
-                          ),
-                      ],
-                    ),
                   ],
                 ],
               ),
@@ -626,34 +563,92 @@ class _Hero extends StatelessWidget {
         ),
         if (!editing) ...[
           const SizedBox(height: 16),
+          // Web (`PlaylistView.tsx`): Play is the only labelled pill; Play
+          // Next → Add to Queue → Duplicate → Sync → Edit → Delete are
+          // 36px circles, with inline confirms replacing the circle.
           Wrap(
             spacing: 8,
             runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               TacetButton.primary(
                 label: 'Play',
                 leadingIcon: LucideIcons.play,
+                pill: true,
                 enabled: !busy,
                 onPressed: onPlay,
               ),
-              TacetButton.secondary(
-                label: 'Play Next',
-                leadingIcon: LucideIcons.listStart,
+              TacetIconButton.subtle(
+                icon: LucideIcons.skipForward,
+                semanticLabel: 'Play next',
                 enabled: !busy,
                 onPressed: onPlayNext,
               ),
-              TacetButton.secondary(
-                label: 'Add to queue',
-                leadingIcon: LucideIcons.listPlus,
+              TacetIconButton.subtle(
+                icon: LucideIcons.listPlus,
+                semanticLabel: 'Add to queue',
                 enabled: !busy,
                 onPressed: onAddToQueue,
               ),
-              TacetButton.secondary(
-                label: 'Duplicate',
-                leadingIcon: LucideIcons.copy,
+              TacetIconButton.subtle(
+                icon: LucideIcons.copy,
+                semanticLabel: 'Duplicate playlist',
                 enabled: !saving,
                 onPressed: onDuplicate,
               ),
+              if (s.isReadOnly && s.isQobuz)
+                const _StatusCircle(
+                  icon: LucideIcons.cloud,
+                  semanticLabel: 'Synced from Qobuz (read-only)',
+                ),
+              if (!s.isReadOnly && qobuzConnected)
+                if (confirmSync != null)
+                  _InlineConfirm(
+                    message: confirmSync == _SyncConfirm.enable
+                        ? 'Sync this playlist to Qobuz?'
+                        : 'Remove from Qobuz & keep locally?',
+                    confirmLabel: confirmSync == _SyncConfirm.enable
+                        ? 'Sync'
+                        : 'Yes',
+                    confirmSemanticLabel: 'Confirm',
+                    cancelSemanticLabel: confirmSync == _SyncConfirm.enable
+                        ? 'Cancel syncing to Qobuz'
+                        : 'Cancel turning off Qobuz sync',
+                    onConfirm: onConfirmSync,
+                    onCancel: onCancelSync,
+                  )
+                else
+                  TacetIconButton.subtle(
+                    // Web: Cloud when synced, CloudOff (muted) when local.
+                    icon: s.isQobuz ? LucideIcons.cloud : LucideIcons.cloudOff,
+                    semanticLabel: 'Sync to Qobuz',
+                    iconColor: s.isQobuz ? null : TacetColors.mutedForeground,
+                    loading: saving,
+                    onPressed: () => onRequestSync(!s.isQobuz),
+                  ),
+              if (confirmDelete)
+                _InlineConfirm(
+                  message: 'Delete?',
+                  confirmLabel: 'Yes',
+                  confirmSemanticLabel: 'Delete playlist',
+                  cancelSemanticLabel: 'Cancel delete',
+                  destructive: true,
+                  onConfirm: onConfirmDelete,
+                  onCancel: onCancelDelete,
+                )
+              else if (!s.isReadOnly) ...[
+                TacetIconButton.subtle(
+                  icon: LucideIcons.pencil,
+                  semanticLabel: 'Edit playlist',
+                  enabled: !saving,
+                  onPressed: onEdit,
+                ),
+                TacetIconButton.subtle(
+                  icon: LucideIcons.trash2,
+                  semanticLabel: 'Delete playlist',
+                  onPressed: onRequestDelete,
+                ),
+              ],
             ],
           ),
         ],
@@ -1347,59 +1342,30 @@ class _DetailHeader extends StatelessWidget {
 }
 
 /// Tappable status pill (web's `<button className="rounded-full border …">`).
-class _Pill extends StatelessWidget {
-  const _Pill({
-    required this.icon,
-    required this.label,
-    required this.semanticLabel,
-    this.onTap,
-  });
-
+/// Read-only status circle (web's icon-only "Synced from Qobuz (read-only)"
+/// span): same 36px circle as the subtle icon buttons, but not a button.
+class _StatusCircle extends StatelessWidget {
+  const _StatusCircle({required this.icon, required this.semanticLabel});
   final IconData icon;
-  final String label;
   final String semanticLabel;
-  final VoidCallback? onTap;
-
   @override
   Widget build(BuildContext context) {
-    final pill = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: TacetColors.mutedForeground),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
-              color: TacetColors.mutedForeground,
-            ),
-          ),
-        ],
-      ),
-    );
-    final child = onTap == null
-        ? pill
-        : GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: pill,
-          );
-    // A clean, labelled node of its own (web's aria-label on the button) so
-    // screen readers announce the action, not the decorative icon.
     return Semantics(
       container: true,
-      explicitChildNodes: true,
-      button: onTap != null,
       label: semanticLabel,
-      child: ExcludeSemantics(child: child),
+      child: ExcludeSemantics(
+        child: Container(
+          width: 36,
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+          ),
+          child: Icon(icon, size: 16, color: TacetColors.mutedForeground),
+        ),
+      ),
     );
   }
 }

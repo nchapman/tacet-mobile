@@ -149,16 +149,21 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
             title: 'Playlists',
             // Web: the filtered count, shown whenever not loading.
             count: isLoading ? null : formatCount(visible.length),
+            // The source pill gets its own row (like Albums/Songs): inline
+            // with the actions it overflows the title row on phones.
+            bottom: hasQobuz
+                ? Row(
+                    children: [
+                      PlaylistSourcePill(
+                        value: effectiveFilter,
+                        onChanged: (f) => setState(() => _filter = f),
+                      ),
+                    ],
+                  )
+                : null,
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (hasQobuz) ...[
-                  PlaylistSourcePill(
-                    value: effectiveFilter,
-                    onChanged: (f) => setState(() => _filter = f),
-                  ),
-                  const SizedBox(width: 8),
-                ],
                 if (qobuzConnected) ...[
                   TacetIconButton.ghost(
                     icon: LucideIcons.refreshCw,
@@ -339,6 +344,8 @@ class _EmptyPlaylists extends StatelessWidget {
                   label: cta,
                   leadingIcon: LucideIcons.plus,
                   compact: true,
+                  // Web: the empty-state CTA is a `rounded-full` pill.
+                  pill: true,
                   onPressed: onCreate,
                 ),
               ],

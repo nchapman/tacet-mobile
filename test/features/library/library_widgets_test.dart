@@ -213,6 +213,7 @@ void main() {
                 child: AlbumDetailHeader(
                   album: album,
                   trackIds: const {'t1', 't2'},
+                  tracks: const [],
                   isWideHeader: false,
                   isRemote: false,
                   togglingLibrary: false,
@@ -230,16 +231,100 @@ void main() {
     await tester.pump();
 
     expect(find.text('Kind of Blue'), findsOneWidget);
-    expect(find.text('Miles Davis'), findsOneWidget);
+    // The artist link carries the trailing separator (never a leading "·").
+    expect(find.text('Miles Davis ·'), findsOneWidget);
     expect(find.text('Versions (2)'), findsOneWidget);
     expect(find.byType(TacetChip), findsNWidgets(2));
 
     await tester.tap(find.text('Play'));
-    await tester.tap(find.text('Queue'));
+    // Web: Play is the only labelled action; Queue is an icon circle.
+    await tester.tap(find.bySemanticsLabel('Add Kind of Blue to queue'));
     await tester.pump();
 
     expect(notifier.played.length, 1);
     expect(notifier.queued.length, 1);
+  });
+
+  testWidgets('AlbumDetailHeader hero follows web ac2a87c: one pill, circles', (
+    tester,
+  ) async {
+    final notifier = _RecordingSessionNotifier(
+      const TacetSessionState(connected: true),
+    );
+    // Remote album already in the library → the Library circle shows "Remove".
+    const remoteAlbum = Album(
+      id: 'qobuz:123',
+      source: 'qobuz',
+      title: 'Kind of Blue',
+      artist: 'Miles Davis',
+      trackCount: 5,
+      provider: 'qobuz',
+      externalId: 'qobuz:123',
+      inLibrary: true,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tacetClientProvider.overrideWithValue(null),
+          tacetSessionProvider.overrideWith(() => notifier),
+        ],
+        child: TacetMixScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: AlbumDetailHeader(
+                  album: remoteAlbum,
+                  trackIds: const {'t1', 't2'},
+                  tracks: const [track2],
+                  isWideHeader: false,
+                  isRemote: true,
+                  togglingLibrary: false,
+                  savingPrimary: false,
+                  backLabel: 'Albums',
+                  onToggleRemoteLibrary: () {},
+                  onMakePrimary: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // Only Play carries a label; every other hero action is an icon circle.
+    expect(find.text('Play'), findsOneWidget);
+    // Play is always a pill (web's `rounded-full`), never a rounded rect.
+    expect(
+      tester
+          .widget<TacetButton>(
+            find.ancestor(
+              of: find.text('Play'),
+              matching: find.byType(TacetButton),
+            ),
+          )
+          .pill,
+      isTrue,
+    );
+    expect(find.text('Play Next'), findsNothing);
+    expect(find.text('Queue'), findsNothing);
+    expect(find.text('Start Album Radio from Kind of Blue'), findsNothing);
+    // Web's order: Play Next → Add to Queue → Radio → Add to Playlist → Library.
+    final order = [
+      find.bySemanticsLabel('Play Kind of Blue next'),
+      find.bySemanticsLabel('Add Kind of Blue to queue'),
+      find.bySemanticsLabel('Start Album Radio from Kind of Blue'),
+      find.bySemanticsLabel('Add Kind of Blue to playlist'),
+      find.bySemanticsLabel('Remove from Library'),
+    ];
+    for (var i = 1; i < order.length; i++) {
+      expect(
+        tester.getCenter(order[i]).dx,
+        greaterThan(tester.getCenter(order[i - 1]).dx),
+        reason: 'circle #$i should follow circle #${i - 1}',
+      );
+    }
   });
 
   testWidgets('AlbumFooterMetadata renders metadata and opens credits sheet', (

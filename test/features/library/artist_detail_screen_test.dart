@@ -13,6 +13,7 @@ import 'package:tacet_mobile/core/state/tacet_session.dart';
 import 'package:tacet_mobile/core/theme/tacet_theme.dart';
 import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/features/library/artist_detail_screen.dart';
+import 'package:tacet_mobile/shared/widgets/ambient_backdrop.dart';
 
 class _IdleSession extends TacetSessionNotifier {
   @override
@@ -196,4 +197,95 @@ void main() {
       expect(find.text('Personalized'), findsNothing);
     },
   );
+
+  testWidgets('shares its hero palette with the shell backdrop while mounted', (
+    tester,
+  ) async {
+    const artwork = 'http://127.0.0.1:4320/art/local-1.jpg';
+    final mock = MockClient((req) async {
+      if (req.url.path == '/api/v1/library/albums') {
+        return http.Response(
+          jsonEncode({
+            'items': [
+              {
+                'id': 'local:album-1',
+                'source': 'local',
+                'title': 'Local Only Album',
+                'artist': 'Local Artist',
+                'trackCount': 3,
+                'artworkUrl': artwork,
+              },
+            ],
+            'total': 1,
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 500);
+    });
+    final client = TacetClient(
+      baseUrl: 'http://127.0.0.1:4320',
+      httpClient: mock,
+    );
+    addTearDown(client.close);
+    final container = ProviderContainer(
+      overrides: [
+        tacetClientProvider.overrideWithValue(client),
+        tacetSessionProvider.overrideWith(_IdleSession.new),
+        debugModeProvider.overrideWith(_DebugOff.new),
+      ],
+    );
+
+    // Stands in for the shell's branch TickerMode, which go_router disables
+    // for inactive branches while keeping their pages mounted.
+    final branchVisible = ValueNotifier(true);
+    addTearDown(branchVisible.dispose);
+    Widget app({required Widget home}) => UncontrolledProviderScope(
+      container: container,
+      child: TacetMixScope(
+        child: MaterialApp(
+          theme: TacetTheme.dark(),
+          home: Scaffold(
+            body: ValueListenableBuilder<bool>(
+              valueListenable: branchVisible,
+              builder: (_, visible, child) =>
+                  TickerMode(enabled: visible, child: child!),
+              child: home,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(
+      app(home: const ArtistDetailScreen(artistName: 'Local Artist')),
+    );
+    // Wait for the library albums: the hero title renders from the route
+    // parameter before the detail data lands.
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      if (find.text('Local Only Album').evaluate().isNotEmpty) break;
+    }
+    expect(find.text('Local Only Album'), findsOneWidget);
+    expect(container.read(ambientArtworkOverrideProvider), artwork);
+
+    // A hidden navigation branch keeps the page mounted but must let the
+    // visible section's palette through (web clears on leaving the route).
+    branchVisible.value = false;
+    await tester.pump();
+    expect(container.read(ambientArtworkOverrideProvider), isNull);
+    branchVisible.value = true;
+    await tester.pump();
+    expect(container.read(ambientArtworkOverrideProvider), artwork);
+
+    // Popping the screen releases the claim.
+    await tester.pumpWidget(app(home: const SizedBox()));
+    await tester.pump();
+    expect(container.read(ambientArtworkOverrideProvider), isNull);
+    // Let the page backdrop's palette-extraction timeout elapse, and dispose
+    // here rather than in tearDown so provider timers are cancelled before the
+    // framework's pending-timer check.
+    await tester.pump(const Duration(seconds: 11));
+    container.dispose();
+  });
 }

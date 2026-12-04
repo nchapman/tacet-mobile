@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/api/tacet_client.dart';
+import 'package:tacet_mobile/core/layout/breakpoints.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
 import 'package:tacet_mobile/core/theme/tacet_theme.dart';
@@ -285,6 +287,54 @@ void main() {
       expect(find.bySemanticsLabel('Sync Qobuz playlists'), findsNothing);
     });
 
+    testWidgets('header actions fit on a phone with Qobuz connected', (
+      tester,
+    ) async {
+      // Regression: the source pill, sync button and "New Playlist" all in
+      // the title row overflowed a 390pt phone by 100+px, clipping the
+      // primary action off-screen.
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      final server = _Server(
+        playlists: [
+          _summaryJson('p1'),
+          _summaryJson('p2', source: 'qobuz'),
+        ],
+        qobuz: true,
+      );
+      addTearDown(server.client.close);
+      await _pump(tester, server, home: const PlaylistsScreen());
+
+      expect(tester.takeException(), isNull);
+      expect(find.bySemanticsLabel('Sync Qobuz playlists'), findsOneWidget);
+      expect(find.text('New Playlist').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('header keeps actions at the right edge when there is room', (
+      tester,
+    ) async {
+      // Regression: the wrapping title row shrink-wrapped, so on wide
+      // layouts the sync and "New Playlist" actions hugged the title instead
+      // of sitting at the right edge like web's justify-between header.
+      const width = 1024.0;
+      tester.view.physicalSize = const Size(width, 768);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      final server = _Server(playlists: [_summaryJson('p1')], qobuz: true);
+      addTearDown(server.client.close);
+      await _pump(tester, server, home: const PlaylistsScreen());
+
+      expect(find.bySemanticsLabel('Sync Qobuz playlists'), findsOneWidget);
+      // On tablets the header has no speaker button, so the trailing action
+      // group is the rightmost element.
+      final hPad = TacetBreakpoints.pageHorizontalPadding(width);
+      expect(
+        tester.getTopRight(find.widgetWithText(TacetButton, 'New Playlist')).dx,
+        moreOrLessEquals(width - hPad, epsilon: 0.5),
+      );
+    });
+
     testWidgets('empty state offers to create the first playlist', (
       tester,
     ) async {
@@ -293,6 +343,18 @@ void main() {
       await _pump(tester, server, home: const PlaylistsScreen());
       expect(find.text('No playlists yet'), findsOneWidget);
       expect(find.text('Create your first playlist'), findsOneWidget);
+      expect(
+        tester
+            .widget<TacetButton>(
+              find.ancestor(
+                of: find.text('Create your first playlist'),
+                matching: find.byType(TacetButton),
+              ),
+            )
+            .pill,
+        isTrue,
+        reason: 'web: the empty-state CTA is a rounded-full pill',
+      );
     });
   });
 
@@ -308,9 +370,23 @@ void main() {
       expect(find.text('Wind down'), findsOneWidget);
       expect(find.text('3 tracks · 1 hr 2 min'), findsOneWidget);
       expect(find.text('Play'), findsOneWidget);
-      expect(find.text('Play Next'), findsOneWidget);
-      expect(find.text('Add to queue'), findsOneWidget);
-      expect(find.text('Duplicate'), findsOneWidget);
+      // Play is always a pill (web's `rounded-full`), never a rounded rect.
+      expect(
+        tester
+            .widget<TacetButton>(
+              find.ancestor(
+                of: find.text('Play'),
+                matching: find.byType(TacetButton),
+              ),
+            )
+            .pill,
+        isTrue,
+      );
+      // Web: Play is the only labelled action; the rest are icon circles.
+      expect(find.bySemanticsLabel('Play next'), findsOneWidget);
+      expect(find.bySemanticsLabel('Add to queue'), findsOneWidget);
+      expect(find.bySemanticsLabel('Duplicate playlist'), findsOneWidget);
+      expect(find.text('Play Next'), findsNothing);
       expect(
         find.bySemanticsLabel('Sync to Qobuz'),
         findsNothing,
@@ -331,6 +407,27 @@ void main() {
       expect(find.text('All'), findsNothing);
       expect(find.byType(PopupMenuButton<String>), findsNWidgets(3));
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('read-only Qobuz status fits beside the cover on a phone', (
+      tester,
+    ) async {
+      // Regression: the "Synced from Qobuz (read-only)" text pill overflowed
+      // the narrow column beside the cover. Web shows an icon-only circle.
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final server = _Server(
+        detail: {..._detailJson(isReadOnly: true), 'source': 'qobuz'},
+      );
+      addTearDown(server.client.close);
+      await _pump(tester, server, home: _detailScreen());
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find.bySemanticsLabel('Synced from Qobuz (read-only)'),
+        findsOneWidget,
+      );
+      expect(find.text('Synced from Qobuz (read-only)'), findsNothing);
     });
 
     testWidgets('delete confirm uses the web "Yes" label', (tester) async {
@@ -387,7 +484,7 @@ void main() {
       addTearDown(server.client.close);
       await _pump(tester, server, home: _detailScreen());
 
-      await tester.tap(find.text('Duplicate'));
+      await tester.tap(find.bySemanticsLabel('Duplicate playlist'));
       await tester.pumpAndSettle();
       expect(find.text('Duplicate Playlist'), findsOneWidget);
       expect(find.text('3 tracks'), findsOneWidget);
@@ -455,8 +552,14 @@ void main() {
         final toast = container.read(tacetToastProvider).single;
         expect(toast.title, 'Synced to Qobuz');
         expect(toast.detail, 'Evening Jazz');
-        // Confirmed → the pill now reflects the synced state.
-        expect(find.text('Synced to Qobuz'), findsOneWidget);
+        // Confirmed → the sync circle now shows web's synced icon (Cloud).
+        expect(
+          find.descendant(
+            of: find.bySemanticsLabel('Sync to Qobuz'),
+            matching: find.byIcon(LucideIcons.cloud),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('Sync this playlist to Qobuz?'), findsNothing);
       },
     );

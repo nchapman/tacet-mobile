@@ -112,8 +112,19 @@ class TacetRadioButton extends ConsumerWidget {
     this.fallbackLabel,
     this.label,
     this.options,
-  });
+  }) : circle = false;
 
+  /// Icon-only circle (web's `RadioIconButton variant="circle"`) for hero
+  /// action rows where Play is the only labelled button. The full
+  /// "Start … Radio from …" sentence stays as the accessible name.
+  const TacetRadioButton.circle({
+    super.key,
+    required this.kind,
+    required this.seedId,
+    this.fallbackLabel,
+    this.label,
+    this.options,
+  }) : circle = true;
   final RadioSeedKind kind;
   final String seedId;
 
@@ -124,6 +135,7 @@ class TacetRadioButton extends ConsumerWidget {
   /// ("Start Album Radio from <title>").
   final String? label;
   final RadioStartOptions? options;
+  final bool circle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -134,11 +146,30 @@ class TacetRadioButton extends ConsumerWidget {
     final anyBusy = ref.watch(
       tacetSessionProvider.select((s) => s.startingRadioKey != null),
     );
+    final accessibleLabel =
+        label ?? 'Start ${kind.label} from ${fallbackLabel ?? seedId}';
+
+    if (circle) {
+      return Tooltip(
+        message: accessibleLabel,
+        child: TacetIconButton.subtle(
+          icon: LucideIcons.radio,
+          semanticLabel: accessibleLabel,
+          iconSize: 16,
+          loading: isBusy,
+          enabled: !anyBusy,
+          onPressed: () => triggerRadioStation(
+            ref,
+            kind: kind,
+            id: seedId,
+            options: options,
+          ),
+        ),
+      );
+    }
 
     return TacetButton.secondary(
-      label: isBusy
-          ? 'Starting…'
-          : (label ?? 'Start ${kind.label} from ${fallbackLabel ?? seedId}'),
+      label: isBusy ? 'Starting…' : accessibleLabel,
       leadingIcon: isBusy ? null : LucideIcons.radio,
       loading: isBusy,
       pill: true,

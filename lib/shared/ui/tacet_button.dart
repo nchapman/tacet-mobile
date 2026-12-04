@@ -271,6 +271,7 @@ class TacetIconButton extends StatelessWidget {
     this.iconSize = 18,
     this.iconColor,
     this.enabled = true,
+    this.loading = false,
     this.style,
   }) : _variant = _TacetIconButtonVariant.ghost;
 
@@ -283,6 +284,7 @@ class TacetIconButton extends StatelessWidget {
     this.iconSize = 16,
     this.iconColor,
     this.enabled = true,
+    this.loading = false,
     this.style,
   }) : _variant = _TacetIconButtonVariant.subtle;
 
@@ -295,6 +297,7 @@ class TacetIconButton extends StatelessWidget {
     this.iconSize = 20,
     this.iconColor,
     this.enabled = true,
+    this.loading = false,
     this.style,
   }) : _variant = _TacetIconButtonVariant.primary;
 
@@ -305,6 +308,8 @@ class TacetIconButton extends StatelessWidget {
   final double iconSize;
   final Color? iconColor;
   final bool enabled;
+  /// Swaps the icon for a spinner and ignores presses while busy.
+  final bool loading;
   final IconButtonStyler? style;
   final _TacetIconButtonVariant _variant;
 
@@ -361,10 +366,12 @@ class TacetIconButton extends StatelessWidget {
       icon: icon,
       semanticLabel: semanticLabel,
       enabled: isEnabled,
+      loading: loading,
       onPressed: onPressed,
       style: resolved,
     );
 
-    return isEnabled ? button : Opacity(opacity: 0.4, child: button);
+    // A busy button shows its spinner at full strength, like TacetButton.
+    return (isEnabled || loading) ? button : Opacity(opacity: 0.4, child: button);
   }
 }
