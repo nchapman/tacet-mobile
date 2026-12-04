@@ -90,12 +90,18 @@ class _BottomNavButton extends StatelessWidget {
         children: [
           Icon(icon, size: 20, color: active ? TacetColors.primary : color),
           const SizedBox(height: 3),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w500,
-              color: color,
+          // One line that shrinks rather than wraps: a wrapped label would
+          // overflow the fixed-height bar at large text sizes.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w500,
+                color: color,
+              ),
             ),
           ),
         ],

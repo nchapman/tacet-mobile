@@ -27,8 +27,10 @@ Future<void> showNowPlayingSheet(BuildContext context) {
     useSafeArea: false,
     enableDrag: true,
     backgroundColor: TacetColors.background,
-    builder: (_) =>
-        MediaQuery(data: outerMediaQuery, child: const NowPlayingSheet()),
+    builder: (_) => MediaQuery(
+      data: outerMediaQuery,
+      child: const ChromeTextScaling(child: NowPlayingSheet()),
+    ),
   );
 }
 

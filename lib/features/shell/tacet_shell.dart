@@ -268,7 +268,7 @@ class _TacetShellState extends ConsumerState<TacetShell> {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: MobileMiniPlayer(),
+                child: ChromeTextScaling(child: MobileMiniPlayer()),
               ),
             TacetToaster(
               bottomOffset: shellState.hasTrack ? 76 : 12,
@@ -278,9 +278,11 @@ class _TacetShellState extends ConsumerState<TacetShell> {
             ),
           ],
         ),
-        bottomNavigationBar: MobileBottomNav(
-          activeSection: _activeSection,
-          onSelectSection: _selectSection,
+        bottomNavigationBar: ChromeTextScaling(
+          child: MobileBottomNav(
+            activeSection: _activeSection,
+            onSelectSection: _selectSection,
+          ),
         ),
       );
     }
@@ -321,9 +323,11 @@ class _TacetShellState extends ConsumerState<TacetShell> {
                   ],
                 ),
               ),
-              DesktopPlayerBar(
-                queueOpen: _queueOpen,
-                onToggleQueue: () => setState(() => _queueOpen = !_queueOpen),
+              ChromeTextScaling(
+                child: DesktopPlayerBar(
+                  queueOpen: _queueOpen,
+                  onToggleQueue: () => setState(() => _queueOpen = !_queueOpen),
+                ),
               ),
             ],
           ),

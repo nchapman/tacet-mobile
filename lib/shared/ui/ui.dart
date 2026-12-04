@@ -1,5 +1,6 @@
 export 'package:remix/remix.dart';
 
+export 'chrome_text_scaling.dart';
 export 'editorial_note.dart';
 export 'explicit_badge.dart';
 export 'playing_bars.dart';

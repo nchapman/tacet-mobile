@@ -1,4 +1,5 @@
 // dart format off
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:remix/remix.dart';
 
@@ -372,6 +373,55 @@ class TacetIconButton extends StatelessWidget {
     );
 
     // A busy button shows its spinner at full strength, like TacetButton.
-    return (isEnabled || loading) ? button : Opacity(opacity: 0.4, child: button);
+    final Widget visual = (isEnabled || loading)
+        ? button
+        : Opacity(opacity: 0.4, child: button);
+
+    // 36dp circles stay 36dp on screen but meet the 44dp touch-target
+    // guidance: taps in the ring around them count as hits.
+    const target = 44.0;
+    return size >= target
+        ? visual
+        : _MinTapTarget(padding: (target - size) / 2, child: visual);
+  }
+}
+
+/// Keeps its child's layout size but also hit-tests a [padding]-wide ring
+/// around it, forwarding a position inside the child so its own tap handling
+/// runs unchanged. Hit testing starts at the parent, so the ring is effective
+/// wherever the parent leaves room (bars do; a 36dp-tall row clips it).
+class _MinTapTarget extends SingleChildRenderObjectWidget {
+  const _MinTapTarget({required this.padding, required super.child});
+
+  final double padding;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMinTapTarget(padding);
+}
+
+class _RenderMinTapTarget extends RenderProxyBox {
+  _RenderMinTapTarget(this.padding);
+
+  final double padding;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    final inRing =
+        position.dx >= -padding &&
+        position.dx <= size.width + padding &&
+        position.dy >= -padding &&
+        position.dy <= size.height + padding;
+    if (!inRing) return false;
+    final inside = Offset(
+      position.dx.clamp(0, size.width),
+      position.dy.clamp(0, size.height),
+    );
+    return result.addWithPaintOffset(
+      offset: Offset.zero,
+      position: inside,
+      hitTest: (result, transformed) =>
+          child!.hitTest(result, position: transformed),
+    );
   }
 }

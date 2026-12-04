@@ -11,7 +11,9 @@ abstract final class TacetColors {
   static const Color mutedForeground = Color(
     0x9EFFFFFF,
   ); // rgba(255,255,255,0.62)
-  static const Color subtleForeground = Color(0x73FFFFFF); // ~45%
+  // white/50: 5.3:1 on `background`, so the most de-emphasized text still
+  // clears WCAG AA (white/45 sat at 4.4:1).
+  static const Color subtleForeground = Color(0x80FFFFFF);
 
   static const Color primary = Color(0xFFFFFFFF);
   static const Color primaryForeground = Color(0xFF09090B);
