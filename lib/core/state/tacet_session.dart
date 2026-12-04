@@ -344,13 +344,18 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
   /// Runs a zone command and merges the server's zone back into state.
   /// Button callbacks fire these without awaiting, so a failure must not
   /// escape as an unhandled error: it becomes [TacetSessionState.lastError]
-  /// for the shell's toast instead.
-  Future<void> _command(Future<ZoneSnapshot> Function() run) async {
+  /// for the shell's toast, and the result lets awaiting callers tell whether
+  /// the server confirmed. Only [Exception]s take that path — a programming
+  /// error still surfaces as one.
+  Future<bool> _command(Future<ZoneSnapshot> Function() run) async {
     try {
       _replaceZone(await run());
-    } catch (e) {
-      if (!ref.mounted) return;
-      state = state.copyWith(lastError: describeSessionError(e));
+      return true;
+    } on Exception catch (e) {
+      if (ref.mounted) {
+        state = state.copyWith(lastError: describeSessionError(e));
+      }
+      return false;
     }
   }
 
@@ -385,90 +390,99 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     return null;
   }
 
-  Future<void> playSource(QueueSource source, {int startIndex = 0}) async {
+  /// Returns whether the server confirmed the command.
+  Future<bool> playSource(QueueSource source, {int startIndex = 0}) async {
     final client = ref.read(tacetClientProvider);
-    if (client == null) return;
+    if (client == null) return false;
     final zoneId = await _resolvePlayableZoneId();
-    if (!ref.mounted) return;
+    if (!ref.mounted) return false;
     if (zoneId == null) {
       state = state.copyWith(
         lastError: 'No output zone selected. Choose a zone before playing.',
       );
-      return;
+      return false;
     }
-    await _command(
+    return _command(
       () => client.zone(zoneId).play(source, startIndex: startIndex),
     );
   }
 
-  Future<void> addSource(
+  /// Returns whether the server confirmed the command.
+  Future<bool> addSource(
     QueueSource source, {
     QueuePosition position = QueuePosition.end,
     bool autoplay = true,
   }) async {
     final client = ref.read(tacetClientProvider);
-    if (client == null) return;
+    if (client == null) return false;
     final zoneId = await _resolvePlayableZoneId();
-    if (!ref.mounted) return;
+    if (!ref.mounted) return false;
     if (zoneId == null) {
       state = state.copyWith(
         lastError: 'No output zone selected. Choose a zone before queueing.',
       );
-      return;
+      return false;
     }
-    await _command(
+    return _command(
       () => client
           .zone(zoneId)
           .addItems(source, position: position, autoplay: autoplay),
     );
   }
 
-  Future<void> transport(TransportAction action) async {
+  /// Returns whether the server confirmed the command.
+  Future<bool> transport(TransportAction action) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
-    if (client == null || zone == null) return;
-    await _command(() => client.zone(zone.zoneId).transport(action));
+    if (client == null || zone == null) return false;
+    return _command(() => client.zone(zone.zoneId).transport(action));
   }
 
-  Future<void> seek(double positionSec) async {
+  /// Returns whether the server confirmed the command.
+  Future<bool> seek(double positionSec) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
-    if (client == null || zone == null) return;
-    await _command(() => client.zone(zone.zoneId).seek(positionSec));
+    if (client == null || zone == null) return false;
+    return _command(() => client.zone(zone.zoneId).seek(positionSec));
   }
 
-  Future<void> setVolume(int volume) async {
+  /// Returns whether the server confirmed the command.
+  Future<bool> setVolume(int volume) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
-    if (client == null || zone == null) return;
-    await _command(() => client.zone(zone.zoneId).setVolume(volume));
+    if (client == null || zone == null) return false;
+    return _command(() => client.zone(zone.zoneId).setVolume(volume));
   }
 
-  Future<void> setMute(bool muted) async {
+  /// Returns whether the server confirmed the command.
+  Future<bool> setMute(bool muted) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
-    if (client == null || zone == null) return;
-    await _command(() => client.zone(zone.zoneId).setMute(muted));
+    if (client == null || zone == null) return false;
+    return _command(() => client.zone(zone.zoneId).setMute(muted));
   }
 
-  Future<void> setShuffle(bool enabled) async {
+  /// Returns whether the server confirmed the command.
+  Future<bool> setShuffle(bool enabled) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
-    if (client == null || zone == null) return;
-    await _command(() => client.zone(zone.zoneId).setShuffle(enabled));
+    if (client == null || zone == null) return false;
+    return _command(() => client.zone(zone.zoneId).setShuffle(enabled));
   }
 
-  Future<void> setRepeat(PlaybackRepeatMode mode) async {
+  /// Returns whether the server confirmed the command.
+  Future<bool> setRepeat(PlaybackRepeatMode mode) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
-    if (client == null || zone == null) return;
-    await _command(() => client.zone(zone.zoneId).setRepeat(mode));
+    if (client == null || zone == null) return false;
+    return _command(() => client.zone(zone.zoneId).setRepeat(mode));
   }
 
-  Future<void> setZoneQuality(String zoneId, String quality) async {
+  /// Returns whether the server confirmed the command.
+  Future<bool> setZoneQuality(String zoneId, String quality) async {
     final client = ref.read(tacetClientProvider);
-    if (client == null) return;
-    await _command(() => client.zone(zoneId).setQuality(quality));
+    if (client == null) return false;
+    return _command(() => client.zone(zoneId).setQuality(quality));
   }
 
   Future<void> removeZone(String zoneId) async {
@@ -559,32 +573,36 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     return status;
   }
 
-  Future<void> jumpItem(String itemId) async {
+  /// Returns whether the server confirmed the command.
+  Future<bool> jumpItem(String itemId) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
-    if (client == null || zone == null) return;
-    await _command(() => client.zone(zone.zoneId).jump(itemId));
+    if (client == null || zone == null) return false;
+    return _command(() => client.zone(zone.zoneId).jump(itemId));
   }
 
-  Future<void> removeItem(String itemId) async {
+  /// Returns whether the server confirmed the command.
+  Future<bool> removeItem(String itemId) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
-    if (client == null || zone == null) return;
-    await _command(() => client.zone(zone.zoneId).removeItem(itemId));
+    if (client == null || zone == null) return false;
+    return _command(() => client.zone(zone.zoneId).removeItem(itemId));
   }
 
-  Future<void> moveItem(String itemId, int toIndex) async {
+  /// Returns whether the server confirmed the command.
+  Future<bool> moveItem(String itemId, int toIndex) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
-    if (client == null || zone == null) return;
-    await _command(() => client.zone(zone.zoneId).moveItem(itemId, toIndex));
+    if (client == null || zone == null) return false;
+    return _command(() => client.zone(zone.zoneId).moveItem(itemId, toIndex));
   }
 
-  Future<void> clearQueue() async {
+  /// Returns whether the server confirmed the command.
+  Future<bool> clearQueue() async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
-    if (client == null || zone == null) return;
-    await _command(() => client.zone(zone.zoneId).clearQueue());
+    if (client == null || zone == null) return false;
+    return _command(() => client.zone(zone.zoneId).clearQueue());
   }
 
   Future<void> discoverZones() async {

@@ -14,11 +14,13 @@ void main() {
         child: MaterialApp(
           home: Scaffold(
             body: Center(
-              // Bars are at least 44dp tall, which leaves room for the ring.
+              // A bar-like parent: 44dp tall with room around the buttons.
+              // (Hit testing starts at the parent, so the ring is effective
+              // wherever the parent leaves space — see _MinTapTarget.)
               child: SizedBox(
+                width: 200,
                 height: 44,
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
                   children: [
                     TacetIconButton.ghost(
                       icon: LucideIcons.speaker,
@@ -46,19 +48,29 @@ void main() {
     final second = tester.getRect(find.byType(RemixIconButton).last);
     expect(second.left - first.right, 8);
 
-    // 3dp above the circle is inside the 44dp ring: counts as a tap…
-    await tester.tapAt(Offset(first.center.dx, first.top - 3));
+    // The gap between adjacent buttons counts for the button it is next to…
+    await tester.tapAt(Offset(first.right + 3, first.center.dy));
     await tester.pump();
     expect(taps, 1);
+    await tester.tapAt(Offset(second.left - 3, second.center.dy));
+    await tester.pump();
+    expect(taps, 2);
 
-    // …6dp above is outside it: nothing happens.
+    // …as do 3dp above, below and to the right (the far edge is not dead)…
+    await tester.tapAt(Offset(first.center.dx, first.top - 3));
+    await tester.tapAt(Offset(first.center.dx, first.bottom + 3));
+    await tester.tapAt(Offset(second.right + 3, second.center.dy));
+    await tester.pump();
+    expect(taps, 5);
+
+    // …while 6dp away is outside the 44dp ring.
     await tester.tapAt(Offset(first.center.dx, first.top - 6));
     await tester.pump();
-    expect(taps, 1);
+    expect(taps, 5);
 
     // Inside still works, and the neighbour's ring does not steal it.
     await tester.tap(find.bySemanticsLabel('Queue'));
     await tester.pump();
-    expect(taps, 2);
+    expect(taps, 6);
   });
 }

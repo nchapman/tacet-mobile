@@ -14,12 +14,13 @@ class _RecordingSessionNotifier extends TacetSessionNotifier {
   TacetSessionState build() => const TacetSessionState(connected: true);
 
   @override
-  Future<void> addSource(
+  Future<bool> addSource(
     QueueSource source, {
     QueuePosition position = QueuePosition.end,
     bool autoplay = false,
   }) async {
     added.add((source, position));
+    return true;
   }
 }
 

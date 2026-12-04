@@ -26,7 +26,7 @@
     "maxFormatId": 27,
     "maxQuality": "flac_24_192",
     "subscription": "sublime+",
-    "userName": "Nick Chapman"
+    "userName": "listener"
   },
   "enrichment": {
     "enabled": true,
@@ -163,10 +163,10 @@
       ],
       "renderer": {
         "hasVolume": true,
-        "host": "192.168.68.90",
+        "host": "192.0.2.20",
         "id": "cast:6a5b7c39263dbd0df3cac7e1b4b266a2",
         "kind": "cast",
-        "location": "cast://192.168.68.90:8009",
+        "location": "cast://192.0.2.20:8009",
         "manufacturer": "Google",
         "model": "Nest Audio",
         "name": "Master Bathroom speaker",
@@ -197,7 +197,7 @@
       "currentTrack": {
         "album": "In A Safe Place",
         "artist": "The Album Leaf",
-        "artworkUrl": "http://192.168.68.100:4320/media/art/0bda6561d743a3a0",
+        "artworkUrl": "http://192.0.2.10:4320/media/art/0bda6561d743a3a0",
         "available": true,
         "durationSec": 562,
         "ext": "",
@@ -283,10 +283,10 @@
       ],
       "renderer": {
         "hasVolume": true,
-        "host": "192.168.68.58",
-        "id": "uuid:FF98F7F4-DC83-8660-D643-662FFF98F7F4",
+        "host": "192.0.2.30",
+        "id": "uuid:123E4567-E89B-12D3-A456-426614174000",
         "kind": "upnp",
-        "location": "http://192.168.68.58:49152/description.xml",
+        "location": "http://192.0.2.30:49152/description.xml",
         "manufacturer": "Linkplay Technology Inc.",
         "model": "WiiM Ultra Receiver",
         "name": "Office Wiim",
@@ -323,7 +323,7 @@
       "shuffle": false,
       "state": "paused",
       "volume": 100,
-      "zoneId": "uuid:FF98F7F4-DC83-8660-D643-662FFF98F7F4"
+      "zoneId": "uuid:123E4567-E89B-12D3-A456-426614174000"
     }
   ]
 }

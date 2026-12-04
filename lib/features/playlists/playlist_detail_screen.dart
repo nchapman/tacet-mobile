@@ -833,20 +833,26 @@ List<Widget> _trackSlivers({
       ),
     ];
   }
+  final items = pl.items;
   return [
     SliverList.builder(
-      findChildIndexCallback: (key) => pl.items.indexWhere(
-        (item) => item.id == (key as ValueKey<String>).value,
-      ),
-      itemCount: pl.items.length,
+      itemCount: items.length,
+      // Null tells the sliver a keyed row is gone (a removal), so its element
+      // is dropped instead of being re-bound to a neighbour.
+      findChildIndexCallback: (key) {
+        final index = items.indexWhere(
+          (item) => item.id == (key as ValueKey<String>).value,
+        );
+        return index == -1 ? null : index;
+      },
       itemBuilder: (context, i) => _PlaylistTrackRow(
-        key: ValueKey(pl.items[i].id),
+        key: ValueKey(items[i].id),
         pl: pl,
-        item: pl.items[i],
+        item: items[i],
         index: i,
-        count: pl.items.length,
+        count: items.length,
         busy: busyItemId != null,
-        isBusyItem: busyItemId == pl.items[i].id,
+        isBusyItem: busyItemId == items[i].id,
         onMove: onMove,
         onRemove: onRemove,
       ),

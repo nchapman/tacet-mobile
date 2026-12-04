@@ -113,46 +113,26 @@ class _QueueRelatedTabState extends ConsumerState<QueueRelatedTab> {
     Track track, {
     QueuePosition position = QueuePosition.end,
   }) async {
-    try {
-      await ref
-          .read(tacetSessionProvider.notifier)
-          .addSource(TracksQueueSource([track.id]), position: position);
-      if (!mounted) return;
-      setState(() => _recentlyAdded.add(track.id));
-      _timers.remove(track.id)?.cancel();
-      _timers[track.id] = Timer(const Duration(milliseconds: 1400), () {
-        _timers.remove(track.id);
-        if (mounted) {
-          setState(() => _recentlyAdded.remove(track.id));
-        }
-      });
-    } catch (err) {
-      if (!mounted) return;
-      ref
-          .read(tacetToastProvider.notifier)
-          .show(
-            'Could not add track to queue',
-            detail: err.toString(),
-            tone: TacetToastTone.error,
-          );
-    }
+    // A refusal is already on the shell's toast (TacetSessionState.lastError);
+    // the checkmark must only follow a confirmed add.
+    final queued = await ref
+        .read(tacetSessionProvider.notifier)
+        .addSource(TracksQueueSource([track.id]), position: position);
+    if (!mounted || !queued) return;
+    setState(() => _recentlyAdded.add(track.id));
+    _timers.remove(track.id)?.cancel();
+    _timers[track.id] = Timer(const Duration(milliseconds: 1400), () {
+      _timers.remove(track.id);
+      if (mounted) {
+        setState(() => _recentlyAdded.remove(track.id));
+      }
+    });
   }
 
   Future<void> _playTrack(Track track) async {
-    try {
-      await ref
-          .read(tacetSessionProvider.notifier)
-          .playSource(TracksQueueSource([track.id]));
-    } catch (err) {
-      if (!mounted) return;
-      ref
-          .read(tacetToastProvider.notifier)
-          .show(
-            'Could not play track',
-            detail: err.toString(),
-            tone: TacetToastTone.error,
-          );
-    }
+    await ref
+        .read(tacetSessionProvider.notifier)
+        .playSource(TracksQueueSource([track.id]));
   }
 
   @override

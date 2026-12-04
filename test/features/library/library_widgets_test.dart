@@ -22,17 +22,19 @@ class _RecordingSessionNotifier extends TacetSessionNotifier {
   TacetSessionState build() => _initial;
 
   @override
-  Future<void> playSource(QueueSource source, {int? startIndex}) async {
+  Future<bool> playSource(QueueSource source, {int? startIndex}) async {
     played.add((source, startIndex));
+    return true;
   }
 
   @override
-  Future<void> addSource(
+  Future<bool> addSource(
     QueueSource source, {
     QueuePosition position = QueuePosition.end,
     bool autoplay = false,
   }) async {
     queued.add((source, position));
+    return true;
   }
 }
 

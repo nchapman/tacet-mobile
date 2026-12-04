@@ -1,4 +1,5 @@
 // dart format off
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:remix/remix.dart';
@@ -413,9 +414,11 @@ class _RenderMinTapTarget extends RenderProxyBox {
         position.dy >= -padding &&
         position.dy <= size.height + padding;
     if (!inRing) return false;
+    // Size.contains is half-open, so clamp just inside the far edges or the
+    // right/bottom ring would be forwarded to a point the child rejects.
     final inside = Offset(
-      position.dx.clamp(0, size.width),
-      position.dy.clamp(0, size.height),
+      position.dx.clamp(0.0, size.width - precisionErrorTolerance),
+      position.dy.clamp(0.0, size.height - precisionErrorTolerance),
     );
     return result.addWithPaintOffset(
       offset: Offset.zero,
