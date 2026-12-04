@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/state/debug_mode.dart';
@@ -213,11 +213,7 @@ class _QueueRelatedTabState extends ConsumerState<QueueRelatedTab> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
+            TacetSpinner(size: 22, strokeWidth: 2),
             SizedBox(height: 12),
             Text(
               'Finding suggested tracks…',

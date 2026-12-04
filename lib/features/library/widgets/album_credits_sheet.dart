@@ -1,5 +1,5 @@
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api/models.dart';
@@ -26,7 +26,7 @@ class AlbumFooterMetadata extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 20),
-        const Divider(height: 1),
+        const TacetDivider(),
         const SizedBox(height: 14),
         // Web: `[releaseDate, label].filter(Boolean).join(" · ")` — the label
         // shows even when the release date is unknown (it is the only place
@@ -90,7 +90,7 @@ class AlbumFooterMetadata extends StatelessWidget {
 
 void showAlbumCreditsSheet(BuildContext context, Album album) {
   final credits = album.credits ?? const <AlbumCredit>[];
-  showModalBottomSheet<void>(
+  showTacetSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: TacetColors.popover,
@@ -115,7 +115,7 @@ void showAlbumCreditsSheet(BuildContext context, Album album) {
                     width: 36,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
+                      color: TacetColors.primary.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
@@ -133,7 +133,7 @@ void showAlbumCreditsSheet(BuildContext context, Album album) {
                               style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w700,
-                                color: Colors.white,
+                                color: TacetColors.primary,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -157,7 +157,7 @@ void showAlbumCreditsSheet(BuildContext context, Album album) {
                     ],
                   ),
                 ),
-                const Divider(height: 1),
+                const TacetDivider(),
                 Expanded(
                   child: ListView.separated(
                     controller: scrollController,

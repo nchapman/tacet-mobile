@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../core/theme/tacet_theme.dart';
 
@@ -15,7 +15,7 @@ class ExplicitBadge extends StatelessWidget {
         height: 15,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.12),
+          color: TacetColors.primary.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(3),
         ),
         child: const Text(

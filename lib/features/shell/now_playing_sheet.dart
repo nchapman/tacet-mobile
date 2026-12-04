@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/router/app_router.dart';
@@ -13,15 +13,18 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
 import '../../shared/widgets/ambient_backdrop.dart';
 import 'queue_panel.dart';
+import 'widgets/buffering_pause_button.dart';
 import 'widgets/playback_scrubber.dart';
 import 'zone_picker_sheet.dart';
 
 export 'zone_picker_sheet.dart';
 
 Future<void> showNowPlayingSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showTacetSheet<void>(
     context: context,
     useRootNavigator: true,
+    maxWidth: double.infinity,
+    shape: const RoundedRectangleBorder(),
     isScrollControlled: true,
     useSafeArea: false,
     enableDrag: true,
@@ -153,7 +156,7 @@ class NowPlayingSheet extends ConsumerWidget {
                           size: 40,
                           iconSize: 20,
                           onPressed: () {
-                            showModalBottomSheet<void>(
+                            showTacetSheet<void>(
                               context: context,
                               isScrollControlled: true,
                               backgroundColor: TacetColors.popover,
@@ -334,30 +337,14 @@ class NowPlayingSheet extends ConsumerWidget {
                               : () => notifier.transport(TransportAction.prev),
                         ),
                         if (isBuffering)
-                          SizedBox(
-                            width: 58,
-                            height: 58,
-                            child: FilledButton(
-                              onPressed: !snap.hasZone
-                                  ? null
-                                  : () => notifier.transport(
-                                      TransportAction.pause,
-                                    ),
-                              style: FilledButton.styleFrom(
-                                shape: const CircleBorder(),
-                                backgroundColor: TacetColors.primary,
-                                foregroundColor: Colors.black,
-                                padding: EdgeInsets.zero,
-                              ),
-                              child: const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                  color: Colors.black,
-                                ),
-                              ),
-                            ),
+                          BufferingPauseButton(
+                            size: 58,
+                            spinnerSize: 22,
+                            strokeWidth: 2.5,
+                            onPause: !snap.hasZone
+                                ? null
+                                : () =>
+                                      notifier.transport(TransportAction.pause),
                           )
                         else
                           TacetIconButton.primary(

@@ -1,6 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/models.dart';
 import '../../../core/state/tacet_session.dart';
@@ -177,7 +177,7 @@ class LibrarySettingsSection extends ConsumerWidget {
           ),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 14),
-            child: Divider(height: 1),
+            child: TacetDivider(),
           ),
           SettingsToggleRow(
             title: 'Group album versions',
@@ -189,7 +189,7 @@ class LibrarySettingsSection extends ConsumerWidget {
           if (lib?.configured == true) ...[
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 14),
-              child: Divider(height: 1),
+              child: TacetDivider(),
             ),
             SettingsToggleRow(
               title: 'Watch for file changes',
@@ -199,7 +199,7 @@ class LibrarySettingsSection extends ConsumerWidget {
             ),
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 14),
-              child: Divider(height: 1),
+              child: TacetDivider(),
             ),
             const Text(
               'Scheduled rescan',
@@ -224,7 +224,7 @@ class LibrarySettingsSection extends ConsumerWidget {
               child: Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.04),
+                  color: TacetColors.primary.withValues(alpha: 0.04),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: TacetColors.border),
                 ),
@@ -232,30 +232,34 @@ class LibrarySettingsSection extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     for (final (minutes, label) in _scanIntervals)
-                      GestureDetector(
+                      TacetPressable(
+                        borderRadius: BorderRadius.circular(9),
                         onTap: () => notifier.patchSettings(
                           libraryScanIntervalMin: minutes,
                         ),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 160),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scanInterval == minutes
-                                ? TacetColors.foreground
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          child: Text(
-                            label,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
+                        child: Semantics(
+                          selected: scanInterval == minutes,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
                               color: scanInterval == minutes
-                                  ? TacetColors.background
-                                  : TacetColors.mutedForeground,
+                                  ? TacetColors.foreground
+                                  : const Color(0x00000000),
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: scanInterval == minutes
+                                    ? TacetColors.background
+                                    : TacetColors.mutedForeground,
+                              ),
                             ),
                           ),
                         ),

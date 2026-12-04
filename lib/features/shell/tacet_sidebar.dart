@@ -1,12 +1,13 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../shared/ui/ui.dart';
 
 enum AppSection { home, search, albums, artists, songs, playlists, settings }
 
@@ -42,7 +43,7 @@ class TacetSidebar extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: InkWell(
+                    child: TacetPressable(
                       onTap: () => onSelectSection(AppSection.home),
                       borderRadius: BorderRadius.circular(TacetRadius.md),
                       child: Padding(
@@ -178,14 +179,15 @@ class _SettingsIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return TacetPressable(
+      semanticsLabel: 'Settings',
       onTap: onTap,
       borderRadius: BorderRadius.circular(TacetRadius.md),
       child: Container(
         width: 28,
         height: 28,
         decoration: BoxDecoration(
-          color: active ? const Color(0x1FFFFFFF) : Colors.transparent,
+          color: active ? const Color(0x1FFFFFFF) : const Color(0x00000000),
           borderRadius: BorderRadius.circular(TacetRadius.md),
         ),
         alignment: Alignment.center,
@@ -214,13 +216,13 @@ class _SidebarNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return TacetPressable(
       onTap: onTap,
       borderRadius: BorderRadius.circular(TacetRadius.md),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: active ? TacetColors.navActive : Colors.transparent,
+          color: active ? TacetColors.navActive : const Color(0x00000000),
           borderRadius: BorderRadius.circular(TacetRadius.md),
         ),
         child: Row(
@@ -297,13 +299,10 @@ class _SidebarLibraryFooter extends ConsumerWidget {
             ),
           ),
           if (snap.scanning)
-            const SizedBox(
-              width: 12,
-              height: 12,
-              child: CircularProgressIndicator(
-                strokeWidth: 1.5,
-                color: TacetColors.emerald,
-              ),
+            const TacetSpinner(
+              size: 12,
+              strokeWidth: 1.5,
+              color: TacetColors.emerald,
             ),
         ],
       ),

@@ -1,7 +1,9 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/shared/ui/similar_mode_select.dart';
+
+import 'selector_test_app.dart';
 
 /// Mirrors `web/src/components/SimilarModeSelect.tsx`: the selector shows the
 /// server-advertised modes, falls back to `["smart"]` (and so hides) when none
@@ -15,13 +17,11 @@ void main() {
     final changed = ValueNotifier<SimilarMode?>(null);
     addTearDown(changed.dispose);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SimilarModeSelect(
-            value: value,
-            availableModes: availableModes,
-            onChanged: (m) => changed.value = m,
-          ),
+      SelectorTestApp(
+        child: SimilarModeSelect(
+          value: value,
+          availableModes: availableModes,
+          onChanged: (m) => changed.value = m,
         ),
       ),
     );
@@ -52,6 +52,19 @@ void main() {
     expect(find.text('Smart'), findsOneWidget);
     expect(find.text('Qobuz'), findsOneWidget);
     expect(find.text('Personalized'), findsNothing);
+  });
+
+  testWidgets('allows an advertised option when the current mode is absent', (
+    tester,
+  ) async {
+    final changed = await pump(
+      tester,
+      availableModes: const [SimilarMode.personalized, SimilarMode.qobuz],
+    );
+    expect(find.text('Smart'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Personalized'));
+    await tester.pump();
+    expect(changed.value, SimilarMode.personalized);
   });
 
   testWidgets('reports a tapped mode and ignores the current one', (

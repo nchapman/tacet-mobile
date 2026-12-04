@@ -1,9 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/cache/swr_cache.dart';
@@ -195,7 +195,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen>
     );
     syncAmbientArtwork(heroArtwork);
 
-    return Scaffold(
+    return TacetPage(
       backgroundColor: TacetColors.background,
       body: Stack(
         fit: StackFit.expand,
@@ -657,14 +657,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen>
                                                   vertical: 24,
                                                 ),
                                                 child: Center(
-                                                  child: SizedBox(
-                                                    width: 20,
-                                                    height: 20,
-                                                    child:
-                                                        CircularProgressIndicator(
-                                                          strokeWidth: 2,
-                                                        ),
-                                                  ),
+                                                  child: TacetSpinner(size: 20),
                                                 ),
                                               );
                                             }
@@ -694,7 +687,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen>
                                                     const SizedBox(width: 14),
                                                 itemBuilder: (context, index) {
                                                   final sim = items[index];
-                                                  return InkWell(
+                                                  return TacetPressable(
                                                     onTap: () => context.push(
                                                       artistDetailPath(
                                                         sim.name,

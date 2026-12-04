@@ -1,9 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/cache/swr_cache.dart';
@@ -201,9 +201,13 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen>
       ref.invalidate(_albumDetailProvider(widget.albumId));
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not set primary version: $e')),
-        );
+        ref
+            .read(tacetToastProvider.notifier)
+            .show(
+              'Could not set primary version',
+              detail: '$e',
+              tone: TacetToastTone.error,
+            );
       }
     } finally {
       if (mounted) setState(() => _savingPrimary = false);
@@ -218,14 +222,19 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen>
     try {
       await client.addRemoteTrack(track.provider!, track.externalId!);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Added "${track.title}" to library')),
-        );
+        ref
+            .read(tacetToastProvider.notifier)
+            .show('Added "${track.title}" to library');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Could not add track: $e')));
+        ref
+            .read(tacetToastProvider.notifier)
+            .show(
+              'Could not add track',
+              detail: '$e',
+              tone: TacetToastTone.error,
+            );
       }
     }
   }
@@ -243,9 +252,13 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen>
       ref.invalidate(_albumDetailProvider(widget.albumId));
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Could not update library: $e')));
+        ref
+            .read(tacetToastProvider.notifier)
+            .show(
+              'Could not update library',
+              detail: '$e',
+              tone: TacetToastTone.error,
+            );
       }
     } finally {
       if (mounted) setState(() => _togglingLibrary = false);
@@ -281,7 +294,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen>
         loadedAlbum != null &&
         (loadedAlbum.source == 'qobuz' || loadedAlbum.provider == 'qobuz');
 
-    return Scaffold(
+    return TacetPage(
       backgroundColor: TacetColors.background,
       body: Stack(
         fit: StackFit.expand,
@@ -548,15 +561,7 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen>
                                   vertical: 24,
                                 ),
                                 sliver: const SliverToBoxAdapter(
-                                  child: Center(
-                                    child: SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    ),
-                                  ),
+                                  child: Center(child: TacetSpinner(size: 20)),
                                 ),
                               )
                             else if (displayedSimilar.isEmpty)

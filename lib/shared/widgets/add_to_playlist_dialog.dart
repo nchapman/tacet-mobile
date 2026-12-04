@@ -1,8 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show TextInputAction;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/cache/swr_cache.dart';
@@ -28,7 +29,7 @@ Future<String?> showAddToPlaylistDialog(
   String? defaultName,
   void Function(String playlistId)? onDone,
 }) {
-  return showDialog<String>(
+  return showTacetDialog<String>(
     context: context,
     builder: (_) => AddToPlaylistDialog(
       tracks: tracks,
@@ -242,11 +243,7 @@ class _AddToPlaylistDialogState extends ConsumerState<AddToPlaylistDialog> {
                         child: PlaylistArtwork(playlist: pl, borderRadius: 8),
                       ),
                       trailing: busy
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
+                          ? const TacetSpinner(size: 16, strokeWidth: 2)
                           : Text(
                               '${pl.trackCount}',
                               style: const TextStyle(

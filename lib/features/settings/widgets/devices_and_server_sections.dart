@@ -1,6 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../../core/player/local_player_controller.dart';
 import '../../../core/state/debug_mode.dart';
@@ -21,7 +21,7 @@ class PlaybackDevicesSection extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
   ) async {
-    final url = await showDialog<String>(
+    final url = await showTacetDialog<String>(
       context: context,
       builder: (_) => const ConnectRendererDialog(),
     );
@@ -304,7 +304,7 @@ class _ServerAddressLine extends StatelessWidget {
         fontSize: 11.5,
         fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
         color: isActive
-            ? Colors.white.withValues(alpha: 0.85)
+            ? TacetColors.primary.withValues(alpha: 0.85)
             : TacetColors.mutedForeground.withValues(alpha: 0.75),
       ),
     );
@@ -342,14 +342,16 @@ class DeveloperModeSection extends ConsumerWidget {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.06),
+              color: TacetColors.primary.withValues(alpha: 0.06),
               borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+              border: Border.all(
+                color: TacetColors.primary.withValues(alpha: 0.12),
+              ),
             ),
             child: Icon(
               LucideIcons.codeXml,
               size: 19,
-              color: Colors.white.withValues(alpha: 0.75),
+              color: TacetColors.primary.withValues(alpha: 0.75),
             ),
           ),
           const SizedBox(width: 12),

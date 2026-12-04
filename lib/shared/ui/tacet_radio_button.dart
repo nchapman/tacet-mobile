@@ -1,12 +1,13 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import 'tacet_button.dart';
 import 'tacet_toast.dart';
+import 'tacet_tooltip.dart';
 
 /// User-facing name for a radio seed kind, matching `radioKindLabel` in
 /// `web/src/components/RadioButton.tsx`.
@@ -150,7 +151,7 @@ class TacetRadioButton extends ConsumerWidget {
         label ?? 'Start ${kind.label} from ${fallbackLabel ?? seedId}';
 
     if (circle) {
-      return Tooltip(
+      return TacetTooltip(
         message: accessibleLabel,
         child: TacetIconButton.subtle(
           icon: LucideIcons.radio,
@@ -219,39 +220,18 @@ class TacetRadioIconButton extends ConsumerWidget {
     );
 
     final label = tooltip ?? 'Start ${radioKindLabel(kind)}';
-    // Explicit label so screen readers announce the action (web's
-    // aria-label) rather than an unlabeled icon button.
-    return Semantics(
-      container: true,
-      button: true,
-      label: label,
-      excludeSemantics: true,
-      child: Tooltip(
-        message: label,
-        child: IconButton(
-          onPressed: anyBusy
-              ? null
-              : () => triggerRadioStation(
-                  ref,
-                  kind: kind,
-                  id: seedId,
-                  options: options,
-                ),
-          icon: isBusy
-              ? SizedBox(
-                  width: size,
-                  height: size,
-                  child: const CircularProgressIndicator(
-                    strokeWidth: 1.8,
-                    color: Colors.white,
-                  ),
-                )
-              : Icon(
-                  LucideIcons.radio,
-                  size: size,
-                  color: TacetColors.mutedForeground,
-                ),
-        ),
+    return TacetTooltip(
+      message: label,
+      child: TacetIconButton.ghost(
+        icon: LucideIcons.radio,
+        iconSize: size,
+        size: 44,
+        iconColor: TacetColors.mutedForeground,
+        semanticLabel: label,
+        enabled: !anyBusy,
+        loading: isBusy,
+        onPressed: () =>
+            triggerRadioStation(ref, kind: kind, id: seedId, options: options),
       ),
     );
   }

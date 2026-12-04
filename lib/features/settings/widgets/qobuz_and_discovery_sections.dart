@@ -1,6 +1,7 @@
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api/models.dart';
@@ -131,25 +132,30 @@ class QobuzSettingsSection extends ConsumerWidget {
                       final client = ref.read(tacetClientProvider);
                       if (client == null) return;
                       final uri = client.qobuzOAuthStartUri();
-                      final launched = await launchUrl(
-                        uri,
-                        mode: LaunchMode.externalApplication,
-                      );
-                      if (!launched && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
+                      try {
+                        if (await launchUrl(
+                          uri,
+                          mode: LaunchMode.externalApplication,
+                        )) {
+                          return;
+                        }
+                      } on PlatformException {
+                        // Some platforms throw rather than returning false.
+                      }
+                      if (context.mounted) {
+                        ref
+                            .read(tacetToastProvider.notifier)
+                            .show(
                               'Could not open Qobuz sign-in in browser.',
-                            ),
-                          ),
-                        );
+                              tone: TacetToastTone.error,
+                            );
                       }
                     },
             ),
           ],
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 14),
-            child: Divider(height: 1),
+            child: TacetDivider(),
           ),
           const Text(
             'Stream Delivery Mode',

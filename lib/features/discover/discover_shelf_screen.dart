@@ -1,7 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/cache/swr_cache.dart';
@@ -44,7 +44,7 @@ class HeavyRotationScreen extends ConsumerWidget {
         : width;
     final cols = TacetBreakpoints.albumGridColumns(contentWidth);
 
-    return Scaffold(
+    return TacetPage(
       backgroundColor: TacetColors.background,
       body: SafeArea(
         bottom: false,
@@ -274,7 +274,7 @@ class _DiscoverShelfScreenState extends ConsumerState<DiscoverShelfScreen> {
     final cols = TacetBreakpoints.albumGridColumns(contentWidth);
     final title = _title ?? widget.slug;
 
-    return Scaffold(
+    return TacetPage(
       backgroundColor: TacetColors.background,
       body: SafeArea(
         bottom: false,

@@ -2,9 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/services.dart' show TextInputAction;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/tacet_client.dart';
 import '../../core/discovery/server_discovery.dart';
@@ -126,7 +127,7 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
     final conn = ref.watch(serverConnectionProvider);
     final connecting = conn.connecting;
 
-    return Scaffold(
+    return TacetPage(
       backgroundColor: TacetColors.background,
       body: Stack(
         fit: StackFit.expand,
@@ -151,11 +152,12 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
                           color: const Color(0xC2101015),
                           borderRadius: BorderRadius.circular(24),
                           border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.1),
+                            color: TacetColors.primary.withValues(alpha: 0.1),
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.7),
+                              color: const Color(0xFF000000)
+                                  .withValues(alpha: 0.7),
                               blurRadius: 64,
                               offset: const Offset(0, 24),
                             ),
@@ -199,21 +201,23 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                Colors.white.withValues(alpha: 0.14),
-                Colors.white.withValues(alpha: 0.04),
+                TacetColors.primary.withValues(alpha: 0.14),
+                TacetColors.primary.withValues(alpha: 0.04),
               ],
             ),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+            border: Border.all(
+              color: TacetColors.primary.withValues(alpha: 0.15),
+            ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.55),
+                color: const Color(0xFF000000).withValues(alpha: 0.55),
                 blurRadius: 24,
                 offset: const Offset(0, 8),
               ),
             ],
           ),
           alignment: Alignment.center,
-          child: const _TacetMark(size: 24, color: Colors.white),
+          child: const _TacetMark(size: 24, color: TacetColors.primary),
         ),
         const SizedBox(height: 16),
         const Text(
@@ -223,7 +227,7 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
             fontSize: 22,
             fontWeight: FontWeight.w600,
             letterSpacing: -0.4,
-            color: Colors.white,
+            color: TacetColors.primary,
           ),
         ),
         const SizedBox(height: 6),
@@ -233,7 +237,7 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
           style: TextStyle(
             fontSize: 13.5,
             height: 1.45,
-            color: Colors.white.withValues(alpha: 0.60),
+            color: TacetColors.primary.withValues(alpha: 0.60),
           ),
         ),
       ],
@@ -264,7 +268,7 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: Colors.white.withValues(alpha: 0.65),
+                  color: TacetColors.primary.withValues(alpha: 0.65),
                 ),
               ),
             ),
@@ -297,9 +301,11 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.02),
+              color: TacetColors.primary.withValues(alpha: 0.02),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+              border: Border.all(
+                color: TacetColors.primary.withValues(alpha: 0.10),
+              ),
             ),
             child: Column(
               children: [
@@ -309,7 +315,7 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w500,
-                    color: Colors.white.withValues(alpha: 0.65),
+                    color: TacetColors.primary.withValues(alpha: 0.65),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -319,7 +325,7 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
                   style: TextStyle(
                     fontSize: 11.5,
                     height: 1.35,
-                    color: Colors.white.withValues(alpha: 0.42),
+                    color: TacetColors.primary.withValues(alpha: 0.42),
                   ),
                 ),
               ],
@@ -376,7 +382,7 @@ class _ServerPickerScreenState extends ConsumerState<ServerPickerScreen> {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w500,
-            color: Colors.white.withValues(alpha: 0.70),
+            color: TacetColors.primary.withValues(alpha: 0.70),
           ),
         ),
         const SizedBox(height: 8),
@@ -483,55 +489,43 @@ class _ManualConnectButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = active ? Colors.white : Colors.white.withValues(alpha: 0.05);
+    final bg = active
+        ? TacetColors.primary
+        : TacetColors.primary.withValues(alpha: 0.05);
     final fg = active
-        ? const Color(0xFF09090B)
-        : Colors.white.withValues(alpha: 0.45);
+        ? TacetColors.primaryForeground
+        : TacetColors.primary.withValues(alpha: 0.45);
 
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: loading ? 'Connecting' : 'Connect',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: enabled ? onPressed : null,
+    return TacetPressable(
+      onTap: enabled ? onPressed : null,
+      borderRadius: BorderRadius.circular(12),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        height: 44,
+        decoration: BoxDecoration(
+          color: bg,
           borderRadius: BorderRadius.circular(12),
-          splashColor: Colors.black.withValues(alpha: 0.08),
-          highlightColor: Colors.black.withValues(alpha: 0.05),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            height: 44,
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(12),
-              border: active
-                  ? null
-                  : Border.all(color: Colors.white.withValues(alpha: 0.09)),
+          border: active
+              ? null
+              : Border.all(color: TacetColors.primary.withValues(alpha: 0.09)),
+        ),
+        alignment: Alignment.center,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (loading) ...[
+              TacetSpinner(size: 15, strokeWidth: 2, color: fg),
+              const SizedBox(width: 8),
+            ],
+            Text(
+              loading ? 'Connecting…' : 'Connect',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: fg,
+              ),
             ),
-            alignment: Alignment.center,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (loading) ...[
-                  SizedBox(
-                    width: 15,
-                    height: 15,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: fg),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                Text(
-                  loading ? 'Connecting…' : 'Connect',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: fg,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          ],
         ),
       ),
     );
@@ -566,197 +560,185 @@ class _DiscoveredServerTile extends StatelessWidget {
       ),
     };
 
-    return Semantics(
-      button: true,
-      enabled: !disabled,
-      label: '${server.name}, $label, ${server.host}',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: disabled ? null : onTap,
-          borderRadius: BorderRadius.circular(16),
-          splashColor: Colors.white.withValues(alpha: 0.08),
-          highlightColor: Colors.white.withValues(alpha: 0.05),
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 150),
-            opacity: disabled && !isConnectingThis ? 0.55 : 1.0,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(
-                  alpha: isConnectingThis ? 0.11 : 0.04,
-                ),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: Colors.white.withValues(
-                    alpha: isConnectingThis ? 0.25 : 0.08,
-                  ),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: accent.withValues(alpha: 0.24)),
-                    ),
-                    alignment: Alignment.center,
-                    child: switch (server.source) {
-                      DiscoverySource.local => Icon(
-                        LucideIcons.laptop,
-                        size: 16,
-                        color: textColor,
-                      ),
-                      DiscoverySource.lan => Icon(
-                        LucideIcons.wifi,
-                        size: 16,
-                        color: textColor,
-                      ),
-                    },
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                server.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: accent.withValues(alpha: 0.11),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: accent.withValues(alpha: 0.24),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (server.tls) ...[
-                                    Icon(
-                                      LucideIcons.lock,
-                                      size: 9.5,
-                                      color: textColor,
-                                    ),
-                                    const SizedBox(width: 3),
-                                  ],
-                                  Text(
-                                    label,
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w500,
-                                      color: textColor,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (server.tailscaleUrl != null) ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _kIndigo.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: _kIndigo.withValues(alpha: 0.25),
-                                  ),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    _TailscaleMark(
-                                      size: 10,
-                                      color: _kIndigoLight,
-                                    ),
-                                    SizedBox(width: 3),
-                                    Text(
-                                      'Tailscale',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w500,
-                                        color: _kIndigoLight,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                server.host,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: TacetTheme.monoFontFamily,
-                                  fontSize: 11.5,
-                                  color: Colors.white.withValues(alpha: 0.50),
-                                ),
-                              ),
-                            ),
-                            if (server.version.isNotEmpty) ...[
-                              const SizedBox(width: 6),
-                              Text(
-                                '· v${server.version}',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: Colors.white.withValues(alpha: 0.35),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (isConnectingThis)
-                    const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  else
-                    Icon(
-                      LucideIcons.chevronRight,
-                      size: 16,
-                      color: Colors.white.withValues(alpha: 0.42),
-                    ),
-                ],
+    return TacetPressable(
+      onTap: disabled ? null : onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 150),
+        opacity: disabled && !isConnectingThis ? 0.55 : 1.0,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: TacetColors.primary.withValues(
+              alpha: isConnectingThis ? 0.11 : 0.04,
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: TacetColors.primary.withValues(
+                alpha: isConnectingThis ? 0.25 : 0.08,
               ),
             ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: accent.withValues(alpha: 0.24)),
+                ),
+                alignment: Alignment.center,
+                child: switch (server.source) {
+                  DiscoverySource.local => Icon(
+                    LucideIcons.laptop,
+                    size: 16,
+                    color: textColor,
+                  ),
+                  DiscoverySource.lan => Icon(
+                    LucideIcons.wifi,
+                    size: 16,
+                    color: textColor,
+                  ),
+                },
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            server.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              color: TacetColors.primary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.11),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: accent.withValues(alpha: 0.24),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (server.tls) ...[
+                                Icon(
+                                  LucideIcons.lock,
+                                  size: 9.5,
+                                  color: textColor,
+                                ),
+                                const SizedBox(width: 3),
+                              ],
+                              Text(
+                                label,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w500,
+                                  color: textColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (server.tailscaleUrl != null) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _kIndigo.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: _kIndigo.withValues(alpha: 0.25),
+                              ),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _TailscaleMark(size: 10, color: _kIndigoLight),
+                                SizedBox(width: 3),
+                                Text(
+                                  'Tailscale',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w500,
+                                    color: _kIndigoLight,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            server.host,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: TacetTheme.monoFontFamily,
+                              fontSize: 11.5,
+                              color: TacetColors.primary.withValues(
+                                alpha: 0.50,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (server.version.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            '· v${server.version}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: TacetColors.primary.withValues(
+                                alpha: 0.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (isConnectingThis)
+                const TacetSpinner(
+                  size: 16,
+                  strokeWidth: 2,
+                  color: TacetColors.primary,
+                )
+              else
+                Icon(
+                  LucideIcons.chevronRight,
+                  size: 16,
+                  color: TacetColors.primary.withValues(alpha: 0.42),
+                ),
+            ],
           ),
         ),
       ),
@@ -777,34 +759,31 @@ class _RescanButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: disabled ? null : onPressed,
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Opacity(
-            opacity: disabled ? 0.45 : 1.0,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  LucideIcons.refreshCw,
-                  size: 12,
-                  color: Colors.white.withValues(alpha: 0.65),
+    return TacetPressable(
+      onTap: disabled ? null : onPressed,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Opacity(
+          opacity: disabled ? 0.45 : 1.0,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                LucideIcons.refreshCw,
+                size: 12,
+                color: TacetColors.primary.withValues(alpha: 0.65),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                'Rescan',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: TacetColors.primary.withValues(alpha: 0.65),
                 ),
-                const SizedBox(width: 5),
-                Text(
-                  'Rescan',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.white.withValues(alpha: 0.65),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -824,7 +803,7 @@ class _OrDivider extends StatelessWidget {
           Expanded(
             child: Container(
               height: 1,
-              color: Colors.white.withValues(alpha: 0.08),
+              color: TacetColors.primary.withValues(alpha: 0.08),
             ),
           ),
           Padding(
@@ -835,14 +814,14 @@ class _OrDivider extends StatelessWidget {
                 fontSize: 10.5,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 1.0,
-                color: Colors.white.withValues(alpha: 0.40),
+                color: TacetColors.primary.withValues(alpha: 0.40),
               ),
             ),
           ),
           Expanded(
             child: Container(
               height: 1,
-              color: Colors.white.withValues(alpha: 0.08),
+              color: TacetColors.primary.withValues(alpha: 0.08),
             ),
           ),
         ],
@@ -875,9 +854,11 @@ class _ScanningSkeletonList extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.03),
+          color: TacetColors.primary.withValues(alpha: 0.03),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+          border: Border.all(
+            color: TacetColors.primary.withValues(alpha: 0.06),
+          ),
         ),
         child: Row(
           children: [
@@ -885,7 +866,7 @@ class _ScanningSkeletonList extends StatelessWidget {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.07),
+                color: TacetColors.primary.withValues(alpha: 0.07),
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
@@ -898,7 +879,7 @@ class _ScanningSkeletonList extends StatelessWidget {
                     width: nameWidth,
                     height: 12,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.09),
+                      color: TacetColors.primary.withValues(alpha: 0.09),
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
@@ -907,7 +888,7 @@ class _ScanningSkeletonList extends StatelessWidget {
                     width: hostWidth,
                     height: 9,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.05),
+                      color: TacetColors.primary.withValues(alpha: 0.05),
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
@@ -1084,7 +1065,7 @@ class _UltraBlurCanvasState extends State<_UltraBlurCanvas>
                   radius: 0.95,
                   stops: [0.0, 0.72, 1.0],
                   colors: [
-                    Colors.transparent,
+                    Color(0x00000000),
                     Color(0x5C09090B),
                     Color(0xB809090B),
                   ],

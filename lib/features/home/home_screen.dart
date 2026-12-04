@@ -1,9 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/cache/prefetcher.dart';
@@ -188,7 +188,7 @@ class HomeScreen extends ConsumerWidget {
         children: [
           const ShellPageHeader(title: 'Home', showDivider: false),
           Expanded(
-            child: RefreshIndicator(
+            child: TacetRefresh(
               onRefresh: () async {
                 final client = ref.read(tacetClientProvider);
                 if (client != null) {
@@ -286,7 +286,9 @@ class HomeScreen extends ConsumerWidget {
                               width: 56,
                               height: 56,
                               decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.04),
+                                color: TacetColors.primary.withValues(
+                                  alpha: 0.04,
+                                ),
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(color: TacetColors.border),
                               ),
@@ -327,6 +329,7 @@ class HomeScreen extends ConsumerWidget {
                   }
 
                   return CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
                       const SliverToBoxAdapter(child: SizedBox(height: 6)),
                       if (heavyItems.isNotEmpty) ...[
@@ -488,7 +491,7 @@ class _HomeSectionRow extends StatelessWidget {
           ),
         ),
         if (onAction != null && actionLabel != null)
-          InkWell(
+          TacetPressable(
             onTap: onAction,
             borderRadius: BorderRadius.circular(TacetRadius.sm),
             child: Padding(

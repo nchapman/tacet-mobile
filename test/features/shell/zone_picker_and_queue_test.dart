@@ -1,12 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/player/local_player_controller.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
 import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/features/shell/zone_picker_sheet.dart';
+
+import 'shell_test_app.dart';
 
 class _FakeLocalPlayerNotifier extends LocalPlayerNotifier {
   @override
@@ -86,7 +87,7 @@ void main() {
           tacetSessionProvider.overrideWith(() => notifier),
         ],
         child: const TacetMixScope(
-          child: MaterialApp(home: Scaffold(body: ZonePickerSheet())),
+          child: ShellTestApp(body: ZonePickerSheet()),
         ),
       ),
     );

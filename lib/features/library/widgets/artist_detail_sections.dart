@@ -1,5 +1,5 @@
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/models.dart';
 import '../../../core/layout/breakpoints.dart';
@@ -127,13 +127,13 @@ class StackedLibraryAlbumRow extends StatelessWidget {
       if ((album.versionCount ?? 0) > 1) '${album.versionCount} versions',
     ];
 
-    return InkWell(
+    return TacetPressable(
       onTap: onOpen,
       borderRadius: BorderRadius.circular(14),
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.03),
+          color: TacetColors.primary.withValues(alpha: 0.03),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: TacetColors.border),
         ),

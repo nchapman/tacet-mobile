@@ -1,9 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/cache/prefetcher.dart';
@@ -240,7 +240,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             width: 56,
                             height: 56,
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.04),
+                              color: TacetColors.primary.withValues(
+                                alpha: 0.04,
+                              ),
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(color: TacetColors.border),
                             ),
@@ -309,13 +311,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                         vertical: 20,
                                       ),
                                       child: Center(
-                                        child: SizedBox(
-                                          width: 20,
-                                          height: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        ),
+                                        child: TacetSpinner(size: 20),
                                       ),
                                     )
                                   else if (_libraryError != null)
@@ -457,7 +453,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                       padding: EdgeInsets.symmetric(
                                         vertical: 12,
                                       ),
-                                      child: Divider(height: 1),
+                                      child: TacetDivider(),
                                     ),
                                     Row(
                                       children: [
@@ -472,12 +468,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                         ),
                                         if (_loadingQobuz) ...[
                                           const SizedBox(width: 10),
-                                          const SizedBox(
-                                            width: 12,
-                                            height: 12,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 1.5,
-                                            ),
+                                          const TacetSpinner(
+                                            size: 12,
+                                            strokeWidth: 1.5,
                                           ),
                                           const SizedBox(width: 6),
                                           const Text(

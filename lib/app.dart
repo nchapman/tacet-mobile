@@ -1,5 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart'
+    show MaterialApp, ThemeData, ThemeMode;
 
 import 'core/router/app_router.dart';
 import 'core/theme/tacet_theme.dart';

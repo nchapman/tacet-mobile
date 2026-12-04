@@ -1,5 +1,6 @@
+import 'package:flutter/services.dart' show TextInputAction;
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/tacet_theme.dart';
 import '../../../shared/ui/ui.dart';
@@ -79,69 +80,72 @@ class StreamModeOptionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return TacetPressable(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: active
-              ? Colors.white.withValues(alpha: 0.06)
-              : Colors.white.withValues(alpha: 0.02),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
+      child: Semantics(
+        selected: active,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
             color: active
-                ? Colors.white.withValues(alpha: 0.28)
-                : TacetColors.border,
+                ? TacetColors.primary.withValues(alpha: 0.06)
+                : TacetColors.primary.withValues(alpha: 0.02),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: active
+                  ? TacetColors.primary.withValues(alpha: 0.28)
+                  : TacetColors.border,
+            ),
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w600,
-                    color: TacetColors.foreground,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: TacetColors.foreground,
+                    ),
                   ),
-                ),
-                const Spacer(),
-                if (active)
-                  const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        LucideIcons.check,
-                        size: 14,
-                        color: TacetColors.foreground,
-                      ),
-                      SizedBox(width: 4),
-                      Text(
-                        'Active',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
+                  const Spacer(),
+                  if (active)
+                    const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          LucideIcons.check,
+                          size: 14,
                           color: TacetColors.foreground,
                         ),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              description,
-              style: const TextStyle(
-                fontSize: 12.5,
-                height: 1.4,
-                color: TacetColors.mutedForeground,
+                        SizedBox(width: 4),
+                        Text(
+                          'Active',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: TacetColors.foreground,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 6),
+              Text(
+                description,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  height: 1.4,
+                  color: TacetColors.mutedForeground,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

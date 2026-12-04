@@ -1,4 +1,11 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart'
+    show
+        ColorScheme,
+        PageTransitionsTheme,
+        PredictiveBackPageTransitionsBuilder,
+        ThemeData,
+        ZoomPageTransitionsBuilder;
 
 /// Tacet design tokens mirroring `web/src/styles/global.css`.
 abstract final class TacetColors {
@@ -77,10 +84,7 @@ class TacetTheme {
       brightness: Brightness.dark,
       fontFamily: fontFamily,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: TacetColors.background,
       canvasColor: TacetColors.background,
-      cardColor: TacetColors.card,
-      dividerColor: TacetColors.border,
       // Transparent transition scrims so TacetShell's AmbientBackdrop remains
       // continuously visible beneath transparent tab screens instead of being
       // covered by colorScheme.surface and snapping back on the final frame.
@@ -88,114 +92,17 @@ class TacetTheme {
         builders: {
           ...const PageTransitionsTheme().builders,
           TargetPlatform.android: const PredictiveBackPageTransitionsBuilder(
-            fallbackColor: Colors.transparent,
+            fallbackColor: Color(0x00000000),
           ),
           TargetPlatform.windows: const ZoomPageTransitionsBuilder(
-            backgroundColor: Colors.transparent,
+            backgroundColor: Color(0x00000000),
           ),
           TargetPlatform.linux: const ZoomPageTransitionsBuilder(
-            backgroundColor: Colors.transparent,
+            backgroundColor: Color(0x00000000),
           ),
         },
       ),
       textTheme: textTheme,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.transparent,
-        foregroundColor: TacetColors.foreground,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: false,
-      ),
-      cardTheme: CardThemeData(
-        color: TacetColors.card,
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(TacetRadius.lg),
-          side: const BorderSide(color: TacetColors.border),
-        ),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: TacetColors.muted,
-        hintStyle: const TextStyle(color: TacetColors.mutedForeground),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 12,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(TacetRadius.md),
-          borderSide: const BorderSide(color: TacetColors.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(TacetRadius.md),
-          borderSide: const BorderSide(color: TacetColors.border),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(TacetRadius.md),
-          borderSide: const BorderSide(color: TacetColors.ring),
-        ),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: TacetColors.primary,
-          foregroundColor: TacetColors.primaryForeground,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(TacetRadius.md),
-          ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: TacetColors.foreground,
-          side: const BorderSide(color: TacetColors.border),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(TacetRadius.md),
-          ),
-        ),
-      ),
-      iconButtonTheme: IconButtonThemeData(
-        style: IconButton.styleFrom(
-          foregroundColor: TacetColors.mutedForeground,
-        ),
-      ),
-      sliderTheme: SliderThemeData(
-        trackHeight: 3,
-        activeTrackColor: TacetColors.primary,
-        inactiveTrackColor: TacetColors.accent,
-        thumbColor: TacetColors.primary,
-        overlayColor: TacetColors.ring.withValues(alpha: 0.2),
-        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
-        overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-      ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: TacetColors.popover,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(TacetRadius.xl),
-          side: const BorderSide(color: TacetColors.border),
-        ),
-      ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: TacetColors.popover,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(TacetRadius.xxl),
-          ),
-        ),
-      ),
-      snackBarTheme: SnackBarThemeData(
-        backgroundColor: TacetColors.popover,
-        contentTextStyle: const TextStyle(color: TacetColors.foreground),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(TacetRadius.md),
-          side: const BorderSide(color: TacetColors.border),
-        ),
-        behavior: SnackBarBehavior.floating,
-      ),
     );
   }
 

@@ -1,11 +1,11 @@
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/api/tacet_client.dart';
 import 'package:tacet_mobile/core/layout/breakpoints.dart';
@@ -18,6 +18,8 @@ import 'package:tacet_mobile/features/playlists/playlist_providers.dart';
 import 'package:tacet_mobile/features/playlists/playlists_screen.dart';
 import 'package:tacet_mobile/shared/ui/ui.dart';
 import 'package:tacet_mobile/shared/widgets/add_to_playlist_dialog.dart';
+
+import '../library/test_routes.dart';
 
 class _IdleSession extends TacetSessionNotifier {
   _IdleSession({this.qobuz = false});
@@ -211,9 +213,10 @@ Future<void> _pump(
         ),
       ],
       child: TacetMixScope(
-        child: MaterialApp(
-          theme: TacetTheme.dark(),
-          home: Scaffold(body: home),
+        child: WidgetsApp(
+          color: TacetColors.background,
+          pageRouteBuilder: featureTestRoute,
+          home: TacetPage(body: home),
         ),
       ),
     ),
@@ -249,6 +252,26 @@ void main() {
       expect(find.text('Local'), findsOneWidget);
       expect(find.text('Qobuz'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('pulling a short playlist grid fetches updated playlists', (
+      tester,
+    ) async {
+      final server = _Server(
+        playlists: [_summaryJson('p1', name: 'Road Trip')],
+      );
+      addTearDown(server.client.close);
+      await _pump(tester, server, home: const PlaylistsScreen());
+      expect(find.text('Road Trip'), findsOneWidget);
+
+      server.playlists.add(_summaryJson('p2', name: 'Jazz'));
+      await tester.timedDrag(
+        find.byType(CustomScrollView),
+        const Offset(0, 180),
+        const Duration(milliseconds: 400),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Jazz'), findsOneWidget);
     });
 
     testWidgets('hides the source pill when no Qobuz playlists exist', (
@@ -553,7 +576,7 @@ void main() {
         );
         expect(jsonDecode(patch.$3), {'syncToQobuz': true});
         final container = ProviderScope.containerOf(
-          tester.element(find.byType(MaterialApp)),
+          tester.element(find.byType(WidgetsApp)),
         );
         final toast = container.read(tacetToastProvider).single;
         expect(toast.title, 'Synced to Qobuz');
@@ -733,7 +756,7 @@ void main() {
       final container = ProviderScope.containerOf(
         tester.element(
           find.byType(PlaylistsScreen).evaluate().isEmpty
-              ? find.byType(MaterialApp)
+              ? find.byType(WidgetsApp)
               : find.byType(PlaylistsScreen),
         ),
       );
@@ -782,7 +805,7 @@ void main() {
       );
       expect(create.$2, '/api/v1/playlists');
       final container = ProviderScope.containerOf(
-        tester.element(find.byType(MaterialApp)),
+        tester.element(find.byType(WidgetsApp)),
       );
       expect(
         container.read(tacetToastProvider).single.title,

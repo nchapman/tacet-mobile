@@ -1,11 +1,15 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
+import 'package:tacet_mobile/core/theme/tacet_theme.dart';
 import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/features/search/widgets/search_result_widgets.dart';
+import 'package:tacet_mobile/shared/ui/ui.dart' show TacetPage;
+
+import '../library/test_routes.dart';
 
 class _RecordingSessionNotifier extends TacetSessionNotifier {
   final List<QueueSource> played = [];
@@ -56,9 +60,11 @@ void main() {
           tacetClientProvider.overrideWithValue(null),
           tacetSessionProvider.overrideWith(() => notifier),
         ],
-        child: const TacetMixScope(
-          child: MaterialApp(
-            home: Scaffold(body: SearchTrackRow(track: track)),
+        child: TacetMixScope(
+          child: WidgetsApp(
+            color: TacetColors.background,
+            pageRouteBuilder: featureTestRoute,
+            home: const TacetPage(body: SearchTrackRow(track: track)),
           ),
         ),
       ),
@@ -110,9 +116,11 @@ void main() {
           tacetClientProvider.overrideWithValue(null),
           tacetSessionProvider.overrideWith(() => notifier),
         ],
-        child: const TacetMixScope(
-          child: MaterialApp(
-            home: Scaffold(
+        child: TacetMixScope(
+          child: WidgetsApp(
+            color: TacetColors.background,
+            pageRouteBuilder: featureTestRoute,
+            home: const TacetPage(
               body: Column(
                 children: [
                   TopResultCard(
@@ -155,5 +163,9 @@ void main() {
 
     expect(notifier.played.single, isA<AlbumQueueSource>());
     expect(notifier.queued.single.$1, isA<AlbumQueueSource>());
+
+    await tester.tap(find.text('Freddie Freeloader'));
+    await tester.pump();
+    expect((notifier.played.last as TracksQueueSource).trackIds, ['t-1']);
   });
 }

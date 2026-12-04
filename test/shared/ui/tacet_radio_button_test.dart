@@ -1,13 +1,14 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:remix/remix.dart';
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
-import 'package:tacet_mobile/core/theme/tacet_theme.dart';
-import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/shared/ui/tacet_radio_button.dart';
+
+import 'selector_test_app.dart';
 
 const _station = RadioStationSummary(
   seedKind: RadioSeedKind.track,
@@ -23,6 +24,32 @@ class _IdleSession extends TacetSessionNotifier {
   @override
   TacetSessionState build() =>
       TacetSessionState(connected: true, startingRadioKey: startingRadioKey);
+}
+
+class _RecordingSession extends _IdleSession {
+  RadioSeedKind? startedKind;
+  String? startedId;
+  List<String>? albumIds;
+  List<String>? artistIds;
+  String? suffix;
+
+  @override
+  Future<RadioStationSummary?> startRadio({
+    required RadioSeedKind kind,
+    required String id,
+    int? limit,
+    RadioScope? scope,
+    List<String>? candidateAlbumIds,
+    List<String>? candidateArtistIds,
+    String? keySuffix,
+  }) async {
+    startedKind = kind;
+    startedId = id;
+    albumIds = candidateAlbumIds;
+    artistIds = candidateArtistIds;
+    suffix = keySuffix;
+    return _station;
+  }
 }
 
 void main() {
@@ -54,15 +81,11 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [tacetSessionProvider.overrideWith(_IdleSession.new)],
-        child: const TacetMixScope(
-          child: MaterialApp(
-            home: Scaffold(
-              body: TacetRadioButton(
-                kind: RadioSeedKind.album,
-                seedId: 'local:a1',
-                fallbackLabel: 'Kind of Blue',
-              ),
-            ),
+        child: const SelectorTestApp(
+          child: TacetRadioButton(
+            kind: RadioSeedKind.album,
+            seedId: 'local:a1',
+            fallbackLabel: 'Kind of Blue',
           ),
         ),
       ),
@@ -77,21 +100,52 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [tacetSessionProvider.overrideWith(_IdleSession.new)],
-        child: const TacetMixScope(
-          child: MaterialApp(
-            home: Scaffold(
-              body: TacetRadioIconButton(
-                kind: RadioSeedKind.track,
-                seedId: '',
-                tooltip: 'Start Song Radio from X',
-              ),
-            ),
+        child: const SelectorTestApp(
+          child: TacetRadioIconButton(
+            kind: RadioSeedKind.track,
+            seedId: '',
+            tooltip: 'Start Song Radio from X',
           ),
         ),
       ),
     );
     expect(find.bySemanticsLabel('Start Song Radio from X'), findsNothing);
     expect(find.byIcon(LucideIcons.radio), findsNothing);
+  });
+
+  testWidgets('icon action forwards the shelf seed and options', (
+    tester,
+  ) async {
+    final session = _RecordingSession();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [tacetSessionProvider.overrideWith(() => session)],
+        child: const SelectorTestApp(
+          child: TacetRadioIconButton(
+            kind: RadioSeedKind.album,
+            seedId: 'a1',
+            tooltip: 'Start suggested radio',
+            options: RadioStartOptions(
+              candidateAlbumIds: ['a2'],
+              candidateArtistIds: ['p1'],
+              keySuffix: 'suggested',
+            ),
+          ),
+        ),
+      ),
+    );
+    final trigger = find.bySemanticsLabel('Start suggested radio');
+    expect(
+      tester.getSemantics(trigger),
+      isSemantics(isButton: true, hasTapAction: true),
+    );
+    await tester.tap(trigger);
+    await tester.pump();
+    expect(session.startedKind, RadioSeedKind.album);
+    expect(session.startedId, 'a1');
+    expect(session.albumIds, ['a2']);
+    expect(session.artistIds, ['p1']);
+    expect(session.suffix, 'suggested');
   });
 
   group('radioStartedTitle', () {
@@ -162,42 +216,39 @@ void main() {
               () => _IdleSession(startingRadioKey: 'album:a1:suggested'),
             ),
           ],
-          child: TacetMixScope(
-            child: MaterialApp(
-              theme: TacetTheme.dark(),
-              home: const Scaffold(
-                body: Row(
-                  children: [
-                    TacetRadioIconButton(
-                      kind: RadioSeedKind.track,
-                      seedId: 't1',
-                    ),
-                    TacetRadioIconButton(
-                      kind: RadioSeedKind.album,
-                      seedId: 'a1',
-                      options: RadioStartOptions(
-                        candidateAlbumIds: ['a2'],
-                        keySuffix: 'suggested',
-                      ),
-                    ),
-                  ],
+          child: const SelectorTestApp(
+            child: Row(
+              children: [
+                TacetRadioIconButton(kind: RadioSeedKind.track, seedId: 't1'),
+                TacetRadioIconButton(
+                  kind: RadioSeedKind.album,
+                  seedId: 'a1',
+                  options: RadioStartOptions(
+                    candidateAlbumIds: ['a2'],
+                    keySuffix: 'suggested',
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
       );
 
       // Shelf-scoped album button is the busy one.
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(find.byIcon(LucideIcons.radio), findsOneWidget);
+      expect(find.byType(RemixSpinner), findsOneWidget);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Start Song Radio')),
+        isSemantics(isButton: true, hasTapAction: false),
+      );
 
       // Hover the track button to reveal the default tooltip.
       final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await gesture.addPointer(location: Offset.zero);
       addTearDown(gesture.removePointer);
       await tester.pump();
-      await gesture.moveTo(tester.getCenter(find.byIcon(LucideIcons.radio)));
+      await gesture.moveTo(
+        tester.getCenter(find.bySemanticsLabel('Start Song Radio')),
+      );
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('Start Song Radio'), findsOneWidget);

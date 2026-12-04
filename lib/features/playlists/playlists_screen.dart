@@ -1,7 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/cache/prefetcher.dart';
@@ -40,9 +40,9 @@ class PlaylistSourcePill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.03),
+        color: TacetColors.primary.withValues(alpha: 0.03),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        border: Border.all(color: TacetColors.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -59,8 +59,8 @@ class PlaylistSourcePill extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: filter == value
-                      ? Colors.white.withValues(alpha: 0.14)
-                      : Colors.transparent,
+                      ? TacetColors.primary.withValues(alpha: 0.14)
+                      : const Color(0x00000000),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
@@ -189,7 +189,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
             ),
           ),
           Expanded(
-            child: RefreshIndicator(
+            child: TacetRefresh(
               onRefresh: () async {
                 client?.cache.invalidateByPrefix('/api/v1/playlists');
                 ref.invalidate(playlistsProvider);
@@ -199,6 +199,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
               child: ScrollSettleListener(
                 onSettled: (_) {},
                 child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
                     if (isLoading)
                       SliverAlbumGridSkeleton(
@@ -307,9 +308,9 @@ class _EmptyPlaylists extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.02),
+            color: TacetColors.primary.withValues(alpha: 0.02),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+            border: Border.all(color: TacetColors.accent),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,

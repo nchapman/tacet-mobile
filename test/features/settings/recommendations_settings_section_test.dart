@@ -1,19 +1,19 @@
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/api/tacet_client.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
-import 'package:tacet_mobile/core/theme/tacet_theme.dart';
-import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/features/settings/recommendations_settings_section.dart';
 import 'package:tacet_mobile/shared/ui/ui.dart';
+
+import 'connection_settings_test_app.dart';
 
 const _kLoaded = RecommendStatus(
   enabled: true,
@@ -99,14 +99,9 @@ Future<void> _pumpSection(
         tacetSessionProvider.overrideWith(() => session),
         if (client != null) tacetClientProvider.overrideWithValue(client),
       ],
-      child: TacetMixScope(
-        child: MaterialApp(
-          theme: TacetTheme.dark(),
-          home: const Scaffold(
-            body: SingleChildScrollView(
-              child: RecommendationsSettingsSection(),
-            ),
-          ),
+      child: const ConnectionSettingsTestApp(
+        home: TacetPage(
+          body: SingleChildScrollView(child: RecommendationsSettingsSection()),
         ),
       ),
     ),

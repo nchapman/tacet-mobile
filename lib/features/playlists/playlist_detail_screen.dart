@@ -1,7 +1,8 @@
+import 'package:flutter/services.dart' show TextInputAction;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/router/app_router.dart';
@@ -138,7 +139,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
   // --- Duplicate -------------------------------------------------------------
 
   Future<void> _openDuplicate(PlaylistDetail pl) async {
-    final result = await showDialog<({String name, bool sync})>(
+    final result = await showTacetDialog<({String name, bool sync})>(
       context: context,
       builder: (_) =>
           _DuplicateDialog(playlist: pl, qobuzConnected: _qobuzConnected),
@@ -311,8 +312,8 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                             ),
                           ),
                         )
-                      : const Center(child: CircularProgressIndicator()))
-                : RefreshIndicator(
+                      : const Center(child: TacetSpinner()))
+                : TacetRefresh(
                     onRefresh: () async {
                       // Evict the cached copy, then re-read the instance this
                       // screen watches so the spinner closes on real data.
@@ -759,7 +760,7 @@ class _InlineConfirm extends StatelessWidget {
       decoration: BoxDecoration(
         color: destructive
             ? TacetColors.destructive.withValues(alpha: 0.12)
-            : Colors.white.withValues(alpha: 0.06),
+            : TacetColors.muted,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
@@ -915,7 +916,7 @@ class _PlaylistTrackRow extends ConsumerWidget {
             AlbumArt(artworkUrl: track.artworkUrl, borderRadius: 6),
             if (rowState.isCurrent)
               ColoredBox(
-                color: Colors.black.withValues(alpha: 0.45),
+                color: const Color(0x73000000),
                 child: Center(
                   child: rowState.isPlaying
                       ? const PlayingBars(height: 12)
@@ -1028,7 +1029,7 @@ class _PlaylistTrackRow extends ConsumerWidget {
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.1),
+                    color: TacetColors.accent,
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: const Text(
@@ -1235,7 +1236,7 @@ class _ScopePill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: TacetColors.primary.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
@@ -1289,11 +1290,7 @@ class _SuggestedRow extends StatelessWidget {
         child: AlbumArt(artworkUrl: track.artworkUrl, borderRadius: 5),
       ),
       trailing: adding
-          ? const SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
+          ? const TacetSpinner(size: 16)
           : TacetIconButton.ghost(
               icon: LucideIcons.plus,
               semanticLabel: 'Add ${track.title} to playlist',
@@ -1386,9 +1383,9 @@ class _StatusCircle extends StatelessWidget {
           height: 36,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.07),
+            color: TacetColors.primary.withValues(alpha: 0.07),
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+            border: Border.all(color: TacetColors.accent),
           ),
           child: Icon(icon, size: 16, color: TacetColors.mutedForeground),
         ),

@@ -1,10 +1,11 @@
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
 import 'tacet_badge.dart';
+import 'tacet_sheet.dart';
 
 bool _isLosslessTrack(Track track) {
   final mime = track.mime.toLowerCase();
@@ -132,10 +133,10 @@ class SignalPathTrigger extends StatelessWidget {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.06),
+                  color: TacetColors.primary.withValues(alpha: 0.06),
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.12),
+                    color: TacetColors.primary.withValues(alpha: 0.12),
                   ),
                 ),
                 child: Row(
@@ -308,7 +309,7 @@ BuiltSignalPath buildSignalPath({
         meta: 'Original',
         accent: lossless
             ? TacetColors.emerald
-            : Colors.white.withValues(alpha: 0.7),
+            : TacetColors.primary.withValues(alpha: 0.7),
       ),
     );
   }
@@ -326,7 +327,7 @@ BuiltSignalPath buildSignalPath({
           title: 'HTTP Audio Stream',
           detail: isOpus ? 'Transcoded stream' : 'Direct lossless stream',
           meta: isQobuz ? 'Relay' : 'LAN HTTP',
-          accent: Colors.white.withValues(alpha: 0.7),
+          accent: TacetColors.primary.withValues(alpha: 0.7),
         ),
       );
     } else {
@@ -357,7 +358,7 @@ BuiltSignalPath buildSignalPath({
           title: transportTitle,
           detail: transportDetail,
           meta: deliveryTag,
-          accent: Colors.white.withValues(alpha: 0.7),
+          accent: TacetColors.primary.withValues(alpha: 0.7),
         ),
       );
     }
@@ -413,7 +414,7 @@ void showSignalPathSheet(
   final accentColor = built.accentColor;
   final stages = built.stages;
 
-  showModalBottomSheet<void>(
+  showTacetSheet<void>(
     context: context,
     backgroundColor: TacetColors.popover,
     shape: const RoundedRectangleBorder(
@@ -422,7 +423,7 @@ void showSignalPathSheet(
     builder: (ctx) {
       return SafeArea(
         top: false,
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -433,7 +434,7 @@ void showSignalPathSheet(
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.18),
+                    color: TacetColors.primary.withValues(alpha: 0.18),
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
@@ -446,7 +447,7 @@ void showSignalPathSheet(
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
-                      color: Colors.white,
+                      color: TacetColors.primary,
                     ),
                   ),
                   const Spacer(),
@@ -547,7 +548,7 @@ class _SignalStageRow extends StatelessWidget {
                           style: const TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,
-                            color: Colors.white,
+                            color: TacetColors.primary,
                           ),
                         ),
                       ),

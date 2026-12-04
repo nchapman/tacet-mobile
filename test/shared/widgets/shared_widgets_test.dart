@@ -1,11 +1,12 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
-import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/shared/widgets/filter_pills.dart';
 import 'package:tacet_mobile/shared/widgets/track_overflow_menu.dart';
+
+import '../ui/selector_test_app.dart';
 
 class _RecordingSessionNotifier extends TacetSessionNotifier {
   final List<(QueueSource, QueuePosition)> added = [];
@@ -41,15 +42,11 @@ void main() {
   testWidgets('SourceSegmentedPill switches selected option', (tester) async {
     String selected = 'all';
     await tester.pumpWidget(
-      TacetMixScope(
-        child: MaterialApp(
-          home: Scaffold(
-            body: StatefulBuilder(
-              builder: (context, setState) => SourceSegmentedPill(
-                value: selected,
-                onChanged: (v) => setState(() => selected = v),
-              ),
-            ),
+      SelectorTestApp(
+        child: StatefulBuilder(
+          builder: (context, setState) => SourceSegmentedPill(
+            value: selected,
+            onChanged: (v) => setState(() => selected = v),
           ),
         ),
       ),
@@ -67,17 +64,13 @@ void main() {
   testWidgets('FilterDropdownPill opens menu and selects item', (tester) async {
     String sort = 'recent';
     await tester.pumpWidget(
-      TacetMixScope(
-        child: MaterialApp(
-          home: Scaffold(
-            body: StatefulBuilder(
-              builder: (context, setState) => FilterDropdownPill<String>(
-                label: sort == 'recent' ? 'Recently Added' : 'Title',
-                value: sort,
-                items: const [('recent', 'Recently Added'), ('title', 'Title')],
-                onSelected: (v) => setState(() => sort = v),
-              ),
-            ),
+      SelectorTestApp(
+        child: StatefulBuilder(
+          builder: (context, setState) => FilterDropdownPill<String>(
+            label: sort == 'recent' ? 'Recently Added' : 'Title',
+            value: sort,
+            items: const [('recent', 'Recently Added'), ('title', 'Title')],
+            onSelected: (v) => setState(() => sort = v),
           ),
         ),
       ),
@@ -91,6 +84,73 @@ void main() {
     expect(sort, 'title');
   });
 
+  testWidgets(
+    'nullable genre is checked and selectable; dismissal does not select',
+    (tester) async {
+      String? genre;
+      final changes = <String?>[];
+      await tester.pumpWidget(
+        SelectorTestApp(
+          child: StatefulBuilder(
+            builder: (context, setState) => FilterDropdownPill<String?>(
+              label: genre ?? 'All genres',
+              value: genre,
+              items: const [(null, 'All genres'), ('Jazz', 'Jazz (7)')],
+              onSelected: (next) {
+                changes.add(next);
+                setState(() => genre = next);
+              },
+            ),
+          ),
+        ),
+      );
+
+      Future<void> open(String label) async {
+        final trigger = find.bySemanticsLabel(label);
+        expect(
+          tester.getSemantics(trigger),
+          isSemantics(
+            isButton: true,
+            hasTapAction: true,
+            isExpanded: false,
+            value: label,
+          ),
+        );
+        await tester.tap(trigger);
+        await tester.pumpAndSettle();
+      }
+
+      await open('All genres');
+      final checked = find.byKey(const ValueKey('fortal-select-indicator'));
+      expect(checked, findsOneWidget);
+      expect(
+        tester.getSemantics(find.text('All genres').last),
+        isSemantics(isSelected: true),
+      );
+      await tester.tapAt(const Offset(790, 590));
+      await tester.pumpAndSettle();
+      expect(find.text('Jazz (7)'), findsNothing);
+      expect(changes, isEmpty);
+
+      await open('All genres');
+      await tester.tap(find.text('Jazz (7)'));
+      await tester.pumpAndSettle();
+      expect(changes, ['Jazz']);
+      expect(find.text('Jazz (7)'), findsNothing);
+      await open('Jazz');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('All genres'), findsNothing);
+      expect(changes, ['Jazz']);
+
+      await open('Jazz');
+      await tester.tap(find.text('All genres'));
+      await tester.pumpAndSettle();
+      expect(changes, ['Jazz', null]);
+      expect(find.text('All genres'), findsOneWidget);
+    },
+  );
+
   testWidgets('TrackOverflowMenu invokes play, queue, album, artist, and add', (
     tester,
   ) async {
@@ -103,17 +163,13 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [tacetSessionProvider.overrideWith(() => notifier)],
-        child: TacetMixScope(
-          child: MaterialApp(
-            home: Scaffold(
-              body: TrackOverflowMenu(
-                track: _track,
-                onPlay: () => played = true,
-                onAddToLibrary: () => addedToLib = true,
-                onOpenAlbum: () => openedAlbum = true,
-                onOpenArtist: () => openedArtist = true,
-              ),
-            ),
+        child: SelectorTestApp(
+          child: TrackOverflowMenu(
+            track: _track,
+            onPlay: () => played = true,
+            onAddToLibrary: () => addedToLib = true,
+            onOpenAlbum: () => openedAlbum = true,
+            onOpenArtist: () => openedArtist = true,
           ),
         ),
       ),
@@ -152,13 +208,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [tacetSessionProvider.overrideWith(() => notifier)],
-        child: TacetMixScope(
-          child: MaterialApp(
-            home: Scaffold(
-              body: Center(
-                child: TrackOverflowMenu(track: _track, onPlay: () => plays++),
-              ),
-            ),
+        child: SelectorTestApp(
+          child: Center(
+            child: TrackOverflowMenu(track: _track, onPlay: () => plays++),
           ),
         ),
       ),

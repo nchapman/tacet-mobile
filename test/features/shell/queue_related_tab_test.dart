@@ -4,15 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/api/tacet_client.dart';
 import 'package:tacet_mobile/core/state/debug_mode.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
-import 'package:tacet_mobile/core/theme/tacet_theme.dart';
 import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/features/shell/queue_related_tab.dart';
+
+import 'shell_test_app.dart';
 
 /// Model not loaded → web's default similar mode is "smart".
 class _ModelOffSession extends TacetSessionNotifier {
@@ -124,10 +124,7 @@ class _Harness {
           debugModeProvider.overrideWith(_DebugOn.new),
         ],
         child: TacetMixScope(
-          child: MaterialApp(
-            theme: TacetTheme.dark(),
-            home: Scaffold(body: QueueRelatedTab(currentTrackId: trackId)),
-          ),
+          child: ShellTestApp(body: QueueRelatedTab(currentTrackId: trackId)),
         ),
       ),
     );

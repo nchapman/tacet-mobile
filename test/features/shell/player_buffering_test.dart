@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
@@ -13,10 +15,34 @@ import 'package:tacet_mobile/features/shell/widgets/playback_scrubber.dart';
 import 'package:tacet_mobile/shared/ui/ui.dart';
 import 'package:tacet_mobile/shared/widgets/album_art.dart';
 
+import 'shell_test_app.dart';
+
 class _TestSessionNotifier extends TacetSessionNotifier {
   _TestSessionNotifier(this._initial);
 
   final TacetSessionState _initial;
+
+  final transportActions = <TransportAction>[];
+  final moves = <(String, int)>[];
+  final jumps = <String>[];
+
+  @override
+  Future<bool> transport(TransportAction action) async {
+    transportActions.add(action);
+    return true;
+  }
+
+  @override
+  Future<bool> moveItem(String itemId, int toIndex) async {
+    moves.add((itemId, toIndex));
+    return true;
+  }
+
+  @override
+  Future<bool> jumpItem(String itemId) async {
+    jumps.add(itemId);
+    return true;
+  }
 
   @override
   TacetSessionState build() => _initial;
@@ -60,81 +86,54 @@ ZoneSnapshot _zone(PlaybackState state) {
 }
 
 void main() {
-  testWidgets('MobileMiniPlayer shows spinner while buffering', (tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          tacetClientProvider.overrideWithValue(null),
-          tacetSessionProvider.overrideWith(
-            () => _TestSessionNotifier(
-              TacetSessionState(
-                connected: true,
-                selectedZoneId: 'z1',
-                zones: [_zone(PlaybackState.buffering)],
-              ),
-            ),
-          ),
-        ],
-        child: const TacetMixScope(
-          child: MaterialApp(home: Scaffold(body: MobileMiniPlayer())),
-        ),
-      ),
-    );
-    await tester.pump();
-
-    final surface = tester.getRect(
-      find
-          .descendant(
-            of: find.byType(MobileMiniPlayer),
-            matching: find.byType(InkWell),
-          )
-          .first,
-    );
-    final screen = tester.getRect(find.byType(Scaffold));
-    expect(surface.left, screen.left);
-    expect(surface.right, screen.right);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.byIcon(LucideIcons.play), findsNothing);
-    expect(find.byIcon(LucideIcons.pause), findsNothing);
-  });
-
-  testWidgets(
-    'DesktopPlayerBar shows spinner while buffering and play when paused',
-    (tester) async {
-      tester.view.physicalSize = const Size(1200, 800);
-      tester.view.devicePixelRatio = 1.0;
+  for (final (label, player) in <(String, Widget)>[
+    ('mini player', const MobileMiniPlayer()),
+    ('desktop bar', DesktopPlayerBar(queueOpen: false, onToggleQueue: () {})),
+    ('now playing', const NowPlayingSheet()),
+  ]) {
+    testWidgets('$label can pause while buffering', (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-
+      final session = _TestSessionNotifier(
+        TacetSessionState(
+          connected: true,
+          selectedZoneId: 'z1',
+          zones: [_zone(PlaybackState.buffering)],
+        ),
+      );
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             tacetClientProvider.overrideWithValue(null),
-            tacetSessionProvider.overrideWith(
-              () => _TestSessionNotifier(
-                TacetSessionState(
-                  connected: true,
-                  selectedZoneId: 'z1',
-                  zones: [_zone(PlaybackState.buffering)],
-                ),
-              ),
-            ),
+            tacetSessionProvider.overrideWith(() => session),
           ],
-          child: TacetMixScope(
-            child: MaterialApp(
-              home: Scaffold(
-                body: DesktopPlayerBar(queueOpen: false, onToggleQueue: () {}),
-              ),
-            ),
-          ),
+          child: TacetMixScope(child: ShellTestApp(body: player)),
         ),
       );
       await tester.pump();
-
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      if (player is MobileMiniPlayer) {
+        final surface = tester.getRect(
+          find
+              .descendant(
+                of: find.byType(MobileMiniPlayer),
+                matching: find.byType(TacetPressable),
+              )
+              .first,
+        );
+        final screen = tester.getRect(find.byType(TacetPage));
+        expect(surface.left, screen.left);
+        expect(surface.right, screen.right);
+      }
+      expect(find.byType(TacetSpinner), findsOneWidget);
       expect(find.byIcon(LucideIcons.play), findsNothing);
-    },
-  );
+      expect(find.byIcon(LucideIcons.pause), findsNothing);
+      await tester.tap(find.bySemanticsLabel('Buffering — tap to pause'));
+      await tester.pump();
+      expect(session.transportActions, [TransportAction.pause]);
+    });
+  }
 
   test('TacetSessionNotifier.clearError clears lastError', () {
     final container = ProviderContainer(
@@ -186,13 +185,11 @@ void main() {
             ),
           ],
           child: TacetMixScope(
-            child: MaterialApp(
-              home: Scaffold(
-                body: Builder(
-                  builder: (context) => ElevatedButton(
-                    onPressed: () => showNowPlayingSheet(context),
-                    child: const Text('Open'),
-                  ),
+            child: ShellTestApp(
+              body: Builder(
+                builder: (context) => GestureDetector(
+                  onTap: () => showNowPlayingSheet(context),
+                  child: const Text('Open'),
                 ),
               ),
             ),
@@ -221,7 +218,7 @@ void main() {
       expect(shuffle.left, closeTo(artwork.left, 0.01));
       expect(repeat.right, closeTo(artwork.right, 0.01));
       // Header must sit below the 59px status bar / Dynamic Island even
-      // inside showModalBottomSheet(useSafeArea: false).
+      // inside showTacetSheet(useSafeArea: false).
       final headerRect = tester.getRect(find.text('PLAYING ON'));
       expect(headerRect.top, greaterThanOrEqualTo(59));
       // Bottom zone button must sit above the 34px home indicator.
@@ -240,58 +237,95 @@ void main() {
     },
   );
 
-  testWidgets('QueuePanel clips scrollable list inside ClipRect', (
-    tester,
-  ) async {
-    final track = _zone(PlaybackState.playing).currentTrack!;
-    final queueZone = ZoneSnapshot(
-      zoneId: 'z1',
-      renderer: _zone(PlaybackState.playing).renderer,
-      revision: 1,
-      state: PlaybackState.playing,
-      positionSec: 10,
-      positionUpdatedAt: '',
-      durationSec: 240,
-      volume: 50,
-      muted: false,
-      currentItemId: 'item-1',
-      currentIndex: 0,
-      currentTrack: track,
-      queue: [QueueItem(itemId: 'item-1', track: track)],
-      gaplessArmed: false,
-      eventsActive: true,
-    );
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          tacetClientProvider.overrideWithValue(null),
-          tacetSessionProvider.overrideWith(
-            () => _TestSessionNotifier(
-              TacetSessionState(
-                connected: true,
-                selectedZoneId: 'z1',
-                zones: [queueZone],
-              ),
-            ),
-          ),
+  testWidgets(
+    'QueuePanel supports tap and reorder',
+    (tester) async {
+      final track = _zone(PlaybackState.playing).currentTrack!;
+      final queueZone = ZoneSnapshot(
+        zoneId: 'z1',
+        renderer: _zone(PlaybackState.playing).renderer,
+        revision: 1,
+        state: PlaybackState.playing,
+        positionSec: 10,
+        positionUpdatedAt: '',
+        durationSec: 240,
+        volume: 50,
+        muted: false,
+        currentItemId: 'item-1',
+        currentIndex: 0,
+        currentTrack: track,
+        queue: [
+          for (var i = 1; i <= 3; i++)
+            QueueItem(itemId: 'item-$i', track: track),
         ],
-        child: const TacetMixScope(
-          child: MaterialApp(home: Scaffold(body: QueuePanel())),
-        ),
-      ),
-    );
-    await tester.pump();
+        gaplessArmed: false,
+        eventsActive: true,
+      );
 
-    expect(find.text('NOW PLAYING'), findsOneWidget);
-    final clipRectFinder = find.descendant(
-      of: find.byType(QueuePanel),
-      matching: find.ancestor(
-        of: find.byType(ReorderableListView),
-        matching: find.byType(ClipRect),
-      ),
-    );
-    expect(clipRectFinder, findsOneWidget);
-    expect(tester.widget<ClipRect>(clipRectFinder).clipBehavior, Clip.hardEdge);
-  });
+      final session = _TestSessionNotifier(
+        TacetSessionState(
+          connected: true,
+          selectedZoneId: 'z1',
+          zones: [queueZone],
+        ),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tacetClientProvider.overrideWithValue(null),
+            tacetSessionProvider.overrideWith(() => session),
+          ],
+          child: const TacetMixScope(child: ShellTestApp(body: QueuePanel())),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('NOW PLAYING'), findsOneWidget);
+      final clipRectFinder = find.descendant(
+        of: find.byType(QueuePanel),
+        matching: find.ancestor(
+          of: find.byType(ReorderableList),
+          matching: find.byType(ClipRect),
+        ),
+      );
+      expect(clipRectFinder, findsOneWidget);
+      expect(
+        tester.widget<ClipRect>(clipRectFinder).clipBehavior,
+        Clip.hardEdge,
+      );
+
+      final titles = find.text(track.title);
+      await tester.tap(titles.at(1));
+      await tester.pump();
+      expect(session.jumps, ['item-2']);
+      final mobile = defaultTargetPlatform == TargetPlatform.android;
+      final grips = find.byIcon(LucideIcons.gripVertical);
+      expect(grips, mobile ? findsNothing : findsNWidgets(3));
+      final first = mobile ? titles.first : grips.first;
+      final start = tester.getCenter(first);
+      final lastBottom = tester
+          .getBottomLeft(find.byKey(const ValueKey('item-3')))
+          .dy;
+      final draggedHeight = tester
+          .getSize(find.byKey(const ValueKey('item-1')))
+          .height;
+      final gesture = await tester.startGesture(
+        start,
+        kind: mobile ? PointerDeviceKind.touch : PointerDeviceKind.mouse,
+      );
+      if (mobile) await tester.pump(kLongPressTimeout);
+      await gesture.moveBy(const Offset(0, 10));
+      await tester.pump();
+      await gesture.moveTo(Offset(start.dx, lastBottom + draggedHeight));
+      await tester.pumpAndSettle();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(session.moves, [('item-1', 2)]);
+      expect(session.jumps, ['item-2']);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.macOS,
+    }),
+  );
 }

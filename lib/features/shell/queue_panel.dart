@@ -1,7 +1,8 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/cache/prefetcher.dart';
@@ -73,6 +74,13 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
         ? -1
         : items.indexWhere((q) => q.itemId == currentItemId);
 
+    final mobileDrag = switch (defaultTargetPlatform) {
+      TargetPlatform.iOS ||
+      TargetPlatform.android ||
+      TargetPlatform.fuchsia => true,
+      _ => false,
+    };
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -133,7 +141,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
             ],
           ),
         ),
-        const Divider(height: 1),
+        const TacetDivider(),
         Expanded(
           child: ClipRect(
             child: _tab == _QueueTab.similar
@@ -166,7 +174,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
                       ),
                     ),
                   )
-                : ReorderableListView.builder(
+                : ReorderableList(
                     itemCount: items.length,
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     onReorderItem: (oldIndex, newIndex) {
@@ -185,8 +193,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
                           ? 'NEXT UP'
                           : null;
 
-                      return Column(
-                        key: ValueKey(item.itemId),
+                      final row = Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -257,28 +264,33 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
                                             : TacetColors.subtleForeground,
                                       ),
                                     ),
-                                    const SizedBox(width: 2),
-                                    ReorderableDragStartListener(
-                                      index: index,
-                                      child: ColoredBox(
-                                        color: Colors.transparent,
-                                        child: SizedBox(
-                                          width: 36,
-                                          height: 40,
-                                          child: Center(
-                                            child: Icon(
-                                              LucideIcons.gripVertical,
-                                              size: 15,
-                                              color: isPlayed
-                                                  ? TacetColors.subtleForeground
-                                                        .withValues(alpha: 0.55)
-                                                  : TacetColors
-                                                        .subtleForeground,
+                                    if (!mobileDrag) ...[
+                                      const SizedBox(width: 2),
+                                      ReorderableDragStartListener(
+                                        index: index,
+                                        child: ColoredBox(
+                                          color: const Color(0x00000000),
+                                          child: SizedBox(
+                                            width: 36,
+                                            height: 40,
+                                            child: Center(
+                                              child: Icon(
+                                                LucideIcons.gripVertical,
+                                                size: 15,
+                                                color: isPlayed
+                                                    ? TacetColors
+                                                          .subtleForeground
+                                                          .withValues(
+                                                            alpha: 0.55,
+                                                          )
+                                                    : TacetColors
+                                                          .subtleForeground,
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ),
-                                    ),
+                                    ],
                                   ],
                                 ),
                                 onTap: () => notifier.jumpItem(item.itemId),
@@ -344,6 +356,16 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
                           ),
                         ],
                       );
+                      return mobileDrag
+                          ? ReorderableDelayedDragStartListener(
+                              key: ValueKey(item.itemId),
+                              index: index,
+                              child: row,
+                            )
+                          : KeyedSubtree(
+                              key: ValueKey(item.itemId),
+                              child: row,
+                            );
                     },
                   ),
           ),
@@ -366,27 +388,29 @@ class _QueueTabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.only(top: 10, bottom: 10),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: selected ? Colors.white : Colors.transparent,
-              width: 2,
+    return Semantics(
+      selected: selected,
+      child: TacetPressable(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.only(top: 10, bottom: 10),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: selected ? TacetColors.primary : const Color(0x00000000),
+                width: 2,
+              ),
             ),
           ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: selected
-                ? TacetColors.foreground
-                : TacetColors.mutedForeground,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected
+                  ? TacetColors.foreground
+                  : TacetColors.mutedForeground,
+            ),
           ),
         ),
       ),

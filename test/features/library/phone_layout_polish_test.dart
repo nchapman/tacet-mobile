@@ -1,9 +1,10 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
+import 'package:tacet_mobile/core/theme/tacet_theme.dart';
 import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/features/library/songs_screen.dart';
 import 'package:tacet_mobile/features/library/widgets/album_credits_sheet.dart';
@@ -11,6 +12,9 @@ import 'package:tacet_mobile/features/library/widgets/album_detail_header.dart';
 import 'package:tacet_mobile/features/library/widgets/album_track_row.dart';
 import 'package:tacet_mobile/features/library/widgets/artist_detail_sections.dart';
 import 'package:tacet_mobile/features/search/widgets/search_result_widgets.dart';
+import 'package:tacet_mobile/shared/ui/ui.dart' show TacetPage;
+
+import 'test_routes.dart';
 
 /// Phone-only layout polish ported from web `11ad22a`: below Tailwind `sm`
 /// (640px) the search track rows drop their duration and the album hero drops
@@ -57,7 +61,11 @@ Future<void> _pump(WidgetTester tester, Widget child) async {
         tacetSessionProvider.overrideWith(_IdleSession.new),
       ],
       child: TacetMixScope(
-        child: MaterialApp(home: Scaffold(body: child)),
+        child: WidgetsApp(
+          color: TacetColors.background,
+          pageRouteBuilder: featureTestRoute,
+          home: TacetPage(body: child),
+        ),
       ),
     ),
   );

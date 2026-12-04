@@ -1,7 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/cache/prefetcher.dart';
@@ -184,7 +184,7 @@ class _ArtistsScreenState extends ConsumerState<ArtistsScreen> {
                 : null,
           ),
           Expanded(
-            child: RefreshIndicator(
+            child: TacetRefresh(
               onRefresh: () => _loadInitial(forceRefresh: true),
               child: _loading && _items.isEmpty
                   ? ArtistListSkeleton(horizontalPadding: hPad)
@@ -258,13 +258,7 @@ class _ArtistsScreenState extends ConsumerState<ArtistsScreen> {
                                   isTablet ? 36 : 104,
                                 ),
                                 child: const Center(
-                                  child: SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  ),
+                                  child: TacetSpinner(size: 20),
                                 ),
                               ),
                             ),

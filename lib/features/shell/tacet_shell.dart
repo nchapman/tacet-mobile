@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/cache/prefetcher.dart';
@@ -253,7 +253,7 @@ class _TacetShellState extends ConsumerState<TacetShell> {
         : AmbientIntensity.subtle;
 
     if (!isTablet) {
-      return Scaffold(
+      return TacetPage(
         backgroundColor: TacetColors.background,
         body: Stack(
           fit: StackFit.expand,
@@ -287,7 +287,7 @@ class _TacetShellState extends ConsumerState<TacetShell> {
       );
     }
 
-    return Scaffold(
+    return TacetPage(
       backgroundColor: TacetColors.background,
       body: Stack(
         fit: StackFit.expand,

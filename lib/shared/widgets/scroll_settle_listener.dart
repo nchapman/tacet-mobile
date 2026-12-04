@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// Invokes [onSettled] after a scrollable child finishes scrolling and remains
 /// idle for [dwellDuration] (default 250ms).

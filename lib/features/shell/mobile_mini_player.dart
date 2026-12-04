@@ -1,6 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/state/playback_clock.dart';
@@ -9,6 +9,7 @@ import '../../core/theme/tacet_theme.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
 import 'now_playing_sheet.dart';
+import 'widgets/buffering_pause_button.dart';
 
 /// Full-width playback bar docked above the mobile navigation.
 class MobileMiniPlayer extends ConsumerWidget {
@@ -40,9 +41,9 @@ class MobileMiniPlayer extends ConsumerWidget {
         ? '${snap.artist} · ${snap.rendererName}'
         : snap.artist;
 
-    return Material(
+    return ColoredBox(
       color: const Color(0xEB141418),
-      child: InkWell(
+      child: TacetPressable(
         onTap: () => showNowPlayingSheet(context),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -103,24 +104,13 @@ class MobileMiniPlayer extends ConsumerWidget {
                       ),
                       const SizedBox(width: 2),
                       if (snap.isBuffering)
-                        SizedBox(
-                          width: 44,
-                          height: 44,
-                          child: IconButton(
-                            tooltip: 'Buffering — tap to pause',
-                            onPressed: !snap.hasZone
-                                ? null
-                                : () =>
-                                      notifier.transport(TransportAction.pause),
-                            icon: const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: TacetColors.foreground,
-                              ),
-                            ),
-                          ),
+                        BufferingPauseButton(
+                          size: 44,
+                          spinnerSize: 18,
+                          primary: false,
+                          onPause: !snap.hasZone
+                              ? null
+                              : () => notifier.transport(TransportAction.pause),
                         )
                       else
                         TacetIconButton.ghost(

@@ -1,14 +1,15 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsAction;
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tacet_mobile/core/discovery/server_discovery.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
-import 'package:tacet_mobile/core/theme/tacet_theme.dart';
-import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/features/server_picker/server_picker_screen.dart';
+
+import '../settings/connection_settings_test_app.dart';
 
 class _RecordingConnectionNotifier extends ServerConnectionNotifier {
   final List<String> connectCalls = [];
@@ -44,15 +45,10 @@ void main() {
             return completer.future;
           }),
         ],
-        child: TacetMixScope(
-          child: TacetMixScope(
-            child: MaterialApp(
-              theme: TacetTheme.dark(),
-              home: const MediaQuery(
-                data: MediaQueryData(disableAnimations: true),
-                child: ServerPickerScreen(),
-              ),
-            ),
+        child: const ConnectionSettingsTestApp(
+          home: MediaQuery(
+            data: MediaQueryData(disableAnimations: true),
+            child: ServerPickerScreen(),
           ),
         ),
       ),
@@ -114,13 +110,10 @@ void main() {
             );
           }),
         ],
-        child: TacetMixScope(
-          child: MaterialApp(
-            theme: TacetTheme.dark(),
-            home: const MediaQuery(
-              data: MediaQueryData(disableAnimations: true),
-              child: ServerPickerScreen(),
-            ),
+        child: const ConnectionSettingsTestApp(
+          home: MediaQuery(
+            data: MediaQueryData(disableAnimations: true),
+            child: ServerPickerScreen(),
           ),
         ),
       ),
@@ -157,13 +150,10 @@ void main() {
               throw StateError('mDNS unavailable');
             }),
           ],
-          child: TacetMixScope(
-            child: MaterialApp(
-              theme: TacetTheme.dark(),
-              home: const MediaQuery(
-                data: MediaQueryData(disableAnimations: true),
-                child: ServerPickerScreen(),
-              ),
+          child: const ConnectionSettingsTestApp(
+            home: MediaQuery(
+              data: MediaQueryData(disableAnimations: true),
+              child: ServerPickerScreen(),
             ),
           ),
         ),
@@ -175,14 +165,22 @@ void main() {
       // Manual URL input must not be auto-filled.
       expect(find.text('http://192.168.68.100:4320'), findsNothing);
 
+      final connect = find.bySemanticsLabel('Connect');
+      bool canActivate() => tester
+          .getSemantics(connect)
+          .getSemanticsData()
+          .hasAction(SemanticsAction.tap);
+
       // Tapping Connect while empty or invalid does nothing.
-      await tester.tap(find.text('Connect'));
+      expect(canActivate(), isFalse);
+      await tester.tapAt(tester.getCenter(find.text('Connect')));
       await tester.pump();
       expect(notifier.connectCalls, isEmpty);
 
       await tester.enterText(find.byType(EditableText), 'ftp://bad');
       await tester.pump();
-      await tester.tap(find.text('Connect'));
+      expect(canActivate(), isFalse);
+      await tester.tapAt(tester.getCenter(find.text('Connect')));
       await tester.pump();
       expect(notifier.connectCalls, isEmpty);
 
@@ -192,6 +190,7 @@ void main() {
         'http://nas.local:4320',
       );
       await tester.pump();
+      expect(canActivate(), isTrue);
       await tester.tap(find.text('Connect'));
       await tester.pump();
       expect(notifier.connectCalls, ['http://nas.local:4320']);

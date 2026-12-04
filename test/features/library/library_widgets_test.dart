@@ -1,15 +1,18 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
+import 'package:tacet_mobile/core/theme/tacet_theme.dart';
 import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/features/library/widgets/album_credits_sheet.dart';
 import 'package:tacet_mobile/features/library/widgets/album_detail_header.dart';
 import 'package:tacet_mobile/features/library/widgets/album_track_row.dart';
 import 'package:tacet_mobile/features/library/widgets/artist_detail_sections.dart';
 import 'package:tacet_mobile/shared/ui/ui.dart';
+
+import 'test_routes.dart';
 
 class _RecordingSessionNotifier extends TacetSessionNotifier {
   _RecordingSessionNotifier(this._initial);
@@ -155,8 +158,10 @@ void main() {
             tacetSessionProvider.overrideWith(() => notifier),
           ],
           child: TacetMixScope(
-            child: MaterialApp(
-              home: Scaffold(
+            child: WidgetsApp(
+              color: TacetColors.background,
+              pageRouteBuilder: featureTestRoute,
+              home: TacetPage(
                 body: Column(
                   children: [
                     AlbumTrackRow(
@@ -209,8 +214,10 @@ void main() {
           tacetSessionProvider.overrideWith(() => notifier),
         ],
         child: TacetMixScope(
-          child: MaterialApp(
-            home: Scaffold(
+          child: WidgetsApp(
+            color: TacetColors.background,
+            pageRouteBuilder: featureTestRoute,
+            home: TacetPage(
               body: SingleChildScrollView(
                 child: AlbumDetailHeader(
                   album: album,
@@ -272,8 +279,10 @@ void main() {
           tacetSessionProvider.overrideWith(() => notifier),
         ],
         child: TacetMixScope(
-          child: MaterialApp(
-            home: Scaffold(
+          child: WidgetsApp(
+            color: TacetColors.background,
+            pageRouteBuilder: featureTestRoute,
+            home: TacetPage(
               body: SingleChildScrollView(
                 child: AlbumDetailHeader(
                   album: remoteAlbum,
@@ -348,9 +357,11 @@ void main() {
     );
 
     await tester.pumpWidget(
-      const TacetMixScope(
-        child: MaterialApp(
-          home: Scaffold(body: AlbumFooterMetadata(album: album)),
+      TacetMixScope(
+        child: WidgetsApp(
+          color: TacetColors.background,
+          pageRouteBuilder: featureTestRoute,
+          home: const TacetPage(body: AlbumFooterMetadata(album: album)),
         ),
       ),
     );
@@ -388,8 +399,10 @@ void main() {
             tacetSessionProvider.overrideWith(() => notifier),
           ],
           child: TacetMixScope(
-            child: MaterialApp(
-              home: Scaffold(
+            child: WidgetsApp(
+              color: TacetColors.background,
+              pageRouteBuilder: featureTestRoute,
+              home: TacetPage(
                 body: Column(
                   children: [
                     ArtistPopularTrackRow(

@@ -1,9 +1,10 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/breakpoints.dart';
 import '../../core/theme/tacet_theme.dart';
+import '../../shared/ui/ui.dart';
 import '../shell/shell_page_header.dart';
 import 'recommendations_settings_section.dart';
 import 'widgets/devices_and_server_sections.dart';
@@ -36,8 +37,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Action failed: $e')));
+        ref
+            .read(tacetToastProvider.notifier)
+            .show('Action failed: $e', tone: TacetToastTone.error);
       }
     } finally {
       if (mounted) setState(() => _syncing = false);

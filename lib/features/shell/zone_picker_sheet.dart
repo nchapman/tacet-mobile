@@ -1,6 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/player/local_player_controller.dart';
@@ -9,7 +9,7 @@ import '../../core/theme/tacet_theme.dart';
 import '../../shared/ui/ui.dart';
 
 Future<void> showZonePickerSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showTacetSheet<void>(
     context: context,
     backgroundColor: TacetColors.popover,
     builder: (_) => const ZonePickerSheet(),
@@ -142,11 +142,7 @@ class _ZonePickerSheetState extends ConsumerState<ZonePickerSheet> {
                             ))
                     : (localPlayer.status == LocalPlayerStatus.connecting ||
                           localPlayer.status == LocalPlayerStatus.reconnecting)
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
+                    ? const TacetSpinner(size: 14, strokeWidth: 2)
                     : null,
                 onTap: () {
                   if (localPlayer.zoneId != null &&

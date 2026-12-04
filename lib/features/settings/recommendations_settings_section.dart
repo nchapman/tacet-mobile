@@ -1,6 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/state/debug_mode.dart';
@@ -286,10 +286,10 @@ class _RecommendationsSettingsSectionState
                 Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.03),
+                    color: TacetColors.primary.withValues(alpha: 0.03),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.08),
+                      color: TacetColors.primary.withValues(alpha: 0.08),
                     ),
                   ),
                   child: Wrap(
@@ -398,24 +398,27 @@ class _ModelSizePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = enabled || active ? 1.0 : 0.5;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return TacetPressable(
+      borderRadius: BorderRadius.circular(8),
       onTap: enabled ? onPressed : null,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: active ? Colors.white : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w500,
-            color: active
-                ? Colors.black
-                : TacetColors.mutedForeground.withValues(alpha: ink),
+      child: Semantics(
+        selected: active,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: active ? TacetColors.primary : const Color(0x00000000),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              color: active
+                  ? const Color(0xFF000000)
+                  : TacetColors.mutedForeground.withValues(alpha: ink),
+            ),
           ),
         ),
       ),
@@ -487,17 +490,17 @@ class _TasteInterestRow extends StatelessWidget {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.03),
+                          color: TacetColors.primary.withValues(alpha: 0.03),
                           borderRadius: BorderRadius.circular(999),
                           border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.08),
+                            color: TacetColors.primary.withValues(alpha: 0.08),
                           ),
                         ),
                         child: Text(
                           genre,
                           style: TextStyle(
                             fontSize: 11,
-                            color: Colors.white.withValues(alpha: 0.7),
+                            color: TacetColors.primary.withValues(alpha: 0.7),
                           ),
                         ),
                       ),
@@ -518,15 +521,12 @@ class _TasteInterestRow extends StatelessWidget {
         const SizedBox(height: 5),
         ClipRRect(
           borderRadius: BorderRadius.circular(999),
-          child: SizedBox(
-            height: 4,
-            child: LinearProgressIndicator(
+          child: ColoredBox(
+            color: TacetColors.muted,
+            child: TacetProgress(
               value: interest.percent / 100,
-              minHeight: 4,
-              backgroundColor: Colors.white.withValues(alpha: 0.06),
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                Color(0xB3818CF8),
-              ),
+              height: 4,
+              indicatorColor: const Color(0xB3818CF8),
             ),
           ),
         ),

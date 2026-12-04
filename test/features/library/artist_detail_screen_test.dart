@@ -1,10 +1,10 @@
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/api/tacet_client.dart';
 import 'package:tacet_mobile/core/state/debug_mode.dart';
@@ -13,7 +13,10 @@ import 'package:tacet_mobile/core/state/tacet_session.dart';
 import 'package:tacet_mobile/core/theme/tacet_theme.dart';
 import 'package:tacet_mobile/core/theme/tacet_tokens.dart';
 import 'package:tacet_mobile/features/library/artist_detail_screen.dart';
+import 'package:tacet_mobile/shared/ui/ui.dart' show TacetPage;
 import 'package:tacet_mobile/shared/widgets/ambient_backdrop.dart';
+
+import 'test_routes.dart';
 
 class _IdleSession extends TacetSessionNotifier {
   @override
@@ -92,9 +95,10 @@ void main() {
             debugModeProvider.overrideWith(_DebugOff.new),
           ],
           child: TacetMixScope(
-            child: MaterialApp(
-              theme: TacetTheme.dark(),
-              home: const Scaffold(
+            child: WidgetsApp(
+              color: TacetColors.background,
+              pageRouteBuilder: featureTestRoute,
+              home: const TacetPage(
                 body: ArtistDetailScreen(artistName: 'Local Artist'),
               ),
             ),
@@ -172,9 +176,10 @@ void main() {
             debugModeProvider.overrideWith(_DebugOn.new),
           ],
           child: TacetMixScope(
-            child: MaterialApp(
-              theme: TacetTheme.dark(),
-              home: const Scaffold(
+            child: WidgetsApp(
+              color: TacetColors.background,
+              pageRouteBuilder: featureTestRoute,
+              home: const TacetPage(
                 body: ArtistDetailScreen(artistName: 'Local Artist'),
               ),
             ),
@@ -243,9 +248,10 @@ void main() {
     Widget app({required Widget home}) => UncontrolledProviderScope(
       container: container,
       child: TacetMixScope(
-        child: MaterialApp(
-          theme: TacetTheme.dark(),
-          home: Scaffold(
+        child: WidgetsApp(
+          color: TacetColors.background,
+          pageRouteBuilder: featureTestRoute,
+          home: TacetPage(
             body: ValueListenableBuilder<bool>(
               valueListenable: branchVisible,
               builder: (_, visible, child) =>

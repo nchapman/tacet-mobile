@@ -1,6 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/state/tacet_session.dart';
@@ -8,6 +8,7 @@ import '../../core/theme/tacet_theme.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
 import 'now_playing_sheet.dart';
+import 'widgets/buffering_pause_button.dart';
 import 'widgets/playback_scrubber.dart';
 
 export 'mobile_mini_player.dart';
@@ -70,7 +71,7 @@ class DesktopPlayerBar extends ConsumerWidget {
               // Left: current track info
               Expanded(
                 flex: 3,
-                child: InkWell(
+                child: TacetPressable(
                   onTap: () => showNowPlayingSheet(context),
                   borderRadius: BorderRadius.circular(TacetRadius.md),
                   child: Row(
@@ -205,28 +206,13 @@ class DesktopPlayerBar extends ConsumerWidget {
                         ),
                         const SizedBox(width: 6),
                         if (snap.isBuffering)
-                          GestureDetector(
-                            onTap: !snap.hasZone
+                          BufferingPauseButton(
+                            size: 34,
+                            spinnerSize: 16,
+                            onPause: !snap.hasZone
                                 ? null
                                 : () =>
                                       notifier.transport(TransportAction.pause),
-                            child: Container(
-                              width: 34,
-                              height: 34,
-                              decoration: const BoxDecoration(
-                                color: TacetColors.primary,
-                                shape: BoxShape.circle,
-                              ),
-                              alignment: Alignment.center,
-                              child: const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.black,
-                                ),
-                              ),
-                            ),
                           )
                         else
                           TacetIconButton.primary(

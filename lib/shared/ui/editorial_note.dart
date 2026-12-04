@@ -1,7 +1,10 @@
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/tacet_theme.dart';
+import 'tacet_button.dart';
+import 'tacet_primitives.dart';
+import 'tacet_sheet.dart';
 
 /// Truncates [text] cleanly at a sentence boundary near [targetWords],
 /// mirroring `web/src/api/format.ts#truncateAtSentence`.
@@ -79,8 +82,7 @@ class EditorialNote extends StatelessWidget {
         ),
         if (result.truncated) ...[
           const SizedBox(height: 6),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          TacetPressable(
             onTap: () => _openReader(context),
             child: const Padding(
               padding: EdgeInsets.symmetric(vertical: 2),
@@ -106,7 +108,7 @@ class EditorialNote extends StatelessWidget {
         .where((p) => p.isNotEmpty)
         .toList(growable: false);
 
-    showModalBottomSheet<void>(
+    showTacetSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: TacetColors.popover,
@@ -131,7 +133,7 @@ class EditorialNote extends StatelessWidget {
                       width: 36,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
+                        color: TacetColors.primary.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(999),
                       ),
                     ),
@@ -150,7 +152,7 @@ class EditorialNote extends StatelessWidget {
                                   fontSize: 19,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: -0.3,
-                                  color: Colors.white,
+                                  color: TacetColors.primary,
                                 ),
                               ),
                               if (subtitle != null && subtitle!.isNotEmpty) ...[
@@ -166,14 +168,20 @@ class EditorialNote extends StatelessWidget {
                             ],
                           ),
                         ),
-                        IconButton(
-                          icon: const Icon(LucideIcons.x, size: 18),
+                        TacetIconButton.ghost(
+                          icon: LucideIcons.x,
+                          semanticLabel: 'Close reader',
+                          size: 48,
                           onPressed: () => Navigator.of(ctx).pop(),
                         ),
                       ],
                     ),
                   ),
-                  const Divider(height: 1),
+                  const SizedBox(
+                    height: 1,
+                    width: double.infinity,
+                    child: ColoredBox(color: TacetColors.border),
+                  ),
                   Expanded(
                     child: ListView.separated(
                       controller: scrollController,

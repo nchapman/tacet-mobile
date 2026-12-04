@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../core/theme/tacet_theme.dart';
+import '../../shared/ui/ui.dart';
 
 class ActivityStage {
   const ActivityStage({required this.id, required this.label, this.pct});
@@ -28,9 +29,9 @@ class SettingsActivityStrip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.03),
+        color: TacetColors.primary.withValues(alpha: 0.03),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+        border: Border.all(color: TacetColors.primary.withValues(alpha: 0.07)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -59,15 +60,10 @@ class _ActivityStageRow extends StatelessWidget {
       children: [
         Row(
           children: [
-            SizedBox(
-              width: 13,
-              height: 13,
-              child: CircularProgressIndicator(
-                strokeWidth: 1.8,
-                color: accentColor,
-              ),
-            ),
-            const SizedBox(width: 8),
+            if (pct == null) ...[
+              TacetSpinner(size: 13, strokeWidth: 1.8, color: accentColor),
+              const SizedBox(width: 8),
+            ],
             Expanded(
               child: Text(
                 stage.label,
@@ -75,7 +71,7 @@ class _ActivityStageRow extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 12,
-                  color: Colors.white.withValues(alpha: 0.85),
+                  color: TacetColors.primary.withValues(alpha: 0.85),
                 ),
               ),
             ),
@@ -92,18 +88,20 @@ class _ActivityStageRow extends StatelessWidget {
             ],
           ],
         ),
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(999),
-          child: SizedBox(
-            height: 4,
-            child: LinearProgressIndicator(
-              value: pct != null ? (pct.clamp(0, 100) / 100.0) : null,
-              backgroundColor: Colors.white.withValues(alpha: 0.08),
-              valueColor: AlwaysStoppedAnimation<Color>(accentColor),
+        if (pct != null) ...[
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: ColoredBox(
+              color: TacetColors.secondary,
+              child: TacetProgress(
+                value: pct / 100,
+                height: 4,
+                indicatorColor: accentColor,
+              ),
             ),
           ),
-        ),
+        ],
       ],
     );
   }

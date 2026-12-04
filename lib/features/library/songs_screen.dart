@@ -1,6 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/layout/breakpoints.dart';
@@ -227,9 +227,10 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
             ),
           ),
           Expanded(
-            child: RefreshIndicator(
+            child: TacetRefresh(
               onRefresh: () => _loadInitial(forceRefresh: true),
               child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
                 controller: _scrollController,
                 slivers: [
                   if (_loading && _items.isEmpty)
@@ -278,13 +279,7 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
                       const SliverToBoxAdapter(
                         child: Padding(
                           padding: EdgeInsets.only(bottom: 104),
-                          child: Center(
-                            child: SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          ),
+                          child: Center(child: TacetSpinner(size: 20)),
                         ),
                       ),
                   ],

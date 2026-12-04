@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
+import '../../core/layout/breakpoints.dart';
 import '../../core/theme/tacet_theme.dart';
+import 'tacet_primitives.dart';
 
 enum TacetToastTone { info, radio, error }
 
@@ -97,40 +99,48 @@ class TacetToaster extends ConsumerWidget {
     final hasError = error != null && error!.isNotEmpty;
     if (toasts.isEmpty && !hasError) return const SizedBox.shrink();
 
-    final width = MediaQuery.sizeOf(context).width;
-    final isDesktop = width >= 768;
+    final isDesktop = TacetBreakpoints.isTablet(context);
 
-    return Positioned(
-      left: isDesktop ? null : 12,
+    return Positioned.fill(
+      top: 0,
+      left: 12,
       right: isDesktop ? 16 : 12,
       bottom: bottomOffset,
-      width: isDesktop ? 340 : null,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (hasError) ...[
-            _ToastCard(
-              key: ValueKey('zone-error:$error'),
-              item: TacetToastItem(
-                id: -1,
-                title: error!,
-                tone: TacetToastTone.error,
-              ),
-              onDismiss: onDismissError ?? () {},
+      child: Align(
+        alignment: Alignment.bottomRight,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: isDesktop ? 340 : double.infinity,
+          ),
+          child: SingleChildScrollView(
+            primary: false,
+            reverse: true,
+            child: Column(
+              spacing: 8,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (hasError)
+                  _ToastCard(
+                    key: ValueKey('zone-error:$error'),
+                    item: TacetToastItem(
+                      id: -1,
+                      title: error!,
+                      tone: TacetToastTone.error,
+                    ),
+                    onDismiss: onDismissError,
+                  ),
+                for (final item in toasts)
+                  _ToastCard(
+                    key: ValueKey(item.id),
+                    item: item,
+                    onDismiss: () =>
+                        ref.read(tacetToastProvider.notifier).dismiss(item.id),
+                  ),
+              ],
             ),
-            const SizedBox(height: 8),
-          ],
-          for (final item in toasts) ...[
-            _ToastCard(
-              key: ValueKey(item.id),
-              item: item,
-              onDismiss: () =>
-                  ref.read(tacetToastProvider.notifier).dismiss(item.id),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }
@@ -140,7 +150,7 @@ class _ToastCard extends StatelessWidget {
   const _ToastCard({super.key, required this.item, required this.onDismiss});
 
   final TacetToastItem item;
-  final VoidCallback onDismiss;
+  final VoidCallback? onDismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -154,8 +164,8 @@ class _ToastCard extends StatelessWidget {
     final iconColor = isError
         ? const Color(0xFFF87171)
         : isRadio
-        ? Colors.white.withValues(alpha: 0.9)
-        : Colors.white.withValues(alpha: 0.8);
+        ? TacetColors.primary.withValues(alpha: 0.9)
+        : TacetColors.primary.withValues(alpha: 0.8);
     final icon = isError
         ? LucideIcons.circleAlert
         : isRadio
@@ -164,11 +174,14 @@ class _ToastCard extends StatelessWidget {
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 200),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
       curve: Curves.easeOutCubic,
       builder: (context, value, child) {
         return Opacity(
           opacity: value,
+          alwaysIncludeSemantics: true,
           child: Transform.translate(
             offset: Offset(0, (1 - value) * 8),
             child: child,
@@ -176,7 +189,8 @@ class _ToastCard extends StatelessWidget {
         );
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 4, 4),
+        constraints: const BoxConstraints(minHeight: 48),
         decoration: BoxDecoration(
           color: bgColor,
           borderRadius: BorderRadius.circular(12),
@@ -194,50 +208,62 @@ class _ToastCard extends StatelessWidget {
             Icon(icon, size: 16, color: iconColor),
             const SizedBox(width: 10),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      color: isError
-                          ? const Color(0xFFFECACA)
-                          : TacetColors.foreground,
-                    ),
-                  ),
-                  if (item.detail != null && item.detail!.isNotEmpty) ...[
-                    const SizedBox(height: 2),
+              child: Semantics(
+                container: true,
+                liveRegion: true,
+                excludeSemantics: true,
+                label: [
+                  item.title,
+                  if (item.detail?.isNotEmpty ?? false) item.detail!,
+                ].join('\n'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     Text(
-                      item.detail!,
+                      item.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: TacetColors.mutedForeground,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: isError
+                            ? const Color(0xFFFECACA)
+                            : TacetColors.foreground,
                       ),
                     ),
+                    if (item.detail != null && item.detail!.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        item.detail!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: TacetColors.mutedForeground,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            InkWell(
-              borderRadius: BorderRadius.circular(999),
-              onTap: onDismiss,
-              child: const Padding(
-                padding: EdgeInsets.all(4),
-                child: Icon(
-                  LucideIcons.x,
-                  size: 14,
-                  color: TacetColors.mutedForeground,
                 ),
               ),
             ),
+            if (onDismiss != null) ...[
+              const SizedBox(width: 6),
+              TacetPressable(
+                semanticsLabel: 'Dismiss notification',
+                borderRadius: BorderRadius.circular(999),
+                onTap: onDismiss,
+                child: const SizedBox.square(
+                  dimension: 48,
+                  child: Icon(
+                    LucideIcons.x,
+                    size: 14,
+                    color: TacetColors.mutedForeground,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
