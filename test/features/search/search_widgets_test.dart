@@ -108,11 +108,11 @@ void main() {
           tacetClientProvider.overrideWithValue(null),
           tacetSessionProvider.overrideWith(() => notifier),
         ],
-        child: TacetMixScope(
+        child: const TacetMixScope(
           child: MaterialApp(
             home: Scaffold(
               body: Column(
-                children: const [
+                children: [
                   TopResultCard(
                     result: TopSearchResult(
                       type: 'album',

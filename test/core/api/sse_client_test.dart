@@ -234,33 +234,33 @@ void main() {
 
   test('backoffDelay doubles to a 30 s ceiling with ±20% jitter', () {
     expect(
-      backoffDelay(0, random: _FixedRandom(0)),
+      backoffDelay(0, random: const _FixedRandom(0)),
       const Duration(seconds: 1),
     );
     expect(
-      backoffDelay(0, random: _FixedRandom(1)),
+      backoffDelay(0, random: const _FixedRandom(1)),
       const Duration(seconds: 1),
     );
     // 4 s base: jitter is ±1 s (0.8 s rounds to 1).
     expect(
-      backoffDelay(2, random: _FixedRandom(0)),
+      backoffDelay(2, random: const _FixedRandom(0)),
       const Duration(seconds: 3),
     );
     expect(
-      backoffDelay(2, random: _FixedRandom(2)),
+      backoffDelay(2, random: const _FixedRandom(2)),
       const Duration(seconds: 5),
     );
     // 30 s base: jitter is ±6 s.
     expect(
-      backoffDelay(5, random: _FixedRandom(0)),
+      backoffDelay(5, random: const _FixedRandom(0)),
       const Duration(seconds: 24),
     );
     expect(
-      backoffDelay(5, random: _FixedRandom(12)),
+      backoffDelay(5, random: const _FixedRandom(12)),
       const Duration(seconds: 36),
     );
     expect(
-      backoffDelay(50, random: _FixedRandom(6)),
+      backoffDelay(50, random: const _FixedRandom(6)),
       const Duration(seconds: 30),
     );
   });

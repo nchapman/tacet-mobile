@@ -54,8 +54,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [tacetSessionProvider.overrideWith(_IdleSession.new)],
-        child: TacetMixScope(
-          child: const MaterialApp(
+        child: const TacetMixScope(
+          child: MaterialApp(
             home: Scaffold(
               body: TacetRadioButton(
                 kind: RadioSeedKind.album,
@@ -77,8 +77,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [tacetSessionProvider.overrideWith(_IdleSession.new)],
-        child: TacetMixScope(
-          child: const MaterialApp(
+        child: const TacetMixScope(
+          child: MaterialApp(
             home: Scaffold(
               body: TacetRadioIconButton(
                 kind: RadioSeedKind.track,

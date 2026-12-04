@@ -338,7 +338,7 @@ class SongTrackRow extends ConsumerWidget {
           if (isTablet && qual != null) ...[
             Text(
               qual,
-              style: TextStyle(
+              style: const TextStyle(
                 fontFamily: TacetTheme.monoFontFamily,
                 fontSize: 11,
                 color: TacetColors.subtleForeground,
@@ -350,7 +350,7 @@ class SongTrackRow extends ConsumerWidget {
           if (isTablet)
             Text(
               formatDuration(track.durationSec),
-              style: TextStyle(
+              style: const TextStyle(
                 fontFamily: TacetTheme.monoFontFamily,
                 fontSize: 12,
                 color: TacetColors.subtleForeground,

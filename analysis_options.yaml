@@ -24,3 +24,7 @@ linter:
     prefer_final_locals: true
     prefer_single_quotes: true
     directives_ordering: true
+    prefer_const_constructors: true
+    prefer_const_declarations: true
+    require_trailing_commas: true
+    always_declare_return_types: true

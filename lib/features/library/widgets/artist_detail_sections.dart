@@ -39,7 +39,7 @@ class ArtistPopularTrackRow extends StatelessWidget {
           if (TacetBreakpoints.isSmUp(context))
             Text(
               formatDuration(track.durationSec),
-              style: TextStyle(
+              style: const TextStyle(
                 fontFamily: TacetTheme.monoFontFamily,
                 fontSize: 12,
                 color: TacetColors.subtleForeground,

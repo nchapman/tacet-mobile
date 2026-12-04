@@ -123,13 +123,13 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: TacetMixScope(
+          child: const TacetMixScope(
             child: MaterialApp(
               home: Scaffold(
                 body: Stack(
                   children: [
                     Column(
-                      children: const [
+                      children: [
                         ExplicitBadge(),
                         EditorialNote(
                           text: longBio,
@@ -139,7 +139,7 @@ void main() {
                         SignalPathTrigger(track: track, zone: null),
                       ],
                     ),
-                    const TacetToaster(),
+                    TacetToaster(),
                   ],
                 ),
               ),

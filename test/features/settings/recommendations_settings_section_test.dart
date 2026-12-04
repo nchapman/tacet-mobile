@@ -102,7 +102,7 @@ Future<void> _pumpSection(
       child: TacetMixScope(
         child: MaterialApp(
           theme: TacetTheme.dark(),
-          home: Scaffold(
+          home: const Scaffold(
             body: SingleChildScrollView(
               child: RecommendationsSettingsSection(),
             ),
@@ -367,7 +367,7 @@ void main() {
   testWidgets('model error shows Retry that re-applies the current config', (
     tester,
   ) async {
-    final errored = RecommendStatus(
+    const errored = RecommendStatus(
       enabled: true,
       variant: RecommendBundleVariant.mini,
       approxSizeMb: 527,
@@ -405,7 +405,7 @@ void main() {
   testWidgets(
     'switching model size while off does not enable Recommendations',
     (tester) async {
-      final off = RecommendStatus(
+      const off = RecommendStatus(
         enabled: false,
         variant: RecommendBundleVariant.mini,
         approxSizeMb: 527,
@@ -435,7 +435,7 @@ void main() {
     'taste headline pluralizes styles from cluster count, not items',
     (tester) async {
       // 1 cluster but 2 items: must read "1 style", not "2 styles".
-      final single = RecommendStatus(
+      const single = RecommendStatus(
         enabled: true,
         variant: RecommendBundleVariant.mini,
         approxSizeMb: 527,
@@ -445,7 +445,7 @@ void main() {
         downloading: false,
         hasVibe: true,
         hasAcarec: true,
-        tasteProfile: const TasteProfileSummary(
+        tasteProfile: TasteProfileSummary(
           itemCount: 2,
           clusters: [
             TasteClusterSummary(weight: 1, itemCount: 2, topGenres: ['Jazz']),

@@ -187,7 +187,7 @@ void main() {
       await _setViewport(tester, 360);
       await _pump(
         tester,
-        SingleChildScrollView(child: AlbumFooterMetadata(album: _album)),
+        const SingleChildScrollView(child: AlbumFooterMetadata(album: _album)),
       );
       expect(find.text('Columbia'), findsOneWidget);
     });
