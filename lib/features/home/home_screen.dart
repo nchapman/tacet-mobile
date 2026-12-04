@@ -14,7 +14,7 @@ import '../../core/state/tacet_session.dart';
 import '../../core/theme/tacet_theme.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_card.dart';
-import '../../shared/widgets/page_header.dart';
+import '../shell/shell_page_header.dart';
 
 const _kHomeRowLimit = 6;
 
@@ -186,7 +186,7 @@ class HomeScreen extends ConsumerWidget {
       bottom: false,
       child: Column(
         children: [
-          const PageHeader(title: 'Home', showDivider: false),
+          const ShellPageHeader(title: 'Home', showDivider: false),
           Expanded(
             child: RefreshIndicator(
               onRefresh: () async {

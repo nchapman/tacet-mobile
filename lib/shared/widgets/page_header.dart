@@ -3,7 +3,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/layout/breakpoints.dart';
 import '../../core/theme/tacet_tokens.dart';
-import '../../features/shell/zone_picker_sheet.dart';
 import '../ui/ui.dart';
 
 /// Top page header bar matching `web/src/components/ui/PageHeader.tsx` —
@@ -17,6 +16,7 @@ class PageHeader extends StatelessWidget {
     this.trailing,
     this.bottom,
     this.showDivider = true,
+    this.onPickZone,
   });
 
   final String title;
@@ -24,6 +24,10 @@ class PageHeader extends StatelessWidget {
   final Widget? trailing;
   final Widget? bottom;
   final bool showDivider;
+
+  /// Opens the output-zone picker; the header's speaker button (phones only)
+  /// is hidden when null so shared code need not know about the shell.
+  final VoidCallback? onPickZone;
 
   // A title wider than the whole header ellipsizes rather than overflowing.
   static final _titleStyle = TextStyler()
@@ -86,14 +90,15 @@ class PageHeader extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         ?trailing,
-                        if (!TacetBreakpoints.isTablet(context)) ...[
+                        if (onPickZone != null &&
+                            !TacetBreakpoints.isTablet(context)) ...[
                           if (trailing != null) const SizedBox(width: 8),
                           TacetIconButton.ghost(
                             icon: LucideIcons.speaker,
                             size: 36,
                             iconSize: 18,
                             semanticLabel: 'Output devices',
-                            onPressed: () => showZonePickerSheet(context),
+                            onPressed: onPickZone,
                           ),
                         ],
                       ],

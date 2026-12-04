@@ -48,9 +48,21 @@ final playlistDetailProvider = StreamProvider.autoDispose
       final override = ref.watch(
         playlistDetailOverrides.select((o) => o[query.playlistId]),
       );
+      if (override != null && override.confirmed) {
+        // The server copy of a confirmed snapshot is already in the SWR cache,
+        // so once this build has emitted it the override is dropped and the
+        // next build streams the cache entry instead.
+        Future<void>.microtask(() {
+          if (ref.mounted) {
+            ref.read(playlistDetailOverrides.notifier).clear(query.playlistId);
+          }
+        });
+      } else if (override != null && !query.forceRefresh) {
+        return Stream.value(override.detail);
+      }
       if (client == null) {
         return Stream.value(
-          override ??
+          override?.detail ??
               PlaylistDetail(
                 summary: PlaylistSummary(
                   id: query.playlistId,
@@ -66,36 +78,37 @@ final playlistDetailProvider = StreamProvider.autoDispose
               ),
         );
       }
-      if (override != null && !query.forceRefresh) {
-        return Stream.value(override);
-      }
-      return swrLiveStream<PlaylistDetail>((onRevalidated) async {
-        final fresh = await client.getPlaylist(
+      return swrLiveStream<PlaylistDetail>(
+        (onRevalidated) => client.getPlaylist(
           query.playlistId,
           forceRefresh: query.forceRefresh,
           onRevalidated: onRevalidated,
-        );
-        // Server answered: any optimistic snapshot for this playlist is now
-        // superseded.
-        ref.read(playlistDetailOverrides.notifier).clear(fresh.id);
-        return fresh;
-      });
+        ),
+      );
     });
 
+/// A detail snapshot standing in for the server copy. [confirmed] marks one
+/// the server just sent back (it is also written to the SWR cache), which the
+/// detail provider drops after emitting; an unconfirmed one is mid-flight and
+/// stays until the mutation settles.
+typedef PlaylistDetailOverride = ({PlaylistDetail detail, bool confirmed});
+
 /// Optimistic detail snapshots keyed by playlist id. Set while a reorder or
-/// removal is in flight; cleared when the server responds (or restored to the
-/// previous snapshot on failure) — web's previous/optimistic pair.
+/// removal is in flight; replaced by the confirmed server copy (or the previous
+/// snapshot on failure) — web's previous/optimistic pair.
 final playlistDetailOverrides =
-    NotifierProvider<PlaylistDetailOverrides, Map<String, PlaylistDetail>>(
-      PlaylistDetailOverrides.new,
-    );
+    NotifierProvider<
+      PlaylistDetailOverrides,
+      Map<String, PlaylistDetailOverride>
+    >(PlaylistDetailOverrides.new);
 
-class PlaylistDetailOverrides extends Notifier<Map<String, PlaylistDetail>> {
+class PlaylistDetailOverrides
+    extends Notifier<Map<String, PlaylistDetailOverride>> {
   @override
-  Map<String, PlaylistDetail> build() => const {};
+  Map<String, PlaylistDetailOverride> build() => const {};
 
-  void set(PlaylistDetail detail) {
-    state = {...state, detail.id: detail};
+  void set(PlaylistDetail detail, {bool confirmed = false}) {
+    state = {...state, detail.id: (detail: detail, confirmed: confirmed)};
   }
 
   void clear(String playlistId) {
@@ -143,7 +156,11 @@ class PlaylistMutations {
   PlaylistMutations(this._ref);
   final Ref _ref;
 
-  TacetClient? get _client => _ref.read(tacetClientProvider);
+  TacetClient get _client =>
+      _ref.read(tacetClientProvider) ??
+      (throw const NotConnectedException(
+        'Connect to a Tacet server before changing playlists',
+      ));
 
   /// Server-confirmed detail: replace any optimistic snapshot, then drop it
   /// once the provider has re-emitted so later server values flow through.
@@ -153,28 +170,26 @@ class PlaylistMutations {
 
   /// Evicts every cached playlist read (list + details). The server's
   /// `playlists.updated` broadcast does the same for other clients.
-  void _evictPlaylistCache() {
-    _client?.cache.invalidateByPrefix('/api/v1/playlists');
+  void _evictPlaylistCache(TacetClient client) {
+    client.cache.invalidateByPrefix('/api/v1/playlists');
   }
 
-  void _invalidateList() {
-    _evictPlaylistCache();
+  void _invalidateList(TacetClient client) {
+    _evictPlaylistCache(client);
     _ref.invalidate(playlistsProvider);
   }
 
   /// Server-confirmed detail: evict the stale cached copy, write the fresh
   /// one back (web's `setQueryData`), and surface it through the transient
   /// override so the screen live-swaps without a loading flash.
-  void _syncDetail(PlaylistDetail detail) {
-    _evictPlaylistCache();
-    _client?.cache.put(
+  void _syncDetail(TacetClient client, PlaylistDetail detail) {
+    _evictPlaylistCache(client);
+    client.cache.put(
       detailCacheKey(detail.id),
       detail,
       staleAfter: SwrTtl.library,
     );
-    final overrides = _ref.read(playlistDetailOverrides.notifier);
-    overrides.set(detail);
-    scheduleMicrotask(() => overrides.clear(detail.id));
+    _ref.read(playlistDetailOverrides.notifier).set(detail, confirmed: true);
     _ref.invalidate(playlistsProvider);
   }
 
@@ -186,6 +201,7 @@ class PlaylistMutations {
     int toPosition, {
     required PlaylistDetail previous,
   }) async {
+    final client = _client;
     final fromIdx = previous.items.indexWhere((i) => i.id == itemId);
     if (fromIdx < 0 || fromIdx == toPosition) return previous;
     final nextItems = [...previous.items]..removeAt(fromIdx);
@@ -199,16 +215,17 @@ class PlaylistMutations {
     final overrides = _ref.read(playlistDetailOverrides.notifier);
     overrides.set(optimistic);
     try {
-      final updated = await _client!.movePlaylistTrack(
+      final updated = await client.movePlaylistTrack(
         playlistId,
         itemId,
         toPosition,
       );
-      _syncDetail(updated);
+      _syncDetail(client, updated);
       return updated;
     } catch (_) {
-      overrides.set(previous);
-      scheduleMicrotask(() => overrides.clear(previous.id));
+      // The server copy never changed; mark the previous snapshot confirmed so
+      // the detail provider drops it and streams the cache again.
+      overrides.set(previous, confirmed: true);
       rethrow;
     }
   }
@@ -220,6 +237,7 @@ class PlaylistMutations {
     String itemId, {
     required PlaylistDetail previous,
   }) async {
+    final client = _client;
     final target = previous.items.where((i) => i.id == itemId).firstOrNull;
     if (target == null) return previous;
     final remaining = previous.items.where((i) => i.id != itemId).toList();
@@ -237,12 +255,11 @@ class PlaylistMutations {
     final overrides = _ref.read(playlistDetailOverrides.notifier);
     overrides.set(optimistic);
     try {
-      final updated = await _client!.removePlaylistTrack(playlistId, itemId);
-      _syncDetail(updated);
+      final updated = await client.removePlaylistTrack(playlistId, itemId);
+      _syncDetail(client, updated);
       return updated;
     } catch (_) {
-      overrides.set(previous);
-      scheduleMicrotask(() => overrides.clear(previous.id));
+      overrides.set(previous, confirmed: true);
       rethrow;
     }
   }
@@ -255,13 +272,14 @@ class PlaylistMutations {
     List<PlaylistTrackInput>? tracks,
     bool allowDuplicates = false,
   }) async {
-    final res = await _client!.addPlaylistTracks(
+    final client = _client;
+    final res = await client.addPlaylistTracks(
       playlistId,
       trackIds: trackIds,
       tracks: tracks,
       allowDuplicates: allowDuplicates,
     );
-    _syncDetail(res.playlist);
+    _syncDetail(client, res.playlist);
     return res;
   }
 
@@ -271,13 +289,14 @@ class PlaylistMutations {
     bool syncToQobuz = false,
     List<PlaylistTrackInput>? tracks,
   }) async {
-    final created = await _client!.createPlaylist(
+    final client = _client;
+    final created = await client.createPlaylist(
       name: name,
       description: description,
       syncToQobuz: syncToQobuz,
       tracks: tracks,
     );
-    _invalidateList();
+    _invalidateList(client);
     return created;
   }
 
@@ -287,13 +306,14 @@ class PlaylistMutations {
     String? description,
     bool? syncToQobuz,
   }) async {
-    final updated = await _client!.updatePlaylist(
+    final client = _client;
+    final updated = await client.updatePlaylist(
       playlistId,
       name: name,
       description: description,
       syncToQobuz: syncToQobuz,
     );
-    _syncDetail(updated);
+    _syncDetail(client, updated);
     return updated;
   }
 
@@ -302,19 +322,21 @@ class PlaylistMutations {
     String? name,
     bool syncToQobuz = false,
   }) async {
-    final copy = await _client!.copyPlaylist(
+    final client = _client;
+    final copy = await client.copyPlaylist(
       playlistId,
       name: name,
       syncToQobuz: syncToQobuz,
     );
-    _invalidateList();
+    _invalidateList(client);
     return copy;
   }
 
   Future<void> deletePlaylist(String playlistId) async {
-    await _client!.deletePlaylist(playlistId);
+    final client = _client;
+    await client.deletePlaylist(playlistId);
     _ref.read(playlistDetailOverrides.notifier).clear(playlistId);
-    _invalidateList();
+    _invalidateList(client);
   }
 }
 

@@ -12,8 +12,8 @@ import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/add_to_playlist_dialog.dart';
-import '../../shared/widgets/page_header.dart';
 import '../../shared/widgets/scroll_settle_listener.dart';
+import '../shell/shell_page_header.dart';
 import 'playlist_card.dart';
 import 'playlist_providers.dart';
 
@@ -145,7 +145,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
       bottom: false,
       child: Column(
         children: [
-          PageHeader(
+          ShellPageHeader(
             title: 'Playlists',
             // Web: the filtered count, shown whenever not loading.
             count: isLoading ? null : formatCount(visible.length),

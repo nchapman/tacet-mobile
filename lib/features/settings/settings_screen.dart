@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/breakpoints.dart';
 import '../../core/theme/tacet_theme.dart';
-import '../../shared/widgets/page_header.dart';
+import '../shell/shell_page_header.dart';
 import 'recommendations_settings_section.dart';
 import 'widgets/devices_and_server_sections.dart';
 import 'widgets/library_settings_section.dart';
@@ -54,7 +54,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       bottom: false,
       child: Column(
         children: [
-          const PageHeader(title: 'Settings'),
+          const ShellPageHeader(title: 'Settings'),
           Expanded(
             child: ListView(
               padding: EdgeInsets.fromLTRB(hPad, 20, hPad, isTablet ? 40 : 108),

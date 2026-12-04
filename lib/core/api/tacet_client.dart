@@ -251,6 +251,19 @@ class ZoneClient {
   }
 }
 
+/// Thrown when an operation needs a server but none is configured yet —
+/// distinct from transport failures, so callers can say "connect first".
+class NotConnectedException implements Exception {
+  const NotConnectedException([
+    this.message = 'Not connected to a Tacet server',
+  ]);
+
+  final String message;
+
+  @override
+  String toString() => 'NotConnectedException: $message';
+}
+
 class TacetClient {
   TacetClient({
     required String baseUrl,

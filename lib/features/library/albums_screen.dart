@@ -13,8 +13,8 @@ import '../../core/utils/formatters.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_card.dart';
 import '../../shared/widgets/filter_pills.dart';
-import '../../shared/widgets/page_header.dart';
 import '../../shared/widgets/scroll_settle_listener.dart';
+import '../shell/shell_page_header.dart';
 
 const _kAlbumsPageSize = 60;
 
@@ -242,7 +242,7 @@ class _AlbumsScreenState extends ConsumerState<AlbumsScreen> {
       bottom: false,
       child: Column(
         children: [
-          PageHeader(
+          ShellPageHeader(
             title: 'Albums',
             count: _total > 0 ? formatCount(_total) : null,
             bottom: Row(

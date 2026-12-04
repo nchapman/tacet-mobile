@@ -49,7 +49,16 @@ void main() {
       MediaControl.pause,
       MediaControl.skipToNext,
     ]);
-    expect(state.systemActions.contains(MediaAction.seek), isTrue);
+    // Only actions the handler implements are advertised to the lockscreen.
+    expect(state.systemActions, {MediaAction.seek});
+
+    handler.updateTransportState(
+      playing: true,
+      processingState: AudioProcessingState.ready,
+      position: const Duration(seconds: 42),
+      seekable: false,
+    );
+    expect(handler.playbackState.value.systemActions, isEmpty);
 
     handler.clearNowPlaying();
     expect(handler.mediaItem.value, isNull);

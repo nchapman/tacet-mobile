@@ -12,8 +12,8 @@ import '../../core/utils/formatters.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
 import '../../shared/widgets/filter_pills.dart';
-import '../../shared/widgets/page_header.dart';
 import '../../shared/widgets/track_overflow_menu.dart';
+import '../shell/shell_page_header.dart';
 
 const _kSongsPageSize = 80;
 
@@ -184,7 +184,7 @@ class _SongsScreenState extends ConsumerState<SongsScreen> {
       bottom: false,
       child: Column(
         children: [
-          PageHeader(
+          ShellPageHeader(
             title: 'Songs',
             count: _total > 0 ? formatCount(_total) : null,
             bottom: Row(

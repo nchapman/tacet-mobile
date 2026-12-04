@@ -92,11 +92,9 @@ class TacetAudioHandler extends BaseAudioHandler with SeekHandler {
           playing ? MediaControl.pause : MediaControl.play,
           MediaControl.skipToNext,
         ],
-        systemActions: {
-          if (seekable) MediaAction.seek,
-          MediaAction.seekForward,
-          MediaAction.seekBackward,
-        },
+        // Only `seek` is handled below; advertising seekForward/seekBackward
+        // would hand the lockscreen buttons that do nothing.
+        systemActions: {if (seekable) MediaAction.seek},
         androidCompactActionIndices: const [0, 1, 2],
         processingState: processingState,
         playing: playing,

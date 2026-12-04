@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/api/tacet_client.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
+import 'package:tacet_mobile/core/state/tacet_session.dart';
 import 'package:tacet_mobile/core/utils/formatters.dart';
 import 'package:tacet_mobile/features/playlists/playlist_providers.dart';
 
@@ -80,6 +81,19 @@ class _ReorderRecorder {
   );
 }
 
+/// Lets scheduled provider rebuilds and their stream events land.
+Future<void> _settle() async {
+  for (var i = 0; i < 5; i++) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}
+
+/// Keeps the detail provider from opening the server-wide SSE stream.
+class _IdleSession extends TacetSessionNotifier {
+  @override
+  TacetSessionState build() => const TacetSessionState(connected: true);
+}
+
 void main() {
   group('formatTotalDuration', () {
     test('matches web fmtTotalDuration', () {
@@ -91,11 +105,32 @@ void main() {
   });
 
   group('PlaylistMutations.moveTrack', () {
+    /// Item orders the detail provider emitted (data only), newest last.
+    final emitted = <List<String>>[];
+
     ProviderContainer build(_ReorderRecorder recorder) {
+      emitted.clear();
       final c = ProviderContainer(
-        overrides: [tacetClientProvider.overrideWithValue(recorder.client)],
+        overrides: [
+          tacetClientProvider.overrideWithValue(recorder.client),
+          tacetSessionProvider.overrideWith(_IdleSession.new),
+        ],
       );
       addTearDown(c.dispose);
+      // The detail screen's view of the mutation: what the provider emits
+      // while the override moves optimistic → confirmed → dropped.
+      // Riverpod closes an unreferenced subscription, so keep it alive.
+      final detail = c.listen(
+        playlistDetailProvider((playlistId: 'pl-1', forceRefresh: false)),
+        (_, next) {
+          // Loading states keep the previous value; only data is the screen's
+          // settled view.
+          if (next is AsyncData<PlaylistDetail>) {
+            emitted.add(next.value.items.map((i) => i.id).toList());
+          }
+        },
+      );
+      addTearDown(detail.close);
       return c;
     }
 
@@ -114,18 +149,28 @@ void main() {
 
         // In flight: the snapshot shows the moved track first with renumbered
         // positions, exactly like web's optimistic `nextItems`.
-        final inFlight = container.read(playlistDetailOverrides)['pl-1'];
+        final inFlight = container
+            .read(playlistDetailOverrides)['pl-1']
+            ?.detail;
         expect(inFlight?.items.map((i) => i.id), ['i3', 'i1', 'i2']);
         expect(inFlight?.items.map((i) => i.position), [0, 1, 2]);
         expect(inFlight?.summary.trackCount, 3);
+        // Let the provider rebuild before the (instant) mocked server answers.
+        await Future<void>.delayed(Duration.zero);
 
         gate.complete();
         final updated = await future;
         // Server copy wins (server still reports i1 first); the override is
         // dropped once the stream has re-emitted.
-        await Future<void>.delayed(Duration.zero);
+        await _settle();
         expect(updated.items.first.id, 'i1');
         expect(container.read(playlistDetailOverrides), isEmpty);
+        // The screen saw the optimistic order, then the server copy from the
+        // cache — never a loading gap or a stale override.
+        expect(emitted, [
+          ['i3', 'i1', 'i2'],
+          ['i1', 'i2', 'i3'],
+        ]);
         expect(recorder.moves, [('pl-1', 'i3', 0)]);
       },
     );
@@ -144,7 +189,7 @@ void main() {
         container.listen(
           playlistDetailOverrides,
           (prev, next) =>
-              seen.add(next['pl-1']?.items.map((i) => i.id).toList()),
+              seen.add(next['pl-1']?.detail.items.map((i) => i.id).toList()),
           fireImmediately: true,
         );
 
@@ -154,15 +199,18 @@ void main() {
         expect(
           container
               .read(playlistDetailOverrides)['pl-1']
-              ?.items
+              ?.detail
+              .items
               .map((i) => i.id),
           ['i2', 'i3', 'i1'],
           reason: 'optimistic while in flight',
         );
+        // Let the provider rebuild before the (instant) mocked server answers.
+        await Future<void>.delayed(Duration.zero);
+        expect(emitted.last, ['i2', 'i3', 'i1']);
         gate.complete();
         await expectLater(future, throwsA(isA<TacetApiException>()));
-        await Future<void>.delayed(Duration.zero);
-
+        await _settle();
         // Optimistic order → previous order restored → cleared once settled.
         expect(seen, [
           null,
@@ -171,6 +219,11 @@ void main() {
           null,
         ]);
         expect(container.read(playlistDetailOverrides), isEmpty);
+        // The screen saw the optimistic order, then the previous (cached) one.
+        expect(emitted, [
+          ['i2', 'i3', 'i1'],
+          ['i1', 'i2', 'i3'],
+        ]);
       },
     );
 

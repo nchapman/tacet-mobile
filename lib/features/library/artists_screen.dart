@@ -13,9 +13,9 @@ import '../../core/theme/tacet_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/album_art.dart';
-import '../../shared/widgets/page_header.dart';
 import '../../shared/widgets/prefetch_intent_region.dart';
 import '../../shared/widgets/scroll_settle_listener.dart';
+import '../shell/shell_page_header.dart';
 
 const _kArtistsPageSize = 100;
 
@@ -170,7 +170,7 @@ class _ArtistsScreenState extends ConsumerState<ArtistsScreen> {
       bottom: false,
       child: Column(
         children: [
-          PageHeader(
+          ShellPageHeader(
             title: 'Artists',
             trailing: _total > 0
                 ? Text(
