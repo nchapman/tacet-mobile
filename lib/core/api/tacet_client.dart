@@ -267,15 +267,23 @@ class NotConnectedException implements Exception {
 class TacetClient {
   TacetClient({
     required String baseUrl,
+    String? primaryBaseUrl,
     http.Client? httpClient,
     this.defaultTimeout = const Duration(seconds: 15),
     SwrCache? cache,
   }) : baseUrl = baseUrl.replaceFirst(RegExp(r'/+$'), ''),
+       primaryBaseUrl = (primaryBaseUrl ?? baseUrl).replaceFirst(
+         RegExp(r'/+$'),
+         '',
+       ),
        _httpClient = httpClient ?? http.Client(),
        _ownsClient = httpClient == null,
        cache = cache ?? SwrCache();
 
   final String baseUrl;
+
+  /// Stable identity across a configured server's LAN and Tailscale routes.
+  final String primaryBaseUrl;
   final Duration defaultTimeout;
   final http.Client _httpClient;
   final bool _ownsClient;

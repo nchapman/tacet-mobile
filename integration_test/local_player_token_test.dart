@@ -11,7 +11,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tacet_mobile/core/api/tacet_client.dart';
 import 'package:tacet_mobile/core/player/local_player_controller.dart';
+import 'package:tacet_mobile/core/player/player_credentials.dart';
 import 'package:tacet_mobile/core/state/server_connection.dart';
 import 'package:tacet_mobile/core/state/tacet_session.dart';
 
@@ -47,10 +49,11 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final wasEnabled = prefs.getBool(kMobilePlayerEnabledPrefKey);
     const keychain = FlutterSecureStorage();
+    final tokenKey = playerTokenKey(normalizeServerUrl(_serverUrl));
     // Runs even when an expectation fails: a registered device left behind
     // would linger on the QA server as a phantom player.
     addTearDown(() async {
-      await keychain.delete(key: kMobilePlayerTokenKey);
+      await keychain.delete(key: tokenKey);
       if (wasEnabled == null) {
         await prefs.remove(kMobilePlayerEnabledPrefKey);
       } else {
@@ -61,7 +64,7 @@ void main() {
     await prefs.setString(kServerUrlPrefKey, _serverUrl);
     await prefs.remove(kMobilePlayerTokenPrefKey);
     await prefs.setBool(kMobilePlayerEnabledPrefKey, false);
-    await keychain.delete(key: kMobilePlayerTokenKey);
+    await keychain.delete(key: tokenKey);
 
     final containers = <ProviderContainer>[];
     addTearDown(() async {
@@ -92,7 +95,7 @@ void main() {
       LocalPlayerStatus.connected,
       reason: '${launched.error}',
     );
-    final stored = await keychain.read(key: kMobilePlayerTokenKey);
+    final stored = await keychain.read(key: tokenKey);
     expect(stored, isNotEmpty);
     expect(prefs.getString(kMobilePlayerTokenPrefKey), isNull);
 
@@ -114,6 +117,6 @@ void main() {
     expect(relaunched.zoneId, launched.zoneId);
 
     await second.read(localPlayerProvider.notifier).disable();
-    expect(await keychain.read(key: kMobilePlayerTokenKey), isNull);
+    expect(await keychain.read(key: tokenKey), isNull);
   });
 }

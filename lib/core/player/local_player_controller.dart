@@ -12,17 +12,10 @@ import '../api/sse_client.dart';
 import '../api/tacet_client.dart';
 import '../state/server_connection.dart';
 import '../state/tacet_session.dart';
-import '../storage/secure_store.dart';
 import 'local_audio_engine.dart';
+import 'player_credentials.dart';
 import 'tacet_audio_handler.dart';
 
-const kMobilePlayerIdPrefKey = 'tacet.mobilePlayerId';
-
-/// Legacy location of the player token (plain preferences); only read to migrate.
-const kMobilePlayerTokenPrefKey = 'tacet.mobilePlayerToken';
-
-/// Secure-storage key for the on-device player's bearer token.
-const kMobilePlayerTokenKey = 'tacet.mobilePlayerToken.secure';
 const kMobilePlayerEnabledPrefKey = 'tacet.mobilePlayerEnabled';
 const kMobilePlayerNamePrefKey = 'tacet.mobilePlayerName';
 
@@ -88,6 +81,8 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
   Timer? _reconnectTimer;
   String? _activeZoneId;
   String? _token;
+  String? _tokenScope;
+  TacetClient? _activeClient;
   int _generation = 0;
   int _reconnectAttempt = 0;
   bool _appHidden = false;
@@ -174,74 +169,29 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
     ];
   }
 
-  String _loadOrCreatePlayerId() {
-    final existing = _prefs.getString(kMobilePlayerIdPrefKey);
+  String _loadOrCreatePlayerId(String key) {
+    final existing = _prefs.getString(key);
     if (existing != null && existing.isNotEmpty) return existing;
+    return _newPlayerId(key);
+  }
+
+  String _newPlayerId(String key) {
     final generated = _uuid.v4().replaceAll('-', '').substring(0, 12);
-    unawaited(_prefs.setString(kMobilePlayerIdPrefKey, generated));
+    unawaited(_prefs.setString(key, generated));
     return generated;
-  }
-
-  String _rotatePlayerId() {
-    final generated = _uuid.v4().replaceAll('-', '').substring(0, 12);
-    unawaited(_prefs.setString(kMobilePlayerIdPrefKey, generated));
-    unawaited(_deleteToken());
-    _token = null;
-    return generated;
-  }
-
-  SecureStore get _secureStore => ref.read(secureStorageProvider);
-
-  /// The player token from secure storage, moving any token that predates it
-  /// out of plain preferences on first read. Storage is best-effort: a
-  /// Keychain/Keystore error (e.g. after a device restore) logs and registers
-  /// afresh rather than stranding the player — the plugin wipes a corrupt
-  /// entry on error, so the next launch succeeds.
-  Future<String?> _loadToken() async {
-    // Captured before the first await: the provider may be disposed while
-    // storage is in flight, and `ref` must not be touched after that.
-    final prefs = _prefs;
-    try {
-      final stored = await _secureStore.read(kMobilePlayerTokenKey);
-      if (stored != null && stored.isNotEmpty) return stored;
-      final legacy = prefs.getString(kMobilePlayerTokenPrefKey);
-      if (legacy == null || legacy.isEmpty) return null;
-      await _secureStore.write(kMobilePlayerTokenKey, legacy);
-      await prefs.remove(kMobilePlayerTokenPrefKey);
-      return legacy;
-    } catch (e) {
-      _warnStorage('reading the player token', e);
-      return prefs.getString(kMobilePlayerTokenPrefKey);
-    }
-  }
-
-  Future<void> _saveToken(String token) async {
-    try {
-      await _secureStore.write(kMobilePlayerTokenKey, token);
-    } catch (e) {
-      // The token still lives in memory for this session; the next launch
-      // simply registers again.
-      _warnStorage('saving the player token', e);
-    }
-  }
-
-  Future<void> _deleteToken() async {
-    try {
-      await _secureStore.delete(kMobilePlayerTokenKey);
-    } catch (e) {
-      _warnStorage('deleting the player token', e);
-    }
-    await _prefs.remove(kMobilePlayerTokenPrefKey);
-  }
-
-  void _warnStorage(String action, Object error) {
-    debugPrint('[player] secure storage failed while $action: $error');
   }
 
   @override
   LocalPlayerState build() {
     final client = ref.watch(tacetClientProvider);
+    _activeClient = client;
+    if (_tokenScope != client?.primaryBaseUrl) {
+      _tokenScope = client?.primaryBaseUrl;
+      _token = null;
+    }
     final prefs = ref.watch(sharedPreferencesProvider);
+    // Initialize upgrade cleanup even when automatic player registration is off.
+    ref.watch(playerCredentialsProvider);
     final enabled = prefs.getBool(kMobilePlayerEnabledPrefKey) ?? true;
     final savedName = prefs.getString(kMobilePlayerNamePrefKey);
     final name = (savedName != null && savedName.trim().isNotEmpty)
@@ -307,7 +257,9 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
     if (!state.enabled ||
         state.status == LocalPlayerStatus.disabled ||
         state.status == LocalPlayerStatus.error) {
-      unawaited(enable(selectAfter: true));
+      // The caller resolves the output after registration. Only an explicit
+      // picker action should force this phone over a newer user selection.
+      unawaited(enable());
     } else if (_commandSse == null &&
         state.status != LocalPlayerStatus.connecting) {
       unawaited(_connect(client));
@@ -369,37 +321,37 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
   }
 
   Future<void> disable() async {
-    await _prefs.setBool(kMobilePlayerEnabledPrefKey, false);
-    if (!ref.mounted) return;
-    final client = ref.read(tacetClientProvider);
-    final zoneId = state.zoneId;
+    final client = _activeClient;
+    final zoneId = _activeZoneId;
     final token = _token;
 
-    _generation++;
+    final gen = ++_generation;
     _pendingSelectAfterConnect = false;
-    await _stopConnectionAndAudio();
-
-    if (client != null && zoneId != null && token != null && token.isNotEmpty) {
-      try {
-        await client.unregisterPlayer(zoneId, token);
-      } catch (_) {}
-    }
-
-    await _deleteToken();
+    _reconnectPaused = false;
+    _resolveConnectWaiters(null);
+    _activeZoneId = null;
     _token = null;
-    if (!ref.mounted) return;
-
-    if (zoneId != null &&
-        ref.read(tacetSessionProvider).selectedZoneId == zoneId) {
-      unawaited(ref.read(tacetSessionProvider.notifier).clearSelectedZone());
-    }
-
     state = state.copyWith(
       enabled: false,
       status: LocalPlayerStatus.disabled,
       clearZoneId: true,
       clearError: true,
     );
+    await Future.wait([
+      _prefs.setBool(kMobilePlayerEnabledPrefKey, false),
+      if (client != null)
+        ref.read(playerCredentialsProvider).delete(client.primaryBaseUrl),
+      _stopConnectionAndAudio(),
+      if (client != null && zoneId != null && token != null && token.isNotEmpty)
+        client.unregisterPlayer(zoneId, token).catchError((Object _) {}),
+    ]);
+
+    if (!ref.mounted || gen != _generation) return;
+
+    if (zoneId != null &&
+        ref.read(tacetSessionProvider).selectedZoneId == zoneId) {
+      unawaited(ref.read(tacetSessionProvider.notifier).clearSelectedZone());
+    }
   }
 
   Future<void> rename(String newName) async {
@@ -420,15 +372,21 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
   }
 
   Future<void> _connect(TacetClient client) async {
-    if (!ref.mounted) return;
+    if (!ref.mounted || client != _activeClient || !state.enabled) return;
     final gen = ++_generation;
+    state = state.copyWith(status: LocalPlayerStatus.connecting);
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
-    await _commandSse?.close();
+    final oldStream = _commandSse;
     _commandSse = null;
+    await oldStream?.close();
+    if (!ref.mounted || gen != _generation) return;
 
-    var playerId = _loadOrCreatePlayerId();
-    final existingToken = _token ?? await _loadToken();
+    final scope = client.primaryBaseUrl;
+    final credentials = ref.read(playerCredentialsProvider);
+    final idKey = '$kMobilePlayerIdPrefKey.${Uri.encodeComponent(scope)}';
+    var playerId = _loadOrCreatePlayerId(idKey);
+    final existingToken = _token ?? await credentials.load(scope);
     if (!ref.mounted || gen != _generation) return;
 
     PlayerRegistration registration;
@@ -445,7 +403,10 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
       if (gen != _generation) return;
       if (e.status == 401) {
         // Server holds this playerId with a different token — rotate and retry.
-        playerId = _rotatePlayerId();
+        playerId = _newPlayerId(idKey);
+        _token = null;
+        await credentials.delete(scope);
+        if (!ref.mounted || gen != _generation) return;
         try {
           registration = await client.registerPlayer(
             playerId: playerId,
@@ -473,7 +434,8 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
 
     _activeZoneId = registration.zoneId;
     _token = registration.token;
-    await _saveToken(registration.token);
+    await credentials.save(scope, registration.token);
+    if (!ref.mounted || gen != _generation) return;
 
     final zoneId = registration.zoneId;
     final token = registration.token;
@@ -486,7 +448,10 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
       onReportState: (report) {
         final zid = _activeZoneId;
         final tok = _token;
-        if (zid == null || tok == null || tok.isEmpty) {
+        if (client != _activeClient ||
+            zid == null ||
+            tok == null ||
+            tok.isEmpty) {
           return Future<void>.value();
         }
         return client.reportPlayerState(zid, tok, report);
@@ -602,6 +567,10 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
       },
       onDone: () {
         if (!ref.mounted || gen != _generation) return;
+        // A completed stream isn't a live connection. Resume may be the only
+        // opportunity to replace it if the idle retry was paused in background.
+        unawaited(_commandSse?.close());
+        _commandSse = null;
         _resolveConnectWaiters(null);
         _scheduleReconnect(client, state.error);
       },
@@ -665,14 +634,20 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
   Future<void> _stopConnectionAndAudio() async {
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
-    await _commandSse?.close();
+    final stream = _commandSse;
     _commandSse = null;
     _audioHandler?.unbindTransport();
-    await _engine?.stopAndReset();
+    await Future.wait<void>([
+      if (stream != null) stream.close(),
+      if (_engine case final engine?) engine.stopAndReset(),
+    ]);
   }
 
   void _teardown() {
     _generation++;
+    _activeClient = null;
+    _activeZoneId = null;
+    _reconnectPaused = false;
     _resolveConnectWaiters(null);
     _reconnectTimer?.cancel();
     _reconnectTimer = null;

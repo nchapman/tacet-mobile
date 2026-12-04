@@ -468,6 +468,7 @@ final tacetClientProvider = Provider<TacetClient?>((ref) {
   if (activeUrl == null || activeUrl.isEmpty) return null;
   final client = TacetClient(
     baseUrl: activeUrl,
+    primaryBaseUrl: canonicalUrl,
     cache: SwrCache(diskStore: FileSwrDiskStore.forServer(canonicalUrl!)),
   );
   ref.onDispose(client.close);
