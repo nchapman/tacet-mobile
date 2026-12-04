@@ -1,10 +1,8 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/models.dart';
 import '../../core/state/tacet_session.dart';
-import '../../core/theme/tacet_theme.dart';
 import '../ui/ui.dart';
 import 'add_to_playlist_dialog.dart';
 
@@ -32,15 +30,8 @@ class TrackOverflowMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final notifier = ref.read(tacetSessionProvider.notifier);
 
-    return PopupMenuButton<String>(
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
-      icon: const Icon(
-        LucideIcons.ellipsisVertical,
-        size: 16,
-        color: TacetColors.mutedForeground,
-      ),
-      color: TacetColors.popover,
+    return TacetMenu<String>(
+      semanticLabel: 'More actions for ${track.title}',
       onSelected: (action) {
         switch (action) {
           case 'play':
@@ -70,21 +61,18 @@ class TrackOverflowMenu extends ConsumerWidget {
             onOpenArtist?.call();
         }
       },
-      itemBuilder: (_) => [
-        PopupMenuItem(value: 'play', child: Text(playLabel)),
-        const PopupMenuItem(value: 'radio', child: Text('Start Song Radio')),
-        const PopupMenuItem(value: 'next', child: Text('Play Next')),
-        const PopupMenuItem(value: 'end', child: Text('Append to Queue')),
-        const PopupMenuItem(value: 'playlist', child: Text('Add to Playlist')),
+      items: [
+        RemixMenuItem(value: 'play', label: playLabel),
+        const RemixMenuItem(value: 'radio', label: 'Start Song Radio'),
+        const RemixMenuItem(value: 'next', label: 'Play Next'),
+        const RemixMenuItem(value: 'end', label: 'Append to Queue'),
+        const RemixMenuItem(value: 'playlist', label: 'Add to Playlist'),
         if (onAddToLibrary != null)
-          const PopupMenuItem(
-            value: 'add',
-            child: Text('Add Track to Library'),
-          ),
+          const RemixMenuItem(value: 'add', label: 'Add Track to Library'),
         if (onOpenAlbum != null)
-          const PopupMenuItem(value: 'album', child: Text('Go to Album')),
+          const RemixMenuItem(value: 'album', label: 'Go to Album'),
         if (onOpenArtist != null)
-          const PopupMenuItem(value: 'artist', child: Text('Go to Artist')),
+          const RemixMenuItem(value: 'artist', label: 'Go to Artist'),
       ],
     );
   }

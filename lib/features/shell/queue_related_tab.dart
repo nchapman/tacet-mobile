@@ -311,13 +311,8 @@ class _QueueRelatedTabState extends ConsumerState<QueueRelatedTab> {
                           : TacetColors.mutedForeground,
                       onPressed: () => _queueTrack(item),
                     ),
-                    PopupMenuButton<String>(
-                      icon: const Icon(
-                        LucideIcons.ellipsisVertical,
-                        size: 15,
-                        color: TacetColors.mutedForeground,
-                      ),
-                      color: TacetColors.popover,
+                    TacetMenu<String>(
+                      semanticLabel: 'More actions for ${item.title}',
                       onSelected: (action) {
                         if (action == 'next') {
                           _queueTrack(item, position: QueuePosition.next);
@@ -325,9 +320,9 @@ class _QueueRelatedTabState extends ConsumerState<QueueRelatedTab> {
                           _playTrack(item);
                         }
                       },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'play', child: Text('Play Now')),
-                        PopupMenuItem(value: 'next', child: Text('Play Next')),
+                      items: const [
+                        RemixMenuItem(value: 'play', label: 'Play Now'),
+                        RemixMenuItem(value: 'next', label: 'Play Next'),
                       ],
                     ),
                   ],

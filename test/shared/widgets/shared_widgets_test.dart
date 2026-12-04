@@ -24,6 +24,19 @@ class _RecordingSessionNotifier extends TacetSessionNotifier {
   }
 }
 
+const _track = Track(
+  id: 't-1',
+  source: 'qobuz',
+  title: 'Blue in Green',
+  artist: 'Miles Davis',
+  album: 'Kind of Blue',
+  albumId: 'a-1',
+  mime: 'audio/flac',
+  ext: 'flac',
+  durationSec: 327,
+  provider: 'qobuz',
+);
+
 void main() {
   testWidgets('SourceSegmentedPill switches selected option', (tester) async {
     String selected = 'all';
@@ -87,19 +100,6 @@ void main() {
     var openedArtist = false;
     var addedToLib = false;
 
-    const track = Track(
-      id: 't-1',
-      source: 'qobuz',
-      title: 'Blue in Green',
-      artist: 'Miles Davis',
-      album: 'Kind of Blue',
-      albumId: 'a-1',
-      mime: 'audio/flac',
-      ext: 'flac',
-      durationSec: 327,
-      provider: 'qobuz',
-    );
-
     await tester.pumpWidget(
       ProviderScope(
         overrides: [tacetSessionProvider.overrideWith(() => notifier)],
@@ -107,7 +107,7 @@ void main() {
           child: MaterialApp(
             home: Scaffold(
               body: TrackOverflowMenu(
-                track: track,
+                track: _track,
                 onPlay: () => played = true,
                 onAddToLibrary: () => addedToLib = true,
                 onOpenAlbum: () => openedAlbum = true,
@@ -119,46 +119,80 @@ void main() {
       ),
     );
 
-    // Play now
-    await tester.tap(find.byType(PopupMenuButton<String>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Play now'));
-    await tester.pumpAndSettle();
-    expect(played, isTrue);
+    final trigger = find.bySemanticsLabel('More actions for Blue in Green');
 
-    // Play Next
-    await tester.tap(find.byType(PopupMenuButton<String>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Play Next'));
-    await tester.pumpAndSettle();
+    Future<void> choose(String action) async {
+      await tester.tap(trigger);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('Play now');
+    expect(played, isTrue);
+    await choose('Play Next');
     expect(notifier.added.length, 1);
     expect(notifier.added.last.$2, QueuePosition.next);
-
-    // Append to Queue
-    await tester.tap(find.byType(PopupMenuButton<String>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Append to Queue'));
-    await tester.pumpAndSettle();
+    await choose('Append to Queue');
     expect(notifier.added.length, 2);
     expect(notifier.added.last.$2, QueuePosition.end);
-
-    // Go to Album, Go to Artist, Add to Library
-    await tester.tap(find.byType(PopupMenuButton<String>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Go to Album'));
-    await tester.pumpAndSettle();
+    await choose('Go to Album');
     expect(openedAlbum, isTrue);
-
-    await tester.tap(find.byType(PopupMenuButton<String>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Go to Artist'));
-    await tester.pumpAndSettle();
+    await choose('Go to Artist');
     expect(openedArtist, isTrue);
-
-    await tester.tap(find.byType(PopupMenuButton<String>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Add Track to Library'));
-    await tester.pumpAndSettle();
+    await choose('Add Track to Library');
     expect(addedToLib, isTrue);
+  });
+
+  testWidgets('track actions fade in at full size and dismiss without acting', (
+    tester,
+  ) async {
+    final notifier = _RecordingSessionNotifier();
+    var plays = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [tacetSessionProvider.overrideWith(() => notifier)],
+        child: TacetMixScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: TrackOverflowMenu(track: _track, onPlay: () => plays++),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final trigger = find.bySemanticsLabel('More actions for Blue in Green');
+    expect(
+      tester.getSemantics(trigger),
+      isSemantics(isButton: true, hasTapAction: true),
+    );
+    await tester.tap(trigger);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+
+    final first = find.text('Play now');
+    final last = find.text('Add to Playlist');
+    final fades = tester.widgetList<FadeTransition>(
+      find.ancestor(of: last, matching: find.byType(FadeTransition)),
+    );
+    expect(
+      fades.map((fade) => fade.opacity.value),
+      contains(allOf(greaterThan(0), lessThan(1))),
+    );
+    // The bottom action is already inside the panel, not gradually revealed.
+    expect(last.hitTestable(), findsOneWidget);
+    final openingBounds = (tester.getRect(first), tester.getRect(last));
+    await tester.pumpAndSettle();
+    expect((tester.getRect(first), tester.getRect(last)), openingBounds);
+    expect(find.text('Go to Album'), findsNothing);
+
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(first, findsNothing);
+    expect(plays, 0);
+    expect(notifier.added, isEmpty);
+    expect(trigger, findsOneWidget);
   });
 }

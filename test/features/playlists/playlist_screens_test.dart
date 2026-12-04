@@ -405,7 +405,12 @@ void main() {
       // actions (Play Next / Add to Queue / Song Radio) on editable rows too.
       expect(find.text('Playlist'), findsOneWidget);
       expect(find.text('All'), findsNothing);
-      expect(find.byType(PopupMenuButton<String>), findsNWidgets(3));
+      for (final title in ['T-a', 'T-b', 'T-c']) {
+        expect(
+          find.bySemanticsLabel('More actions for $title'),
+          findsOneWidget,
+        );
+      }
       expect(tester.takeException(), isNull);
     });
 
@@ -463,7 +468,8 @@ void main() {
 
       expect(find.text('Unavailable'), findsOneWidget);
       // Only the available row gets a TrackOverflowMenu.
-      expect(find.byType(PopupMenuButton<String>), findsOneWidget);
+      expect(find.bySemanticsLabel('More actions for T-a'), findsOneWidget);
+      expect(find.bySemanticsLabel('More actions for T-b'), findsNothing);
       // Tapping the unavailable row does not start playback.
       await tester.tap(find.text('T-b'));
       await tester.pumpAndSettle();

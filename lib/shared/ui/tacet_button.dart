@@ -266,6 +266,7 @@ enum _TacetIconButtonVariant { ghost, subtle, primary }
 class TacetIconButton extends StatelessWidget {
   const TacetIconButton.ghost({
     super.key,
+    this.focusNode,
     required this.icon,
     required this.semanticLabel,
     required this.onPressed,
@@ -279,6 +280,7 @@ class TacetIconButton extends StatelessWidget {
 
   const TacetIconButton.subtle({
     super.key,
+    this.focusNode,
     required this.icon,
     required this.semanticLabel,
     required this.onPressed,
@@ -292,6 +294,7 @@ class TacetIconButton extends StatelessWidget {
 
   const TacetIconButton.primary({
     super.key,
+    this.focusNode,
     required this.icon,
     required this.semanticLabel,
     required this.onPressed,
@@ -304,6 +307,7 @@ class TacetIconButton extends StatelessWidget {
   }) : _variant = _TacetIconButtonVariant.primary;
 
   final IconData icon;
+  final FocusNode? focusNode;
   final String semanticLabel;
   final VoidCallback? onPressed;
   final double size;
@@ -365,6 +369,7 @@ class TacetIconButton extends StatelessWidget {
 
     final isEnabled = enabled && onPressed != null;
     final button = RemixIconButton(
+      focusNode: focusNode,
       icon: icon,
       semanticLabel: semanticLabel,
       enabled: isEnabled,

@@ -16,6 +16,25 @@ import 'package:tacet_mobile/features/shell/queue_related_tab.dart';
 
 /// Model not loaded → web's default similar mode is "smart".
 class _ModelOffSession extends TacetSessionNotifier {
+  final played = <String>[];
+  final queued = <(String, QueuePosition)>[];
+
+  @override
+  Future<bool> playSource(QueueSource source, {int startIndex = 0}) async {
+    played.add((source as TracksQueueSource).trackIds.single);
+    return true;
+  }
+
+  @override
+  Future<bool> addSource(
+    QueueSource source, {
+    QueuePosition position = QueuePosition.end,
+    bool autoplay = true,
+  }) async {
+    queued.add(((source as TracksQueueSource).trackIds.single, position));
+    return true;
+  }
+
   @override
   TacetSessionState build() => const TacetSessionState(
     connected: true,
@@ -52,6 +71,7 @@ Map<String, dynamic> _track(String id, String title) => {
 /// whose Radio preview returns two tracks plus the seed.
 class _Harness {
   final requests = <String>[];
+  final session = _ModelOffSession();
 
   late final client = TacetClient(
     baseUrl: 'http://127.0.0.1:4320',
@@ -100,7 +120,7 @@ class _Harness {
       ProviderScope(
         overrides: [
           tacetClientProvider.overrideWithValue(client),
-          tacetSessionProvider.overrideWith(_ModelOffSession.new),
+          tacetSessionProvider.overrideWith(() => session),
           debugModeProvider.overrideWith(_DebugOn.new),
         ],
         child: TacetMixScope(
@@ -152,6 +172,30 @@ void main() {
       expect(find.text('Personalized'), findsNothing);
     },
   );
+
+  testWidgets('suggested row menu plays or queues only the selected track', (
+    tester,
+  ) async {
+    final h = _Harness();
+    addTearDown(h.client.close);
+    await h.pump(tester);
+
+    await tester.tap(find.bySemanticsLabel('More actions for Radio Two'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Play Next'));
+    await tester.pumpAndSettle();
+    expect(h.session.queued, [('r2', QueuePosition.next)]);
+    expect(h.session.played, isEmpty);
+    expect(find.bySemanticsLabel('Added to queue'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('More actions for Radio One'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Play Now'));
+    await tester.pumpAndSettle();
+    expect(h.session.played, ['r1']);
+    expect(h.session.queued, hasLength(1));
+    expect(find.text('Play Now'), findsNothing);
+  });
 
   testWidgets('Qobuz mode never falls back to Radio and uses the web copy', (
     tester,
