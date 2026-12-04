@@ -2,10 +2,24 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 
 import '../api/models.dart';
 import 'tacet_audio_handler.dart';
+
+/// Text sent with a failed command ack. The server relays it verbatim as a
+/// `zone.error` toast on every client, so report the exception's message rather
+/// than Dart's verbose `toString()` (web's browser player reports `err.message`).
+@visibleForTesting
+String describeCommandError(Object err) {
+  if (err is TimeoutException) return err.message ?? 'Timed out';
+  if (err is http.ClientException) return err.message;
+  if (err is PlatformException) return err.message ?? err.code;
+  return err.toString().replaceFirst(RegExp(r'^[A-Za-z]*Exception:\s*'), '');
+}
 
 /// Minimal audio player backend interface so [LocalAudioEngine] can be tested
 /// deterministically without native platform channels.
@@ -404,7 +418,7 @@ class LocalAudioEngine {
           cmdId: cmd.id,
           ok: false,
           errorCode: 'PLAYER_ERROR',
-          errorMessage: err.toString(),
+          errorMessage: describeCommandError(err),
           state: 'STOPPED',
           volume: _volume,
           muted: _muted,

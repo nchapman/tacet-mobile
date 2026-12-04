@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/player/local_audio_engine.dart';
 
@@ -317,4 +319,40 @@ void main() {
       await engine.dispose();
     },
   );
+  group('describeCommandError', () {
+    test('reports the message of a timeout, not its Dart toString', () {
+      final err = TimeoutException(
+        'SSE stream inactive',
+        const Duration(seconds: 75),
+      );
+      expect(describeCommandError(err), 'SSE stream inactive');
+      expect(
+        describeCommandError(
+          TimeoutException('no response', const Duration(seconds: 4)),
+        ),
+        'no response',
+      );
+    });
+
+    test('strips exception type prefixes and unwraps platform errors', () {
+      expect(describeCommandError(Exception('boom')), 'boom');
+      expect(
+        describeCommandError(
+          http.ClientException('Connection closed', Uri.parse('http://x/')),
+        ),
+        'Connection closed',
+      );
+      expect(
+        describeCommandError(
+          PlatformException(code: 'E_LOAD', message: 'bad source'),
+        ),
+        'bad source',
+      );
+      expect(describeCommandError(PlatformException(code: 'E_LOAD')), 'E_LOAD');
+      expect(
+        describeCommandError(StateError('bad state')),
+        'Bad state: bad state',
+      );
+    });
+  });
 }
