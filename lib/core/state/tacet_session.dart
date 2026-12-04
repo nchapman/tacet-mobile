@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' show ClientException;
 
 import '../api/models.dart';
 import '../api/sse_client.dart';
@@ -340,6 +341,19 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     state = state.copyWith(zones: next);
   }
 
+  /// Runs a zone command and merges the server's zone back into state.
+  /// Button callbacks fire these without awaiting, so a failure must not
+  /// escape as an unhandled error: it becomes [TacetSessionState.lastError]
+  /// for the shell's toast instead.
+  Future<void> _command(Future<ZoneSnapshot> Function() run) async {
+    try {
+      _replaceZone(await run());
+    } catch (e) {
+      if (!ref.mounted) return;
+      state = state.copyWith(lastError: describeSessionError(e));
+    }
+  }
+
   Future<void> selectZone(String zoneId) async {
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.setString(kSelectedZonePrefKey, zoneId);
@@ -382,10 +396,9 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
       );
       return;
     }
-    final updated = await client
-        .zone(zoneId)
-        .play(source, startIndex: startIndex);
-    _replaceZone(updated);
+    await _command(
+      () => client.zone(zoneId).play(source, startIndex: startIndex),
+    );
   }
 
   Future<void> addSource(
@@ -403,65 +416,59 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
       );
       return;
     }
-    final updated = await client
-        .zone(zoneId)
-        .addItems(source, position: position, autoplay: autoplay);
-    _replaceZone(updated);
+    await _command(
+      () => client
+          .zone(zoneId)
+          .addItems(source, position: position, autoplay: autoplay),
+    );
   }
 
   Future<void> transport(TransportAction action) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
     if (client == null || zone == null) return;
-    final updated = await client.zone(zone.zoneId).transport(action);
-    _replaceZone(updated);
+    await _command(() => client.zone(zone.zoneId).transport(action));
   }
 
   Future<void> seek(double positionSec) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
     if (client == null || zone == null) return;
-    final updated = await client.zone(zone.zoneId).seek(positionSec);
-    _replaceZone(updated);
+    await _command(() => client.zone(zone.zoneId).seek(positionSec));
   }
 
   Future<void> setVolume(int volume) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
     if (client == null || zone == null) return;
-    final updated = await client.zone(zone.zoneId).setVolume(volume);
-    _replaceZone(updated);
+    await _command(() => client.zone(zone.zoneId).setVolume(volume));
   }
 
   Future<void> setMute(bool muted) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
     if (client == null || zone == null) return;
-    final updated = await client.zone(zone.zoneId).setMute(muted);
-    _replaceZone(updated);
+    await _command(() => client.zone(zone.zoneId).setMute(muted));
   }
 
   Future<void> setShuffle(bool enabled) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
     if (client == null || zone == null) return;
-    final updated = await client.zone(zone.zoneId).setShuffle(enabled);
-    _replaceZone(updated);
+    await _command(() => client.zone(zone.zoneId).setShuffle(enabled));
   }
 
   Future<void> setRepeat(PlaybackRepeatMode mode) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
     if (client == null || zone == null) return;
-    final updated = await client.zone(zone.zoneId).setRepeat(mode);
-    _replaceZone(updated);
+    await _command(() => client.zone(zone.zoneId).setRepeat(mode));
   }
 
   Future<void> setZoneQuality(String zoneId, String quality) async {
     final client = ref.read(tacetClientProvider);
     if (client == null) return;
-    final updated = await client.zone(zoneId).setQuality(quality);
-    _replaceZone(updated);
+    await _command(() => client.zone(zoneId).setQuality(quality));
   }
 
   Future<void> removeZone(String zoneId) async {
@@ -503,8 +510,6 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     if (client == null) return null;
     final zoneId = await _resolvePlayableZoneId();
     if (!ref.mounted || zoneId == null) return null;
-    // The suffix lets a shelf-scoped station (e.g. Album Radio from Suggested
-    // Albums) spin independently of the plain Album Radio button.
     // The suffix lets a shelf-scoped station (e.g. Album Radio from Suggested
     // Albums) spin independently of the plain Album Radio button.
     final seedKey = radioSeedKey(kind, id, keySuffix: keySuffix);
@@ -558,32 +563,28 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
     if (client == null || zone == null) return;
-    final updated = await client.zone(zone.zoneId).jump(itemId);
-    _replaceZone(updated);
+    await _command(() => client.zone(zone.zoneId).jump(itemId));
   }
 
   Future<void> removeItem(String itemId) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
     if (client == null || zone == null) return;
-    final updated = await client.zone(zone.zoneId).removeItem(itemId);
-    _replaceZone(updated);
+    await _command(() => client.zone(zone.zoneId).removeItem(itemId));
   }
 
   Future<void> moveItem(String itemId, int toIndex) async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
     if (client == null || zone == null) return;
-    final updated = await client.zone(zone.zoneId).moveItem(itemId, toIndex);
-    _replaceZone(updated);
+    await _command(() => client.zone(zone.zoneId).moveItem(itemId, toIndex));
   }
 
   Future<void> clearQueue() async {
     final client = ref.read(tacetClientProvider);
     final zone = state.activeZone;
     if (client == null || zone == null) return;
-    final updated = await client.zone(zone.zoneId).clearQueue();
-    _replaceZone(updated);
+    await _command(() => client.zone(zone.zoneId).clearQueue());
   }
 
   Future<void> discoverZones() async {
@@ -719,3 +720,23 @@ final tacetSessionProvider =
     NotifierProvider<TacetSessionNotifier, TacetSessionState>(
       TacetSessionNotifier.new,
     );
+
+/// A one-line, user-facing description of a failed session command.
+String describeSessionError(Object error) {
+  switch (error) {
+    case TacetApiException():
+      return error.message;
+    case NotConnectedException():
+      return error.message;
+    case TimeoutException():
+      return error.message ?? 'Timed out';
+    case ClientException():
+      return error.message;
+    case StateError():
+      return error.message;
+  }
+  return error.toString().replaceFirst(
+    RegExp(r'^[A-Za-z]*(Exception|Error):\s*'),
+    '',
+  );
+}
