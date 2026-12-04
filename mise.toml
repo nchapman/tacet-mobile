@@ -11,7 +11,7 @@ run = "dart format ."
 
 [tasks.format-check]
 description = "Check Dart formatting"
-run = "dart format --output=none --set-exit-if-changed lib test"
+run = "dart format --output=none --set-exit-if-changed lib test integration_test test_driver"
 
 [tasks.analyze]
 description = "Run Flutter static analysis"
@@ -24,3 +24,15 @@ run = "flutter test"
 [tasks.check]
 description = "Run formatting check, static analysis, and tests"
 depends = ["format-check", "analyze", "test"]
+
+[tasks.coverage]
+description = "Run tests with a coverage report (coverage/lcov.info)"
+run = "flutter test --coverage"
+
+[tasks.outdated]
+description = "List dependencies with newer versions"
+run = "flutter pub outdated"
+
+[tasks.release]
+description = "Build the obfuscated release APK (Android arm64); symbols land in build/debug-info for crash de-obfuscation"
+run = "flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/debug-info"
