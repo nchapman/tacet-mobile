@@ -265,6 +265,10 @@ class LocalAudioEngine {
 
   final String Function(String url) resolveUrl;
   final Future<void> Function(PlayerStateReport report) onReportState;
+
+  /// Whether audio is currently playing; background playback keeps the
+  /// player's command stream alive.
+  bool get playing => _backend.playing;
   final LocalAudioBackend _backend;
   final TacetAudioHandler? audioHandler;
 

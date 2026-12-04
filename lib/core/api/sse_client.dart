@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -11,6 +12,19 @@ class SseFrame {
   final String event;
   final String data;
   final String? id;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SseFrame &&
+      other.event == event &&
+      other.data == data &&
+      other.id == id;
+
+  @override
+  int get hashCode => Object.hash(event, data, id);
+
+  @override
+  String toString() => 'SseFrame($event${id == null ? '' : ' id=$id'}: $data)';
 }
 
 /// Pure SSE line parser that converts a stream of lines into [SseFrame]s.
@@ -93,6 +107,32 @@ Stream<SseFrame> parseSseLines(Stream<String> lines) {
   return controller.stream;
 }
 
+/// Thrown when the SSE endpoint answers with a non-2xx status. Callers match
+/// on the status (e.g. 401/404 → re-register the player) instead of parsing
+/// the message text.
+class SseHttpException implements Exception {
+  const SseHttpException(this.statusCode, this.uri);
+  final int statusCode;
+  final Uri uri;
+
+  @override
+  String toString() =>
+      'SseHttpException: SSE connection failed with HTTP $statusCode ($uri)';
+}
+
+/// Exponential backoff with a 30 s ceiling and ±20% jitter, so a down server
+/// is not hammered by every client in lockstep after a restart.
+Duration backoffDelay(int attempt, {Random? random}) {
+  final baseSec = (1 << attempt.clamp(0, 5)).clamp(1, 30);
+  final jitterRange = (baseSec * 0.2).round();
+  final jitter = jitterRange == 0
+      ? 0
+      : (random ?? _backoffJitter).nextInt(2 * jitterRange + 1) - jitterRange;
+  return Duration(seconds: baseSec + jitter);
+}
+
+final _backoffJitter = Random();
+
 /// Manages a resilient SSE HTTP connection with exponential backoff reconnection.
 class SseConnection {
   SseConnection({
@@ -104,6 +144,7 @@ class SseConnection {
     this.onDone,
     this.autoReconnect = true,
     this.inactivityTimeout = const Duration(seconds: 75),
+    this.connectTimeout = const Duration(seconds: 15),
     http.Client? httpClient,
   }) : _httpClient = httpClient ?? http.Client(),
        _ownsClient = httpClient == null;
@@ -117,6 +158,10 @@ class SseConnection {
   final bool autoReconnect;
   final Duration? inactivityTimeout;
 
+  /// Caps the wait for response headers; the inactivity timer only starts once
+  /// they arrive, so a black-holed connect (network switch, half-open socket)
+  /// would otherwise park the stream for the OS's TCP timeouts.
+  final Duration connectTimeout;
   final http.Client _httpClient;
   final bool _ownsClient;
 
@@ -205,7 +250,15 @@ class SseConnection {
       });
 
       debugLog?.call('$generation send ${uri.path} attempt=$attempt');
-      final response = await _httpClient.send(request);
+      final pending = _httpClient.send(request);
+      final http.StreamedResponse response;
+      try {
+        response = await pending.timeout(connectTimeout);
+      } on TimeoutException {
+        // Release the socket if the headers do show up later.
+        unawaited(pending.then(_drain, onError: (Object _) {}));
+        rethrow;
+      }
       debugLog?.call(
         '$generation response ${response.statusCode} stale=${_closed || generation != _generation}',
       );
@@ -215,10 +268,7 @@ class SseConnection {
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         _drain(response);
-        throw http.ClientException(
-          'SSE connection failed with HTTP ${response.statusCode}',
-          uri,
-        );
+        throw SseHttpException(response.statusCode, uri);
       }
 
       onOpen?.call();
@@ -322,9 +372,8 @@ class SseConnection {
 
   void _scheduleReconnect({required int attempt, required int generation}) {
     if (_closed || generation != _generation) return;
-    final delaySec = (1 << attempt.clamp(0, 4)).clamp(1, 15);
     _retryTimer?.cancel();
-    _retryTimer = Timer(Duration(seconds: delaySec), () {
+    _retryTimer = Timer(backoffDelay(attempt), () {
       if (!_closed && generation == _generation) {
         _connecting = _connect(attempt: attempt, generation: generation);
       }

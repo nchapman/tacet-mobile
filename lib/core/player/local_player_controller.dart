@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -60,8 +61,19 @@ final localPlayerProvider =
       LocalPlayerNotifier.new,
     );
 
+/// [baseMs] with ±20% jitter, so clients that lost the server together do
+/// not retry in lockstep.
+int jitteredBackoff(int baseMs, {Random? random}) {
+  final range = (baseMs * 0.2).round();
+  if (range == 0) return baseMs;
+  return baseMs + (random ?? Random()).nextInt(2 * range + 1) - range;
+}
+
 class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
-  static const _backoffMs = <int>[500, 1000, 2000, 4000];
+  /// Re-registration backoff: quick retries ride out a server restart, the
+  /// 30 s ceiling keeps a hidden, idle app from hammering a down server.
+  static const _backoffMs = <int>[500, 1000, 2000, 4000, 8000, 16000, 30000];
+  static final _jitter = Random();
   static const _uuid = Uuid();
 
   SseConnection? _commandSse;
@@ -72,6 +84,11 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
   String? _token;
   int _generation = 0;
   int _reconnectAttempt = 0;
+  bool _appHidden = false;
+
+  /// Set while a reconnect was due but deferred because the app is hidden and
+  /// nothing is playing; showing the app again reconnects immediately.
+  bool _reconnectPaused = false;
   bool _pendingSelectAfterConnect = false;
   final List<Completer<String?>> _connectWaiters = [];
 
@@ -517,10 +534,10 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
           status: LocalPlayerStatus.reconnecting,
           error: msg,
         );
-        // If the server restarted and forgot this player registration
-        // (SseClient reports 'SSE connection failed with HTTP 401/404'),
+        // If the server restarted and forgot this player registration,
         // close the dead command stream and re-register via _connect().
-        if (RegExp(r'\bHTTP (401|404)\b').hasMatch(msg)) {
+        if (err is SseHttpException &&
+            (err.statusCode == 401 || err.statusCode == 404)) {
           unawaited(_commandSse?.close());
           _commandSse = null;
           _scheduleReconnect(client, msg);
@@ -536,6 +553,29 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
     );
   }
 
+  /// Pauses re-registration retries while the app is hidden, unless the
+  /// on-device player is playing (background playback needs its command
+  /// stream). Mirrors the failover probe's visibility gate in the shell.
+  void setAppHidden(bool hidden) {
+    if (!ref.mounted || _appHidden == hidden) return;
+    _appHidden = hidden;
+    if (hidden) {
+      if (_engine?.playing ?? false) return;
+      if (_reconnectTimer != null) {
+        _reconnectTimer?.cancel();
+        _reconnectTimer = null;
+        _reconnectPaused = true;
+      }
+      return;
+    }
+    if (!_reconnectPaused) return;
+    _reconnectPaused = false;
+    final client = ref.read(tacetClientProvider);
+    if (client != null && state.enabled && _commandSse == null) {
+      unawaited(_connect(client));
+    }
+  }
+
   void _scheduleReconnect(TacetClient client, String? error) {
     if (!ref.mounted || !state.enabled) {
       _resolveConnectWaiters(null);
@@ -545,13 +585,19 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
       _resolveConnectWaiters(null);
     }
     final idx = _reconnectAttempt.clamp(0, _backoffMs.length - 1);
-    final delayMs = _backoffMs[idx];
+    final delayMs = jitteredBackoff(_backoffMs[idx], random: _jitter);
     _reconnectAttempt++;
     state = state.copyWith(
       status: LocalPlayerStatus.reconnecting,
       error: error,
     );
     _reconnectTimer?.cancel();
+    if (_appHidden && !(_engine?.playing ?? false)) {
+      // Background playback still needs the command stream; an idle, hidden
+      // app can wait for the foreground instead of retrying on a timer.
+      _reconnectPaused = true;
+      return;
+    }
     _reconnectTimer = Timer(Duration(milliseconds: delayMs), () {
       if (ref.mounted &&
           state.enabled &&

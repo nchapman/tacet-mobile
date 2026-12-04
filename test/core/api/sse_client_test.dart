@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:tacet_mobile/core/api/sse_client.dart';
 
 class _ControlledSseHttpClient extends http.BaseClient {
@@ -150,4 +152,130 @@ void main() {
     expect(frames.first.event, 'ping');
     expect(frames.first.data, '{"ok":true}');
   });
+
+  test(
+    'parseSseLines: multi-line data, comments, CRLF and id fields',
+    () async {
+      final frames = <SseFrame>[];
+      parseSseLines(
+        Stream<String>.fromIterable([
+          ': keepalive\r',
+          '\r',
+          'id: 42\r',
+          'event: zone.playback\r',
+          'data: {"state":\r',
+          'data: "playing"}\r',
+          '\r',
+          'id: 43\r',
+          '\r', // id without data is not dispatched and does not stick.
+          'data: plain',
+          '',
+          'data',
+          '',
+          'event',
+          'data: default-name',
+          '',
+        ]),
+      ).listen(frames.add);
+      await Future<void>.delayed(Duration.zero);
+      expect(frames, [
+        const SseFrame(
+          event: 'zone.playback',
+          data: '{"state":\n"playing"}',
+          id: '42',
+        ),
+        const SseFrame(event: 'message', data: 'plain'),
+        const SseFrame(event: 'message', data: ''),
+        const SseFrame(event: 'message', data: 'default-name'),
+      ]);
+    },
+  );
+
+  test('SseConnection gives up on a connect that never answers', () async {
+    final client = _GatedSendHttpClient();
+    final errors = <Object>[];
+    final sse = SseConnection(
+      uri: Uri.parse('http://127.0.0.1:4320/api/v1/events'),
+      onFrame: (_) {},
+      onError: errors.add,
+      connectTimeout: const Duration(milliseconds: 50),
+      autoReconnect: false,
+      httpClient: client,
+    );
+    sse.start();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(errors.single, isA<TimeoutException>());
+    // A response that shows up late is drained, never read as frames.
+    final late = StreamController<List<int>>();
+    client.pending.single.complete(http.StreamedResponse(late.stream, 200));
+    await Future<void>.delayed(Duration.zero);
+    expect(late.hasListener, isFalse);
+    await sse.close();
+    await late.close();
+  });
+
+  test('SseConnection surfaces a non-2xx status as SseHttpException', () async {
+    final errors = <Object>[];
+    final sse = SseConnection(
+      uri: Uri.parse('http://127.0.0.1:4320/api/v1/players/p/commands'),
+      onFrame: (_) {},
+      onError: errors.add,
+      autoReconnect: false,
+      httpClient: MockClient((_) async => http.Response('nope', 401)),
+    );
+    sse.start();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(
+      errors.single,
+      isA<SseHttpException>().having((e) => e.statusCode, 'statusCode', 401),
+    );
+    await sse.close();
+  });
+
+  test('backoffDelay doubles to a 30 s ceiling with ±20% jitter', () {
+    expect(
+      backoffDelay(0, random: _FixedRandom(0)),
+      const Duration(seconds: 1),
+    );
+    expect(
+      backoffDelay(0, random: _FixedRandom(1)),
+      const Duration(seconds: 1),
+    );
+    // 4 s base: jitter is ±1 s (0.8 s rounds to 1).
+    expect(
+      backoffDelay(2, random: _FixedRandom(0)),
+      const Duration(seconds: 3),
+    );
+    expect(
+      backoffDelay(2, random: _FixedRandom(2)),
+      const Duration(seconds: 5),
+    );
+    // 30 s base: jitter is ±6 s.
+    expect(
+      backoffDelay(5, random: _FixedRandom(0)),
+      const Duration(seconds: 24),
+    );
+    expect(
+      backoffDelay(5, random: _FixedRandom(12)),
+      const Duration(seconds: 36),
+    );
+    expect(
+      backoffDelay(50, random: _FixedRandom(6)),
+      const Duration(seconds: 30),
+    );
+  });
+}
+
+class _FixedRandom implements Random {
+  const _FixedRandom(this.value);
+  final int value;
+
+  @override
+  int nextInt(int max) => value;
+
+  @override
+  double nextDouble() => value / 1000;
+
+  @override
+  bool nextBool() => value.isEven;
 }

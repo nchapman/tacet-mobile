@@ -133,12 +133,14 @@ class _TacetShellState extends ConsumerState<TacetShell> {
     _backgroundedAt ??= DateTime.now();
     _failover?.setHidden(true);
     ref.read(playbackPositionProvider.notifier).pauseTicking();
+    ref.read(localPlayerProvider.notifier).setAppHidden(true);
   }
 
   void _handlePaused() {
     _backgroundedAt ??= DateTime.now();
     _failover?.setHidden(true);
     ref.read(playbackPositionProvider.notifier).pauseTicking();
+    ref.read(localPlayerProvider.notifier).setAppHidden(true);
   }
 
   void _handleResumed() {
@@ -146,6 +148,7 @@ class _TacetShellState extends ConsumerState<TacetShell> {
     _backgroundedAt = null;
     ref.read(playbackPositionProvider.notifier).resumeTicking();
     _failover?.setHidden(false);
+    ref.read(localPlayerProvider.notifier).setAppHidden(false);
 
     final session = ref.read(tacetSessionProvider);
     final awayLong =
