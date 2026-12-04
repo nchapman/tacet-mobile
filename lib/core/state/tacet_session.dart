@@ -102,6 +102,8 @@ class TacetSessionState {
 
 class TacetSessionNotifier extends Notifier<TacetSessionState> {
   SseConnection? _sse;
+  int _selectionRevision = 0;
+  String? _requestedZoneId;
 
   @override
   TacetSessionState build() {
@@ -362,14 +364,22 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
 
   Future<void> selectZone(String zoneId) async {
     final prefs = ref.read(sharedPreferencesProvider);
+    final revision = ++_selectionRevision;
+    _requestedZoneId = zoneId;
     await prefs.setString(kSelectedZonePrefKey, zoneId);
-    state = state.copyWith(selectedZoneId: zoneId, clearError: true);
+    if (ref.mounted && revision == _selectionRevision) {
+      state = state.copyWith(selectedZoneId: zoneId, clearError: true);
+    }
   }
 
   Future<void> clearSelectedZone() async {
     final prefs = ref.read(sharedPreferencesProvider);
+    final revision = ++_selectionRevision;
+    _requestedZoneId = null;
     await prefs.remove(kSelectedZonePrefKey);
-    state = state.copyWith(clearSelectedZone: true);
+    if (ref.mounted && revision == _selectionRevision) {
+      state = state.copyWith(clearSelectedZone: true);
+    }
   }
 
   /// Returns the currently active zone ID, or automatically ensures & selects
@@ -380,12 +390,26 @@ class TacetSessionNotifier extends Notifier<TacetSessionState> {
     final active = state.activeZone;
     if (active != null) return active.zoneId;
 
+    if (!state.hasSnapshot && state.selectedZoneId != null) {
+      throw const NoZoneSelectedException(
+        'Waiting for the saved output. Try again after the outputs load.',
+      );
+    }
+
+    final revision = _selectionRevision;
     final localZoneId = await ref
         .read(localPlayerProvider.notifier)
         .ensureConnected();
     if (!ref.mounted) return null;
+    if (_selectionRevision != revision) {
+      // Registration can itself select this phone. Accept that selection, but
+      // never replace a different choice made while connecting.
+      return _requestedZoneId == localZoneId ? localZoneId : null;
+    }
+    if (state.activeZone case final active?) return active.zoneId;
     if (localZoneId != null) {
       await selectZone(localZoneId);
+      if (!ref.mounted || state.selectedZoneId != localZoneId) return null;
       return localZoneId;
     }
     return null;

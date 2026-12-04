@@ -105,6 +105,107 @@ void main() {
       );
     });
 
+    test('saved output blocks play, add and radio before snapshot', () async {
+      SharedPreferences.setMockInitialValues({kSelectedZonePrefKey: 'saved'});
+      final prefs = await SharedPreferences.getInstance();
+      final commands = <String>[];
+      final client = TacetClient(
+        baseUrl: 'http://localhost',
+        httpClient: MockClient((req) async {
+          if (req.method != 'GET') commands.add(req.url.path);
+          return http.Response('{}', 200);
+        }),
+      );
+      addTearDown(client.close);
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          tacetClientProvider.overrideWithValue(client),
+          localPlayerProvider.overrideWith(_StubLocalPlayerNotifier.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      final session = container.read(tacetSessionProvider.notifier);
+      const source = AlbumQueueSource('album');
+      expect(await session.playSource(source), isFalse);
+      expect(
+        container.read(tacetSessionProvider).lastError,
+        contains('saved output'),
+      );
+      expect(await session.addSource(source), isFalse);
+      await expectLater(
+        session.startRadio(kind: RadioSeedKind.album, id: 'album'),
+        throwsA(isA<NoZoneSelectedException>()),
+      );
+      expect(commands, isEmpty);
+      expect(prefs.getString(kSelectedZonePrefKey), 'saved');
+    });
+
+    test(
+      'playSource preserves a newer selection made during local connection',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final commands = <String>[];
+        final client = TacetClient(
+          baseUrl: 'http://localhost',
+          httpClient: MockClient((req) async {
+            if (req.method != 'GET') commands.add(req.url.path);
+            return http.Response('{}', 200);
+          }),
+        );
+        addTearDown(client.close);
+        final container = ProviderContainer(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            tacetClientProvider.overrideWithValue(client),
+            localPlayerProvider.overrideWith(_StubLocalPlayerNotifier.new),
+          ],
+        );
+        addTearDown(container.dispose);
+        final session = container.read(tacetSessionProvider.notifier);
+        final playing = session.playSource(const AlbumQueueSource('album'));
+        await session.selectZone('new');
+        expect(await playing, isFalse);
+        expect(commands, isEmpty);
+        expect(container.read(tacetSessionProvider).selectedZoneId, 'new');
+        expect(prefs.getString(kSelectedZonePrefKey), 'new');
+      },
+    );
+
+    test(
+      'first play accepts a phone selection still being persisted',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final requests = <String>[];
+        final client = TacetClient(
+          baseUrl: 'http://localhost',
+          httpClient: MockClient((req) async {
+            if (req.method == 'PUT') requests.add(req.url.path);
+            return http.Response(jsonEncode(_zoneJson()), 200);
+          }),
+        );
+        addTearDown(client.close);
+        final c = ProviderContainer(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            tacetClientProvider.overrideWithValue(client),
+            localPlayerProvider.overrideWith(_StubLocalPlayerNotifier.new),
+          ],
+        );
+        addTearDown(c.dispose);
+        final session = c.read(tacetSessionProvider.notifier);
+        final play = session.playSource(const AlbumQueueSource('album'));
+        // The local player's connected frame resolves its waiters, then starts
+        // selecting the phone before the waiting play continuation runs.
+        final selection = session.selectZone('player-this-phone');
+        expect(await play, isTrue);
+        await selection;
+        expect(requests, ['/api/v1/zones/player-this-phone/queue']);
+      },
+    );
+
     test('playSource auto-selects this phone local player when no zone is active (never a network speaker)', () async {
       SharedPreferences.setMockInitialValues({
         kServerUrlPrefKey: 'http://192.168.1.10:4320',
