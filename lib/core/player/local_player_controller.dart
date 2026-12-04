@@ -12,11 +12,17 @@ import '../api/sse_client.dart';
 import '../api/tacet_client.dart';
 import '../state/server_connection.dart';
 import '../state/tacet_session.dart';
+import '../storage/secure_store.dart';
 import 'local_audio_engine.dart';
 import 'tacet_audio_handler.dart';
 
 const kMobilePlayerIdPrefKey = 'tacet.mobilePlayerId';
+
+/// Legacy location of the player token (plain preferences); only read to migrate.
 const kMobilePlayerTokenPrefKey = 'tacet.mobilePlayerToken';
+
+/// Secure-storage key for the on-device player's bearer token.
+const kMobilePlayerTokenKey = 'tacet.mobilePlayerToken.secure';
 const kMobilePlayerEnabledPrefKey = 'tacet.mobilePlayerEnabled';
 const kMobilePlayerNamePrefKey = 'tacet.mobilePlayerName';
 
@@ -179,9 +185,54 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
   String _rotatePlayerId() {
     final generated = _uuid.v4().replaceAll('-', '').substring(0, 12);
     unawaited(_prefs.setString(kMobilePlayerIdPrefKey, generated));
-    unawaited(_prefs.remove(kMobilePlayerTokenPrefKey));
+    unawaited(_deleteToken());
     _token = null;
     return generated;
+  }
+
+  SecureStore get _secureStore => ref.read(secureStorageProvider);
+
+  /// The player token from secure storage, moving any token that predates it
+  /// out of plain preferences on first read. Storage is best-effort: a
+  /// Keychain/Keystore error (e.g. after a device restore) logs and registers
+  /// afresh rather than stranding the player — the plugin wipes a corrupt
+  /// entry on error, so the next launch succeeds.
+  Future<String?> _loadToken() async {
+    try {
+      final stored = await _secureStore.read(kMobilePlayerTokenKey);
+      if (stored != null && stored.isNotEmpty) return stored;
+      final legacy = _prefs.getString(kMobilePlayerTokenPrefKey);
+      if (legacy == null || legacy.isEmpty) return null;
+      await _secureStore.write(kMobilePlayerTokenKey, legacy);
+      await _prefs.remove(kMobilePlayerTokenPrefKey);
+      return legacy;
+    } catch (e) {
+      _warnStorage('reading the player token', e);
+      return _prefs.getString(kMobilePlayerTokenPrefKey);
+    }
+  }
+
+  Future<void> _saveToken(String token) async {
+    try {
+      await _secureStore.write(kMobilePlayerTokenKey, token);
+    } catch (e) {
+      // The token still lives in memory for this session; the next launch
+      // simply registers again.
+      _warnStorage('saving the player token', e);
+    }
+  }
+
+  Future<void> _deleteToken() async {
+    try {
+      await _secureStore.delete(kMobilePlayerTokenKey);
+    } catch (e) {
+      _warnStorage('deleting the player token', e);
+    }
+    await _prefs.remove(kMobilePlayerTokenPrefKey);
+  }
+
+  void _warnStorage(String action, Object error) {
+    debugPrint('[player] secure storage failed while $action: $error');
   }
 
   @override
@@ -331,7 +382,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
       } catch (_) {}
     }
 
-    await _prefs.remove(kMobilePlayerTokenPrefKey);
+    await _deleteToken();
     _token = null;
     if (!ref.mounted) return;
 
@@ -374,7 +425,7 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
     _commandSse = null;
 
     var playerId = _loadOrCreatePlayerId();
-    final existingToken = _token ?? _prefs.getString(kMobilePlayerTokenPrefKey);
+    final existingToken = _token ?? await _loadToken();
 
     PlayerRegistration registration;
     try {
@@ -418,14 +469,14 @@ class LocalPlayerNotifier extends Notifier<LocalPlayerState> {
 
     _activeZoneId = registration.zoneId;
     _token = registration.token;
-    await _prefs.setString(kMobilePlayerTokenPrefKey, registration.token);
+    await _saveToken(registration.token);
 
     final zoneId = registration.zoneId;
     final token = registration.token;
 
     final audioHandler = ref.read(audioHandlerProvider);
     _audioHandler = audioHandler;
-    _engine ??= LocalAudioEngine(
+    _engine ??= ref.read(localAudioEngineFactoryProvider)(
       resolveUrl: client.resolveUrl,
       audioHandler: audioHandler,
       onReportState: (report) {

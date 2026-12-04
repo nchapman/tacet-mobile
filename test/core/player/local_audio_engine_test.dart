@@ -6,121 +6,13 @@ import 'package:http/http.dart' as http;
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/player/local_audio_engine.dart';
 
-class _FakeBackend implements LocalAudioBackend {
-  final List<String> calls = [];
-  String? currentUrl;
-  String? preloadedNextUrl;
-  Duration pos = Duration.zero;
-  Duration? dur = const Duration(seconds: 210);
-  bool isPlaying = false;
-  double volume = 1.0;
-
-  final completedCtrl = StreamController<void>.broadcast();
-  final noisyCtrl = StreamController<void>.broadcast();
-  final playingCtrl = StreamController<bool>.broadcast();
-  final interruptionCtrl = StreamController<bool>.broadcast();
-
-  @override
-  Future<void> setUrl(String url) async {
-    calls.add('setUrl:$url');
-    currentUrl = url;
-    preloadedNextUrl = null;
-    pos = Duration.zero;
-  }
-
-  @override
-  Future<void> preloadNextUrl(String url) async {
-    calls.add('preloadNext:$url');
-    preloadedNextUrl = url;
-  }
-
-  @override
-  Future<void> clearNext() async {
-    calls.add('clearNext');
-    preloadedNextUrl = null;
-  }
-
-  @override
-  Future<bool> promoteNextAndPlay() async {
-    if (preloadedNextUrl == null) return false;
-    calls.add('promoteNext:$preloadedNextUrl');
-    currentUrl = preloadedNextUrl;
-    preloadedNextUrl = null;
-    pos = Duration.zero;
-    isPlaying = true;
-    playingCtrl.add(true);
-    return true;
-  }
-
-  @override
-  Future<void> play() async {
-    calls.add('play');
-    isPlaying = true;
-    playingCtrl.add(true);
-  }
-
-  @override
-  Future<void> pause() async {
-    calls.add('pause');
-    isPlaying = false;
-    playingCtrl.add(false);
-  }
-
-  @override
-  Future<void> stop() async {
-    calls.add('stop');
-    isPlaying = false;
-    pos = Duration.zero;
-    playingCtrl.add(false);
-  }
-
-  @override
-  Future<void> seek(Duration position) async {
-    calls.add('seek:${position.inSeconds}');
-    pos = position;
-  }
-
-  @override
-  Future<void> setVolume(double v) async {
-    calls.add('vol:${v.toStringAsFixed(2)}');
-    volume = v;
-  }
-
-  @override
-  Duration get position => pos;
-
-  @override
-  Duration? get duration => dur;
-
-  @override
-  bool get playing => isPlaying;
-
-  @override
-  Stream<void> get onCompleted => completedCtrl.stream;
-
-  @override
-  Stream<void> get onBecomingNoisy => noisyCtrl.stream;
-
-  @override
-  Stream<bool> get onPlayingChanged => playingCtrl.stream;
-
-  @override
-  Stream<bool> get onInterruptionPaused => interruptionCtrl.stream;
-
-  @override
-  Future<void> dispose() async {
-    await completedCtrl.close();
-    await noisyCtrl.close();
-    await playingCtrl.close();
-    await interruptionCtrl.close();
-  }
-}
+import '../../support/fake_audio_backend.dart';
 
 void main() {
   test(
     'handles set_uri, play, seek, set_volume, set_mute, pause, stop with acks',
     () async {
-      final backend = _FakeBackend();
+      final backend = FakeAudioBackend();
       final reports = <PlayerStateReport>[];
       final engine = LocalAudioEngine(
         resolveUrl: (u) => 'http://192.168.1.10:4320$u',
@@ -207,7 +99,7 @@ void main() {
   test(
     'promotes next track gaplessly on completion when set_next_uri is queued',
     () async {
-      final backend = _FakeBackend();
+      final backend = FakeAudioBackend();
       final reports = <PlayerStateReport>[];
       final engine = LocalAudioEngine(
         resolveUrl: (u) => 'http://192.168.1.10:4320$u',
@@ -278,7 +170,7 @@ void main() {
   test(
     'syncs OS audio interruption pause and resume with server state reports',
     () async {
-      final backend = _FakeBackend();
+      final backend = FakeAudioBackend();
       final reports = <PlayerStateReport>[];
       final engine = LocalAudioEngine(
         resolveUrl: (u) => 'http://192.168.1.10:4320$u',
@@ -329,7 +221,7 @@ void main() {
     // Regression: acks were awaited inside the serialized chain with the
     // default 15 s REST timeout (twice), while the server drops a command it
     // cannot ack within ~10 s; a slow link stalled every later command.
-    final backend = _FakeBackend();
+    final backend = FakeAudioBackend();
     final reports = <PlayerStateReport>[];
     final gate = Completer<void>();
     var releaseGate = false;
@@ -365,7 +257,7 @@ void main() {
   });
 
   test('retries a failed state report once', () async {
-    final backend = _FakeBackend();
+    final backend = FakeAudioBackend();
     final attempts = <String>[];
     final engine = LocalAudioEngine(
       resolveUrl: (u) => u,

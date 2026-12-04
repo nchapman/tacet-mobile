@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 
@@ -234,6 +235,19 @@ class JustAudioBackend implements LocalAudioBackend {
     await _interruptionCtrl.close();
   }
 }
+
+/// Builds the on-device engine; overridable so the player controller can be
+/// exercised without just_audio's platform channels.
+typedef LocalAudioEngineFactory = LocalAudioEngine Function({
+  required String Function(String url) resolveUrl,
+  required Future<void> Function(PlayerStateReport report) onReportState,
+  LocalAudioBackend? backend,
+  TacetAudioHandler? audioHandler,
+});
+
+final localAudioEngineFactoryProvider = Provider<LocalAudioEngineFactory>(
+  (ref) => LocalAudioEngine.new,
+);
 
 /// Executes Tacet `/api/v1/players` commands against a [LocalAudioBackend] and
 /// reports playback state and acknowledgements back to the server.
