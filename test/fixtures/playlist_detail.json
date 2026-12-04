@@ -1,0 +1,81 @@
+{
+  "createdAt": "2026-11-30T05:36:00Z",
+  "durationSec": 5744,
+  "id": "local:e1566d6f79b4c366",
+  "isReadOnly": false,
+  "items": [
+    {
+      "addedAt": "2026-11-30T05:36:00Z",
+      "available": true,
+      "id": "pli:local:e1566d6f79b4c366:12768051390",
+      "position": 0,
+      "track": {
+        "addedAt": "2022-02-05T19:56:03Z",
+        "album": "The Neon Skyline",
+        "albumArtist": "Andy Shauf",
+        "albumId": "local:fb61554728b68486",
+        "artist": "Andy Shauf",
+        "artworkUrl": "/media/art/bee47e7962981a09",
+        "available": true,
+        "bitDepth": 24,
+        "channels": 2,
+        "durationSec": 219,
+        "ext": ".flac",
+        "externalId": "/Users/nchapman/Music/tacet-library/Andy Shauf - The Neon Skyline (2020)/01. Neon Skyline.flac",
+        "genre": "Pop, Rock, Alternatif et Ind\u00e9",
+        "id": "local:91ccc567b43bd11f",
+        "inLibrary": true,
+        "isrc": "USEP41941001",
+        "lastPlayedAt": "2026-11-30T05:41:31Z",
+        "mime": "audio/flac",
+        "playCount": 20,
+        "provider": "local",
+        "sampleRate": 96000,
+        "size": 75930544,
+        "source": "local",
+        "sourceType": "local",
+        "title": "Neon Skyline",
+        "trackNumber": 1,
+        "year": 2020
+      },
+      "trackId": "local:91ccc567b43bd11f"
+    },
+    {
+      "addedAt": "2026-11-30T05:36:00Z",
+      "available": true,
+      "id": "pli:local:e1566d6f79b4c366:12768051391",
+      "position": 1,
+      "track": {
+        "album": "Fun House",
+        "albumId": "qobuz:oyv6xl388nnbc",
+        "artist": "Hand Habits",
+        "artworkUrl": "https://static.qobuz.com/images/covers/bc/nn/oyv6xl388nnbc_600.jpg",
+        "available": true,
+        "channels": 2,
+        "durationSec": 171,
+        "ext": ".flac",
+        "externalId": "129156459",
+        "id": "qobuz:129156459",
+        "inLibrary": false,
+        "isrc": "US2U62132604",
+        "mime": "audio/flac",
+        "provider": "qobuz",
+        "source": "qobuz",
+        "sourceType": "remote",
+        "title": "No Difference"
+      },
+      "trackId": "qobuz:129156459"
+    }
+  ],
+  "lastPlayedAt": "2026-11-30T05:51:09Z",
+  "mosaicArtworkUrls": [
+    "/media/art/bee47e7962981a09",
+    "https://static.qobuz.com/images/covers/bc/nn/oyv6xl388nnbc_600.jpg",
+    "https://static.qobuz.com/images/covers/nb/vc/l0id0nva8vcnb_600.jpg",
+    "/media/art/6d4337753d7f3b55"
+  ],
+  "name": "Neon",
+  "source": "local",
+  "trackCount": 24,
+  "updatedAt": "2026-12-01T06:03:51Z"
+}
