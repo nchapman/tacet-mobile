@@ -325,7 +325,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                         forceRefresh: false,
                       ));
                       ref.invalidate(key);
-                      await ref.read(key.future);
+                      // A failed re-read surfaces through the provider's
+                      // error state above; don't let it escape the refresh.
+                      try {
+                        await ref.read(key.future);
+                      } catch (_) {}
                     },
                     child: ScrollSettleListener(
                       onSettled: (_) {},

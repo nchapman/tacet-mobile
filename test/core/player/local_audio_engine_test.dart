@@ -175,6 +175,7 @@ void main() {
       await engine.handleCommand(
         PlayerCommand.fromJson({'id': 'cmd-7', 'type': 'stop'}),
       );
+      await engine.flushReports();
 
       expect(backend.calls, [
         'clearNext',
@@ -256,6 +257,7 @@ void main() {
       backend.completedCtrl.add(null);
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
+      await engine.flushReports();
 
       expect(reports.last.state, 'PLAYING');
       expect(reports.last.trackUri, '/media/local/t2.flac');
@@ -264,6 +266,7 @@ void main() {
       backend.completedCtrl.add(null);
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
+      await engine.flushReports();
 
       expect(reports.last.state, 'STOPPED');
       expect(reports.last.trackUri, '/media/local/t2.flac');
@@ -308,17 +311,78 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
       expect(backend.isPlaying, isFalse);
+      await engine.flushReports();
       expect(reports.last.state, 'PAUSED_PLAYBACK');
 
       backend.interruptionCtrl.add(false);
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
       expect(backend.isPlaying, isTrue);
+      await engine.flushReports();
       expect(reports.last.state, 'PLAYING');
 
       await engine.dispose();
     },
   );
+
+  test('acks never block the command chain on a slow state report', () async {
+    // Regression: acks were awaited inside the serialized chain with the
+    // default 15 s REST timeout (twice), while the server drops a command it
+    // cannot ack within ~10 s; a slow link stalled every later command.
+    final backend = _FakeBackend();
+    final reports = <PlayerStateReport>[];
+    final gate = Completer<void>();
+    var releaseGate = false;
+    final engine = LocalAudioEngine(
+      resolveUrl: (u) => u,
+      onReportState: (r) async {
+        reports.add(r);
+        if (!releaseGate) await gate.future;
+      },
+      backend: backend,
+    );
+
+    await engine.handleCommand(
+      PlayerCommand.fromJson({
+        'id': 'load',
+        'type': 'set_uri',
+        'media': {'url': '/media/local/t1.flac'},
+      }),
+    );
+    // The first ack is parked, yet play still runs to completion.
+    await engine.handleCommand(
+      PlayerCommand.fromJson({'id': 'play', 'type': 'play'}),
+    );
+    expect(backend.isPlaying, isTrue);
+    // Reports stay ordered behind the parked one rather than interleaving.
+    expect(reports.map((r) => r.cmdId), ['load']);
+
+    releaseGate = true;
+    gate.complete();
+    await engine.flushReports();
+    expect(reports.map((r) => r.cmdId), ['load', 'play']);
+    await engine.dispose();
+  });
+
+  test('retries a failed state report once', () async {
+    final backend = _FakeBackend();
+    final attempts = <String>[];
+    final engine = LocalAudioEngine(
+      resolveUrl: (u) => u,
+      onReportState: (r) async {
+        attempts.add(r.cmdId ?? '');
+        if (attempts.length == 1) throw http.ClientException('dropped');
+      },
+      backend: backend,
+    );
+    await engine.handleCommand(
+      PlayerCommand.fromJson({'id': 'c1', 'type': 'play'}),
+    );
+    await engine.flushReports();
+    expect(attempts, ['c1', 'c1']);
+    await engine.dispose();
+  });
+
   group('describeCommandError', () {
     test('reports the message of a timeout, not its Dart toString', () {
       final err = TimeoutException(

@@ -309,7 +309,7 @@ class LocalAudioEngine {
             _nextMedia = null;
             _stopProgressTimer();
             audioHandler?.clearNowPlaying();
-            await _ack(cmd.id, state: 'STOPPED', positionSec: 0);
+            _ack(cmd.id, state: 'STOPPED', positionSec: 0);
             return;
           }
           _currentMedia = media;
@@ -325,7 +325,7 @@ class LocalAudioEngine {
           );
           final resolved = resolveUrl(media.url);
           await _backend.setUrl(resolved);
-          await _ack(
+          _ack(
             cmd.id,
             state: 'TRANSITIONING',
             positionSec: 0,
@@ -344,7 +344,7 @@ class LocalAudioEngine {
             _preloadingNext = false;
             _maybePreloadNext();
           }
-          await _ack(cmd.id);
+          _ack(cmd.id);
 
         case PlayerCommandType.play:
           await _backend.play();
@@ -357,7 +357,7 @@ class LocalAudioEngine {
                 (_currentMedia?.seekable ?? true) &&
                 !(_currentMedia?.transcoded ?? false),
           );
-          await _ack(cmd.id, state: 'PLAYING');
+          _ack(cmd.id, state: 'PLAYING');
 
         case PlayerCommandType.pause:
           await _backend.pause();
@@ -370,7 +370,7 @@ class LocalAudioEngine {
                 (_currentMedia?.seekable ?? true) &&
                 !(_currentMedia?.transcoded ?? false),
           );
-          await _ack(cmd.id, state: 'PAUSED_PLAYBACK');
+          _ack(cmd.id, state: 'PAUSED_PLAYBACK');
 
         case PlayerCommandType.stop:
           await _backend.stop();
@@ -379,7 +379,7 @@ class LocalAudioEngine {
           _preloadingNext = false;
           _stopProgressTimer();
           audioHandler?.clearNowPlaying();
-          await _ack(cmd.id, state: 'STOPPED', positionSec: 0, trackUri: '');
+          _ack(cmd.id, state: 'STOPPED', positionSec: 0, trackUri: '');
 
         case PlayerCommandType.seek:
           final targetSec = (cmd.positionSec ?? 0).clamp(0, 86400);
@@ -393,7 +393,7 @@ class LocalAudioEngine {
                 (_currentMedia?.seekable ?? true) &&
                 !(_currentMedia?.transcoded ?? false),
           );
-          await _ack(
+          _ack(
             cmd.id,
             state: _backend.playing ? 'PLAYING' : 'PAUSED_PLAYBACK',
             positionSec: targetSec.toDouble(),
@@ -402,18 +402,18 @@ class LocalAudioEngine {
         case PlayerCommandType.setVolume:
           _volume = (cmd.volume ?? _volume).clamp(0, 100);
           await _applyEffectiveVolume();
-          await _ack(cmd.id);
+          _ack(cmd.id);
 
         case PlayerCommandType.setMute:
           _muted = cmd.muted ?? !_muted;
           await _applyEffectiveVolume();
-          await _ack(cmd.id);
+          _ack(cmd.id);
 
         case PlayerCommandType.unknown:
-          await _ack(cmd.id);
+          _ack(cmd.id);
       }
     } catch (err) {
-      await _safeReport(
+      _queueReport(
         PlayerStateReport(
           cmdId: cmd.id,
           ok: false,
@@ -450,7 +450,7 @@ class LocalAudioEngine {
           position: Duration.zero,
           seekable: next.seekable && !next.transcoded,
         );
-        await _safeReport(
+        _queueReport(
           PlayerStateReport(
             state: 'PLAYING',
             positionSec: 0,
@@ -469,7 +469,7 @@ class LocalAudioEngine {
     final finishedUri = _currentMedia?.url ?? '';
     _currentMedia = null;
     audioHandler?.clearNowPlaying();
-    await _safeReport(
+    _queueReport(
       PlayerStateReport(
         state: 'STOPPED',
         positionSec: 0,
@@ -493,7 +493,7 @@ class LocalAudioEngine {
           (_currentMedia?.seekable ?? true) &&
           !(_currentMedia?.transcoded ?? false),
     );
-    await _safeReport(
+    _queueReport(
       PlayerStateReport(
         state: 'PAUSED_PLAYBACK',
         positionSec: _backend.position.inMilliseconds / 1000.0,
@@ -536,7 +536,7 @@ class LocalAudioEngine {
             (_currentMedia?.seekable ?? true) &&
             !(_currentMedia?.transcoded ?? false),
       );
-      await _safeReport(
+      _queueReport(
         PlayerStateReport(
           state: 'PAUSED_PLAYBACK',
           positionSec: _backend.position.inMilliseconds / 1000.0,
@@ -557,7 +557,7 @@ class LocalAudioEngine {
             (_currentMedia?.seekable ?? true) &&
             !(_currentMedia?.transcoded ?? false),
       );
-      await _safeReport(
+      _queueReport(
         PlayerStateReport(
           state: 'PLAYING',
           positionSec: _backend.position.inMilliseconds / 1000.0,
@@ -593,16 +593,14 @@ class LocalAudioEngine {
     _progressTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (_disposed || !_backend.playing || _currentMedia == null) return;
       _maybePreloadNext();
-      unawaited(
-        _safeReport(
-          PlayerStateReport(
-            state: 'PLAYING',
-            positionSec: _backend.position.inMilliseconds / 1000.0,
-            durationSec: _effectiveDuration(_currentMedia),
-            trackUri: _currentMedia?.url,
-            volume: _volume,
-            muted: _muted,
-          ),
+      _queueReport(
+        PlayerStateReport(
+          state: 'PLAYING',
+          positionSec: _backend.position.inMilliseconds / 1000.0,
+          durationSec: _effectiveDuration(_currentMedia),
+          trackUri: _currentMedia?.url,
+          volume: _volume,
+          muted: _muted,
         ),
       );
     });
@@ -613,14 +611,14 @@ class LocalAudioEngine {
     _progressTimer = null;
   }
 
-  Future<void> _ack(
+  void _ack(
     String cmdId, {
     String? state,
     double? positionSec,
     double? durationSec,
     String? trackUri,
   }) {
-    return _safeReport(
+    _queueReport(
       PlayerStateReport(
         cmdId: cmdId,
         ok: true,
@@ -634,12 +632,31 @@ class LocalAudioEngine {
     );
   }
 
+  Future<void> _reportQueue = Future<void>.value();
+
+  /// State reports and command acks never block the audio work that triggered
+  /// them: the server matches acks by cmdId and gives up on a command after
+  /// ~10 s, so a slow POST must not hold up the next command either. A single
+  /// slot keeps them in order.
+  void _queueReport(PlayerStateReport report) {
+    _reportQueue = _reportQueue.then((_) => _safeReport(report));
+  }
+
+  /// Resolves once every queued report has been sent (or dropped).
+  @visibleForTesting
+  Future<void> flushReports() => _reportQueue;
+
   Future<void> _safeReport(PlayerStateReport report) async {
     if (_disposed) return;
     try {
       await onReportState(report);
     } catch (_) {
-      // Transient network errors during state reporting shouldn't crash audio.
+      // Transient network errors during state reporting shouldn't crash audio;
+      // retry once, since a dropped keep-alive connection is the usual cause.
+      if (_disposed) return;
+      try {
+        await onReportState(report);
+      } catch (_) {}
     }
   }
 

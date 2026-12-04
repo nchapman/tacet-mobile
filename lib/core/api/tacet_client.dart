@@ -1298,16 +1298,21 @@ class TacetClient {
     );
   }
 
+  /// Posts a player state report / command ack. The server abandons a
+  /// command it cannot ack within ~10 s, so these requests time out well
+  /// before the default REST timeout instead of piling up on a dead link.
   Future<void> reportPlayerState(
     String zoneId,
     String token,
-    PlayerStateReport report,
-  ) async {
+    PlayerStateReport report, {
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
     await requestJson(
       '/api/v1/players/${Uri.encodeComponent(zoneId)}/state',
       method: 'POST',
       headers: {'Authorization': 'Bearer $token'},
       body: report.toJson(),
+      timeout: timeout,
     );
   }
 
