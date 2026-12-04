@@ -217,6 +217,49 @@ void main() {
     },
   );
 
+  for (final change in [
+    'explicit pause',
+    'changed track',
+    'reset and reload',
+  ]) {
+    test('interruption end does not resume after $change', () async {
+      final backend = FakeAudioBackend();
+      final reports = <PlayerStateReport>[];
+      final engine = LocalAudioEngine(
+        resolveUrl: (u) => u,
+        onReportState: (r) async => reports.add(r),
+        backend: backend,
+      );
+      addTearDown(engine.dispose);
+      Future<void> command(String type, {String? url}) => engine.handleCommand(
+        PlayerCommand.fromJson({
+          'id': type,
+          'type': type,
+          if (url != null) 'media': {'url': url},
+        }),
+      );
+      await command('set_uri', url: '/first');
+      await command('play');
+      backend.interruptionCtrl.add(true);
+      await Future<void>.delayed(Duration.zero);
+      expect(backend.isPlaying, isFalse);
+
+      if (change == 'explicit pause') {
+        await command('pause');
+      } else {
+        if (change == 'reset and reload') await engine.stopAndReset();
+        await command('set_uri', url: '/second');
+      }
+      await engine.flushReports();
+      final reportCount = reports.length;
+      backend.interruptionCtrl.add(false);
+      await Future<void>.delayed(Duration.zero);
+      await engine.flushReports();
+      expect(backend.isPlaying, isFalse);
+      expect(reports, hasLength(reportCount));
+    });
+  }
+
   test('acks never block the command chain on a slow state report', () async {
     // Regression: acks were awaited inside the serialized chain with the
     // default 15 s REST timeout (twice), while the server drops a command it

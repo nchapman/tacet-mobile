@@ -54,7 +54,10 @@ abstract class LocalAudioBackend {
 /// Android) and `audio_session` for background music playback and interruption
 /// handling.
 class JustAudioBackend implements LocalAudioBackend {
-  JustAudioBackend() : _active = AudioPlayer(), _standby = AudioPlayer() {
+  // The engine owns interruption handling; neither player may resume on its own.
+  JustAudioBackend()
+    : _active = AudioPlayer(handleInterruptions: false),
+      _standby = AudioPlayer(handleInterruptions: false) {
     _attachActiveListeners();
   }
 
@@ -292,6 +295,7 @@ class LocalAudioEngine {
   bool _muted = false;
   bool _disposed = false;
   bool _preloadingNext = false;
+  bool _resumeAfterInterruption = false;
 
   Future<void> _commandChain = Future<void>.value();
   Timer? _progressTimer;
@@ -320,6 +324,7 @@ class LocalAudioEngine {
     try {
       switch (cmd.type) {
         case PlayerCommandType.setUri:
+          _resumeAfterInterruption = false;
           final media = cmd.media;
           if (media == null || media.url.isEmpty) {
             await _backend.stop();
@@ -365,6 +370,7 @@ class LocalAudioEngine {
           _ack(cmd.id);
 
         case PlayerCommandType.play:
+          _resumeAfterInterruption = false;
           await _backend.play();
           _startProgressTimer();
           audioHandler?.updateTransportState(
@@ -378,6 +384,7 @@ class LocalAudioEngine {
           _ack(cmd.id, state: 'PLAYING');
 
         case PlayerCommandType.pause:
+          _resumeAfterInterruption = false;
           await _backend.pause();
           _stopProgressTimer();
           audioHandler?.updateTransportState(
@@ -391,6 +398,7 @@ class LocalAudioEngine {
           _ack(cmd.id, state: 'PAUSED_PLAYBACK');
 
         case PlayerCommandType.stop:
+          _resumeAfterInterruption = false;
           await _backend.stop();
           _currentMedia = null;
           _nextMedia = null;
@@ -446,6 +454,7 @@ class LocalAudioEngine {
   }
 
   Future<void> _handleTrackCompleted() async {
+    _resumeAfterInterruption = false;
     if (_disposed) return;
     _stopProgressTimer();
 
@@ -500,6 +509,7 @@ class LocalAudioEngine {
   }
 
   Future<void> _handleBecomingNoisy() async {
+    _resumeAfterInterruption = false;
     if (_disposed || !_backend.playing) return;
     await _backend.pause();
     _stopProgressTimer();
@@ -544,6 +554,8 @@ class LocalAudioEngine {
   Future<void> _handleInterruption(bool paused) async {
     if (_disposed || _currentMedia == null) return;
     if (paused) {
+      if (!_backend.playing) return;
+      _resumeAfterInterruption = true;
       await _backend.pause();
       _stopProgressTimer();
       audioHandler?.updateTransportState(
@@ -565,6 +577,8 @@ class LocalAudioEngine {
         ),
       );
     } else {
+      if (!_resumeAfterInterruption) return;
+      _resumeAfterInterruption = false;
       await _backend.play();
       _startProgressTimer();
       audioHandler?.updateTransportState(
@@ -679,6 +693,7 @@ class LocalAudioEngine {
   }
 
   Future<void> stopAndReset() async {
+    _resumeAfterInterruption = false;
     _stopProgressTimer();
     _currentMedia = null;
     _nextMedia = null;
