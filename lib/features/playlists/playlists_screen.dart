@@ -135,8 +135,19 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
               onRefresh: () async {
                 client?.cache.invalidateByPrefix('/api/v1/playlists');
                 ref.invalidate(playlistsProvider);
-                // Let the invalidated provider emit before the spinner closes.
-                await Future<void>.delayed(const Duration(milliseconds: 300));
+                try {
+                  await ref.read(playlistsProvider.future);
+                } catch (error) {
+                  // Empty lists already show the provider's inline error.
+                  if (!mounted || all.isEmpty) return;
+                  ref
+                      .read(tacetToastProvider.notifier)
+                      .show(
+                        'Could not refresh playlists',
+                        detail: error.toString(),
+                        tone: TacetToastTone.error,
+                      );
+                }
               },
               child: ScrollSettleListener(
                 onSettled: (_) {},

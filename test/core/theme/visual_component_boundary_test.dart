@@ -20,6 +20,13 @@ void main() {
       if (!path.endsWith('.dart') || infrastructure.contains(path)) continue;
       for (final match in directive.allMatches(file.readAsStringSync())) {
         final statement = match.group(0)!.trim();
+        // Remix has no pull-to-refresh control. Allow exactly the adaptive
+        // indicator's import, not other Material widgets or a re-export.
+        if (path == 'lib/shared/ui/tacet_refresh.dart' &&
+            statement ==
+                "import 'package:material_ui/material_ui.dart' show RefreshIndicator;") {
+          continue;
+        }
         if (materialUri.hasMatch(statement)) {
           violations.add('$path: $statement');
         }

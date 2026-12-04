@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart' show DefaultMaterialLocalizations;
 import 'package:tacet_mobile/core/api/models.dart';
 import 'package:tacet_mobile/core/api/tacet_client.dart';
 import 'package:tacet_mobile/core/layout/breakpoints.dart';
@@ -217,6 +218,7 @@ Future<void> _pump(
       child: TacetMixScope(
         child: WidgetsApp(
           color: TacetColors.background,
+          localizationsDelegates: const [DefaultMaterialLocalizations.delegate],
           pageRouteBuilder: featureTestRoute,
           home: TacetPage(body: home),
         ),
